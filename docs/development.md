@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,274 checks against the API, with every resumed scan checked against
+That runs 1,282 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -96,16 +96,43 @@ versions pinned in `requirements.lock`, which is what the image installs.
 
 ### Releasing
 
-Publishing a release on GitHub (**Releases → Draft a new release**, with a tag
-like `v0.32.0`) runs a third job, **publish**, once the other two have passed. It
-checks the tag matches the version in `app.py`, `frontend/package.json` and the
+`release.py` keeps the version the same in the six files that carry it
+(`app.py`, `shadowfax_agent.py`, and the `package.json` and
+`package-lock.json` of the dashboard and the desktop app). CI runs
+`python release.py --check` on every push, so they can't drift apart.
+
+The checklist, for a release `X.Y.Z`:
+
+1. **`main` is green** on the Actions page: every job, the Windows ones
+   included.
+2. **Set the version:** `python release.py X.Y.Z`.
+3. **Write the changelog entry** at the top of `CHANGELOG.md`, headed
+   `## Version X.Y.Z`. `python release.py --check` says when it's missing.
+4. **Add the version to the README's roadmap table**, and to `ROADMAP.md`.
+5. **Upload it to `main`** and wait for it to go green again.
+6. **Publish the release** on GitHub: **Releases → Draft a new release**, a
+   new tag `vX.Y.Z` on `main`, the changelog entry as the description,
+   **Publish release**.
+7. **Watch the release's own run** on the Actions page: **publish** and
+   **Attach the desktop installers and the server bundle to the release**.
+   If the code signing is set up, that second one waits for you to approve
+   the signing request in SignPath.
+8. **Check what it made:**
+   - the release has `Shadowfax-Desktop-X.Y.Z-win-x64.exe`, the Linux
+     `.AppImage` and `Shadowfax-Server-X.Y.Z.zip` attached
+   - `docker pull ghcr.io/jh-infosec/shadowfax:X.Y.Z` works without signing
+     in
+   - the release is marked **Latest**
+
+What the jobs check: **publish** runs once the others have passed. It checks
+the tag matches the version in `app.py`, `frontend/package.json` and the
 changelog, pushes the image to `ghcr.io/jh-infosec/shadowfax`, signs it with
 Sigstore cosign (no stored key, it uses the job's GitHub identity), then pulls
 it back and checks it starts properly. Pushing to `main` never publishes
-anything. A release marked as a pre-release never becomes `:latest`. The same release
-gets the desktop installers and the server bundle (`Shadowfax-Server-<version>.zip`,
-the code with the dashboard already built, from `bundle_server.py`) attached,
-once every job has passed and the tag matches the desktop app's version too.
+anything. A release marked as a pre-release never becomes `:latest`. The
+release job attaches the desktop installers and the server bundle (the code
+with the dashboard already built, from `bundle_server.py`) once every job has
+passed and the tag matches the desktop app's version too.
 
 The first time, GitHub makes the package private. Make it public once under
 **your profile → Packages → shadowfax → Package settings → Change visibility**.

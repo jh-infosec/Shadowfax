@@ -1,5 +1,36 @@
 # Changelog
 
+## Version 0.51.0
+
+Ready for 1.0. No new detection: the work around a release.
+
+### What's new
+
+- **`release.py`.** `python release.py 1.0.0` sets the version in all six
+  files that carry it (the server, the connector, and the dashboard's and
+  desktop app's `package.json` and `package-lock.json`), touching only those
+  lines. `python release.py --check` says whether they agree, whether the
+  changelog has an entry for it, and whether the README and guides are free
+  of long dashes. CI runs the check on every push.
+- **[Upgrading](docs/upgrading.md),** a new guide: moving to a newer version
+  with the published image, the PostgreSQL setup, the Windows start script,
+  from source, the desktop app and the connector; which versions need the
+  Claude Code hooks written again; the policy defaults that changed and how
+  to take them; what happens once; and how to check it worked.
+- **A release checklist** in [Developing and testing](docs/development.md#releasing):
+  from a green `main` to checking the installers, the server bundle and the
+  image on the published release.
+- **Fixed:** the deployment guide's upgrade step ran `docker compose` without
+  the PostgreSQL compose file the rest of the guide uses.
+
+### Tested
+
+- 1,282 API checks, on SQLite and on PostgreSQL. The 8 new ones cover the
+  release check on this commit, setting a version in all six files (and only
+  the right two lines of a lock file), a missing changelog entry, a file that
+  disagrees, a long dash, a malformed version, the upgrade guide's sections
+  and CI running the check.
+
 ## Version 0.50.0
 
 Secrets leaving through agents, and secrets never leaving your machine.
