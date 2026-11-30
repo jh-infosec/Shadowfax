@@ -1,5 +1,51 @@
 # Changelog
 
+## Version 0.50.0
+
+Secrets leaving through agents, and secrets never leaving your machine.
+
+### What's new
+
+- **`secret_exposed`** (ATT&CK T1552 and T1048). A credential sent
+  somewhere it doesn't belong: critical leaving the network, high to an
+  internal host, high handed to another agent.
+  - Recognisable credentials (GitHub, Anthropic, OpenAI, Google, Slack,
+    Stripe and Shadowfax keys, AWS access keys, private keys) count wherever
+    they go except their own service's hosts, which the policy's new
+    `secret_destinations` sets and you can extend.
+  - Generic ones (bearer tokens, JWTs, passwords and tokens in URLs) count
+    only when the agent read that exact value first, and only leaving the
+    network.
+  - Every host a call reaches is checked, any scheme, so a password in a
+    `postgres://` URL in a shell command counts.
+  - The alert says where the agent read the secret, when it did.
+- **Secrets are masked at the source.** The connector replaces each
+  credential with its kind and a fingerprint before anything leaves the
+  agent's machine, in tool arguments, tool output, hand-offs and memory
+  files. The server masks anything another client sent in the clear before
+  storing it. Shadowfax's database never holds a credential, and detection
+  compares fingerprints.
+- **The noise measurement** now has coding sessions reading `.env` and using
+  its GitHub token and database password where they belong, with no new
+  alerts: 0.92 per 1,000 events as shipped, 0.38 with profiles. Four new
+  attacks: a key sent to a paste site, a GitHub token sent somewhere else, the
+  database password sent outside, a token handed to another agent. 22 caught
+  as shipped, 24 with profiles.
+- 38 detector categories.
+
+### Tested
+
+- 1,274 API checks, on SQLite and on PostgreSQL. The 16 new ones cover every
+  kind of credential, placeholders and variables left alone, masking (and
+  masking twice), the connector and the server both masking, a key sent to a
+  paste site, a token used where it belongs, a token on the wrong internal
+  host, generic credentials, a hand-off, once per destination, no secret in
+  any alert, every host a command reaches, the ATT&CK mapping, and
+  `secret_destinations`.
+- The patterns run over 1,379 files of ordinary code and docs (this
+  repository, React, Vite and the system's Python packages) found nothing
+  that wasn't a credential or a test value.
+
 ## Version 0.49.0
 
 Windows done properly. Running Shadowfax on a real Windows PC took Docker,

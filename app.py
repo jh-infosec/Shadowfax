@@ -58,6 +58,8 @@ import ledger
 import limits
 import manifest
 import memory
+import secret_scan
+from shadowfax_agent import mask_secrets, mask_secrets_in
 import permissions
 import profile_draft
 import ratelimit
@@ -69,7 +71,7 @@ import timeutil
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "0.49.0"
+VERSION = "0.50.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1013,6 +1015,11 @@ def ingest_events(events: list[EventRequest], response: Response,
         affected_actors: set[str] = set()
         for ev in events:
             event = ev.model_dump()
+            # v0.50: credentials are masked before anything is stored, so the
+            # database never holds one, whatever the client sent. Detection
+            # compares them by fingerprint.
+            event["target"] = mask_secrets(event.get("target") or "")
+            event["metadata"] = mask_secrets_in(event.get("metadata") or {})
             event["id"] = db.insert_event(conn, event)
             affected_actors.add(ev.actor_id)
             if ev.event_type == handoff.HANDOFF:
@@ -1871,7 +1878,7 @@ def get_policy(identity: dict = Depends(require_role("viewer"))):
 def update_policy(policy: dict[str, Any], identity: dict = Depends(require_role("analyst"))):
     # Refused before it is stored, not after: a malformed permission profile
     # does not fail loudly when it runs, it quietly grants more than it says.
-    problems = permissions.validate(policy) + memory.validate(policy)
+    problems = permissions.validate(policy) + memory.validate(policy) + secret_scan.validate(policy)
     if problems:
         raise HTTPException(400, {"message": "policy refused", "problems": problems})
     with db.get_conn() as conn:
