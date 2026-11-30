@@ -1,5 +1,54 @@
 # Changelog
 
+## Version 0.49.0
+
+Windows done properly. Running Shadowfax on a real Windows PC took Docker,
+Node.js, a long list of commands, and turned up a few bugs the hard way. Now it's
+a double-click, and CI runs it the way a Windows user does.
+
+### What's new
+
+- **`start-shadowfax.bat`** (and the `start-shadowfax.ps1` it runs).
+  Double-click it. The first run makes a Python environment and installs the server;
+  later runs start in seconds. It opens the dashboard, listens only on this
+  computer, and keeps the data in `%LOCALAPPDATA%\Shadowfax`, so replacing
+  the code with a newer version leaves it alone. An older setup with
+  `shadowfax.db` next to the code keeps using it. Written for Windows
+  PowerShell 5.1, which every Windows 10 and 11 PC has, and run without
+  changing the PC's execution policy.
+- **A server bundle on every release:** `Shadowfax-Server-<version>.zip`, the
+  code with the dashboard already built (`bundle_server.py`), so a Windows
+  user needs Python and nothing else.
+- **Ctrl+C stops the server straight away,** even with the dashboard open.
+  The dashboard's live stream used to hold the shutdown up indefinitely; now
+  every open stream is told to end when the server is asked to stop, and the
+  dashboard reconnects by itself when it's back.
+- **The dashboard builds the same from any shell.** `frontend/.env.production`
+  makes a production build talk to the server that serves it. Before, the
+  build had to be run with an empty `VITE_API_BASE`, which PowerShell can't
+  set (it removes the variable instead), and a build made there only worked
+  at `127.0.0.1:8000`.
+- **A Windows job in CI.** It starts Shadowfax with the start script in
+  Windows PowerShell 5.1, checks the dashboard and where the data went, runs
+  `smoke_local.py` (the Claude Code connector as Claude Code runs it, with
+  Windows' own text encoding), replays the scripted attack, runs the noise
+  check, and makes the server bundle. `smoke_local.py` fails on v0.48.0's
+  connector, so the bug v0.48.1 fixed can't come back unnoticed.
+
+### Tested
+
+- 1,258 API checks, on SQLite and on PostgreSQL. The 10 new ones cover a
+  stream ending when the server stops, the stop signal still reaching
+  uvicorn, the production build's settings, the start script (plain ASCII,
+  local only, quick to stop, data outside the code), the .bat, the Windows CI
+  job, and the server bundle.
+- The start script run from a clean copy under PowerShell: it set up Python,
+  installed the server, built the dashboard and started; a second run found it
+  already running; Ctrl+C with a dashboard stream open stopped it in 0.3
+  seconds instead of hanging.
+- `smoke_local.py` against that server: all 8 checks pass, and 2 fail with
+  v0.48.0's connector and a Windows text encoding, as they should.
+
 ## Version 0.48.2
 
 ### Fixed

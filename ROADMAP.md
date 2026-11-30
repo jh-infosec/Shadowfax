@@ -439,3 +439,6 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       another memory file is `memory_poisoned`, memory files Claude Code
       loads are reported by a new hook, and an injection that comes back from
       memory days later is caught when it's acted on.
+- [x] Windows done properly (`v0.49.0`): a double-click start script, a
+      server bundle with the dashboard built on every release, Ctrl+C that
+      works with the dashboard open, and a CI job that runs it all on Windows.

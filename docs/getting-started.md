@@ -48,7 +48,34 @@ This setup is for trying Shadowfax on your own machine. To run it on a server
 for other people, with PostgreSQL and HTTPS, see
 [docs/deployment.md](deployment.md).
 
-### Without Docker
+### On Windows, without Docker
+
+Download `Shadowfax-Server-<version>.zip` from the
+[releases page](https://github.com/jh-infosec/Shadowfax/releases), unzip it
+anywhere, and double-click `start-shadowfax.bat`. That's it. The only thing it
+needs is Python 3.10 or newer from [python.org](https://www.python.org/downloads/)
+(tick "Add python.exe to PATH" when installing).
+
+The first run takes a minute: it makes a Python environment in `.venv` next to
+the script and installs the server's packages. After that it starts in a few
+seconds. It opens the dashboard at `http://127.0.0.1:8000` once the server is
+up; sign in as `admin` / `admin` and change the password straight away. Only
+your own computer can reach it.
+
+- **Your data** lives in `%LOCALAPPDATA%\Shadowfax\shadowfax.db`, outside the
+  folder you unzipped, so replacing the code with a newer release keeps it.
+- **Ctrl+C** stops it within a second, even with the dashboard open.
+- **Options:** `start-shadowfax.bat -Port 8080` for another port,
+  `-NoBrowser` to not open the dashboard, `-DataDir D:\somewhere` for another
+  place to keep the data.
+- From a copy of the repository instead of a release, the dashboard isn't
+  built yet. The script builds it if [Node.js](https://nodejs.org) is
+  installed, and otherwise starts the server without it and says so.
+
+To have Claude Code report to it, see
+[Connecting agents](agents.md#claude-code).
+
+### Without Docker, anywhere
 
 The backend and dashboard run as two processes. Backend, from the repository
 root:
@@ -69,9 +96,10 @@ npm run dev
 Open `http://localhost:5173` and sign in. The interactive API docs are at
 `http://127.0.0.1:8000/docs`, and `GET /healthz` works without signing in.
 
-The dashboard reads `VITE_API_BASE` for the backend URL (default
-`http://127.0.0.1:8000`). Setting it to an empty string means "same origin",
-which is how the container serves it. If you host the dashboard somewhere else,
+The dashboard reads `VITE_API_BASE` for the backend URL. The dev server
+(`npm run dev`) uses `http://127.0.0.1:8000`; a production build (`npm run
+build`) uses the origin it's served from, set in `frontend/.env.production`,
+which is how the server and the container serve it. If you host the dashboard somewhere else,
 add that origin to `SHADOWFAX_CORS_ORIGINS`.
 
 ### Watch it work

@@ -1579,7 +1579,7 @@ else:
     check("desktop installers are attached only for a release, after every check passed, "
           "and only if the tag matches the app's version",
           _drel.get("if") == "github.event_name == 'release'"
-          and set(_drel.get("needs", [])) == {"checks", "container", "desktop", "desktop-windows"}
+          and set(_drel.get("needs", [])) == {"checks", "container", "desktop", "desktop-windows", "windows"}
           and "does not match the desktop app" in " ".join(str(x) for x in _drel["steps"]))
     _dsk = " ".join(str(st) for st in _ci["jobs"]["desktop"]["steps"])
     check("every push runs the desktop app end to end and checks its package",
@@ -5971,6 +5971,101 @@ check("when the server answers 500, the events are kept and the reason is record
       _rep481.problem and "answered 500" in _rep481.problem
       and "kept 1 to send later" in (_cfg481.spool_dir / "errors.log").read_text(encoding="utf-8"))
 
+print("\n== Windows done properly (v0.49) ==")
+import asyncio as _aio49
+import bus as _bus49
+import signal as _sig49
+from pathlib import Path as _P49
+
+_root49 = _P49(__file__).parent
+_tok49 = client.post("/auth/login", json={"username": "admin", "password": "admin"}).json()["token"]
+_tk49 = client.post("/stream/ticket", headers={"Authorization": f"Bearer {_tok49}"}).json()["ticket"]
+
+async def _watch_stop49():
+    saved = _bus49._loop
+    _bus49.set_loop(_aio49.get_running_loop())
+    try:
+        resp = await app_module.stream(ticket=_tk49, token=None, authorization=None)
+        it = resp.body_iterator
+        seen = [await it.__anext__()]
+        _bus49.close_all()
+        seen.append(await _aio49.wait_for(it.__anext__(), timeout=2))
+        try:
+            await _aio49.wait_for(it.__anext__(), timeout=2)
+            ended = False
+        except StopAsyncIteration:
+            ended = True
+        return seen, ended
+    finally:
+        _bus49._loop = saved
+
+_seen49, _ended49 = _aio49.run(_watch_stop49())
+check("when the server is told to stop, every open dashboard stream says goodbye and ends",
+      _seen49[0].startswith("event: hello") and '"server stopping"' in _seen49[1] and _ended49)
+_calls49 = []
+_prev49 = _sig49.signal(_sig49.SIGTERM, lambda s, f: _calls49.append(s))
+try:
+    app_module._end_streams_on_stop()
+    app_module._end_streams_on_stop()       # starting twice doesn't stack handlers
+    _q49 = _bus49.subscribe()
+    _saved_loop49 = _bus49._loop
+    _bus49._loop = None
+    try:
+        _sig49.raise_signal(_sig49.SIGTERM)
+    finally:
+        _bus49._loop = _saved_loop49
+    _got49 = _q49.get_nowait() if not _q49.empty() else "nothing"
+    _bus49.unsubscribe(_q49)
+finally:
+    _sig49.signal(_sig49.SIGTERM, _prev49)
+check("and the stop signal still reaches uvicorn's own handler, once, after the streams are told",
+      _got49 is _bus49.SHUTDOWN and _calls49 == [_sig49.SIGTERM])
+import inspect as _insp49
+check("the server sets that up as it starts",
+      "_end_streams_on_stop()" in _insp49.getsource(app_module.lifespan))
+
+_env49 = (_root49 / "frontend" / ".env.production").read_text(encoding="utf-8")
+check("a production build of the dashboard talks to its own origin, however it's built",
+      any(line.strip() == "VITE_API_BASE=" for line in _env49.splitlines()))
+_ps49 = (_root49 / "start-shadowfax.ps1").read_bytes()
+_bat49 = (_root49 / "start-shadowfax.bat").read_text(encoding="ascii")
+check("the start script is plain ASCII, which Windows PowerShell 5.1 reads the same everywhere",
+      all(b < 128 for b in _ps49))
+_pstext49 = _ps49.decode("ascii")
+check("it only listens on this computer, stops within seconds, and keeps data out of the code folder",
+      "--host 127.0.0.1" in _pstext49 and "--timeout-graceful-shutdown" in _pstext49
+      and "LOCALAPPDATA" in _pstext49 and "requirements.txt" in _pstext49)
+check("and the .bat runs it without changing the PC's execution policy",
+      "-ExecutionPolicy Bypass -File" in _bat49 and "start-shadowfax.ps1" in _bat49)
+_ci49 = (_root49 / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+check("CI runs it on Windows, in PowerShell 5.1, then the connector end to end and the scripted attack",
+      "runs-on: windows-latest" in _ci49 and "powershell.exe" in _ci49 and "start-shadowfax.ps1" in _ci49
+      and "python smoke_local.py" in _ci49 and "bundle_server.py" in _ci49
+      and "needs: [checks, container, desktop, desktop-windows, windows]" in _ci49)
+
+import bundle_server as _bs49
+import tempfile as _tf49
+with _tf49.TemporaryDirectory() as _d49:
+    _fake49 = _P49(_d49) / "dist"
+    (_fake49 / "assets").mkdir(parents=True)
+    (_fake49 / "index.html").write_text("<div id=root></div>", encoding="utf-8")
+    (_fake49 / "assets" / "index.js").write_text("x", encoding="utf-8")
+    _made49 = _bs49.build(_P49(_d49) / "out", files=["app.py", "start-shadowfax.bat", "start-shadowfax.ps1",
+                                                      "requirements.txt"], dist=_fake49)
+    import zipfile as _zf49
+    with _zf49.ZipFile(_made49) as _z49:
+        _names49 = _z49.namelist()
+    _top49 = f"Shadowfax-Server-{app_module.VERSION}"
+    check("the server bundle has the code and the built dashboard under one versioned folder",
+          _made49.name == f"{_top49}.zip" and f"{_top49}/start-shadowfax.bat" in _names49
+          and f"{_top49}/frontend/dist/index.html" in _names49 and f"{_top49}/frontend/dist/assets/index.js" in _names49)
+    try:
+        _bs49.build(_P49(_d49) / "out2", files=["app.py"], dist=_P49(_d49) / "nothing")
+        _refused49 = False
+    except SystemExit:
+        _refused49 = True
+    check("and it's refused without a built dashboard, which is the point of it", _refused49)
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44
@@ -6046,7 +6141,7 @@ _rel45 = _yaml45.safe_load(_ci44)["jobs"]["desktop-release"]
 _sign45 = [st for st in _rel45["steps"] if "SIGNPATH" in str(st.get("if", ""))]
 check("signing is in the release job, after every check, switched on only once SignPath is configured",
       len(_sign45) == 3 and all(st["if"] == "vars.SIGNPATH_ORGANIZATION_ID != ''" for st in _sign45)
-      and set(_rel45["needs"]) == {"checks", "container", "desktop", "desktop-windows"}
+      and set(_rel45["needs"]) == {"checks", "container", "desktop", "desktop-windows", "windows"}
       and any(st.get("uses", "").startswith("signpath/github-action-submit-signing-request@") for st in _sign45)
       and "secrets.SIGNPATH_API_TOKEN" in str(_sign45))
 check("and the signed file replaces the unsigned one before anything is attached to the release",
