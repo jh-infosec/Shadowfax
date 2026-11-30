@@ -56,6 +56,7 @@ _CATEGORY_PHRASE = {
     "injection_spread": "an injection passed on from another agent",
     "delegated_escalation": "an agent used to get round another's limits",
     "memory_poisoned": "an injection written into an agent's memory",
+    "secret_exposed": "a credential sent somewhere it doesn't belong",
 }
 
 

@@ -741,6 +741,29 @@ and a note, which `injection_followed` uses for its message. A whole clean
 rewrite removes the record. `handoff.taint_of` treats `memory_loaded` as a
 read too.
 
+#### secret_scan.py
+
+Secrets leaving (v0.50). The patterns, `find_secrets`, `mask_secrets(_in)` and
+`secret_fingerprint` (SHA-256, first 12 hex) live in `shadowfax_agent.py`,
+the file that must stand alone, and `secret_scan` imports them. Order in
+`SECRET_PATTERNS` decides overlaps (a GitHub token in `?token=` is a
+`github_token`); generic patterns mask only their capture group; existing
+`[secret:kind:fp]` markers are reserved spans, so masking is idempotent;
+`_real_secret` drops placeholders and low-entropy values.
+
+The connector masks in `make_event` before `fit`, so trimming can't leave half
+a secret. `ingest_events` masks `target` and `metadata` again before
+`insert_event`, so the ledger hashes masked content.
+
+In `detectors`, content (tool results, received hand-offs, loaded memory)
+records each secret's fingerprint in `secrets_read` with where it came from.
+A tool call is checked against its destination and every host in any URL
+in it (`secret_scan.hosts`, markers replaced first so the URL parses); an
+`agent_handoff` against its target agent. `secret_exposed` skips a kind sent
+to its own hosts (`secret_scan.belongs`, from `secret_destinations` merged
+over `DEFAULT_DESTINATIONS`) and a generic kind not read first or not leaving
+the network; once per (fingerprint, destination).
+
 #### Running on Windows (v0.49)
 
 `start-shadowfax.ps1` (run by `start-shadowfax.bat` with the execution
@@ -1637,7 +1660,7 @@ LICENSE                 SECURITY.md             ruff.toml
 archive.py              bench.py                suppress.py
 noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
-start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py
+start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py      secret_scan.py
 bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md

@@ -39,8 +39,10 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
 import inspect
 import json
+import math
 import os
 import queue
 import re
@@ -57,7 +59,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "0.49.0"
+VERSION = "0.50.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -398,9 +400,114 @@ def call_details(args: Any) -> dict[str, Any]:
 
 def make_event(agent_id: str, event_type: str, target: str, metadata: dict[str, Any],
                task: str | None = None, timestamp: str | None = None) -> dict[str, Any]:
+    # Secrets are masked before the size limit is applied, so a trimmed field
+    # can't leave half a secret behind (v0.50).
     return {"timestamp": timestamp or now_iso(), "actor_id": agent_id,
             "actor_type": ACTOR_TYPE, "task": task, "event_type": event_type,
-            "target": (target or "")[:MAX_TARGET], "metadata": fit(metadata)}
+            "target": mask_secrets(target or "")[:MAX_TARGET], "metadata": fit(mask_secrets_in(metadata))}
+
+
+# -- secrets (v0.50) -------------------------------------------------------------
+#
+# Credentials are masked before anything leaves this machine. A secret in a
+# tool's arguments or in what a tool read becomes a marker like
+# [secret:github_token:3f9a1c0d2e4b]: its kind and a fingerprint (the first 12
+# hex digits of its SHA-256), never the secret. Shadowfax can still tell that
+# the same token was read from .env and then sent to a paste site, without
+# ever holding the token. The server masks anything a client didn't, so its
+# database never becomes a store of other people's credentials.
+#
+# Patterns are for credentials with a recognisable shape, chosen so ordinary
+# text doesn't match. Generic ones (a bearer token, a password in a URL) mask
+# only the secret part. Placeholders ("sk-ant-xxxxx", AWS's documented
+# AKIAIOSFODNN7EXAMPLE) are left alone.
+
+SECRET_PATTERNS: list[tuple[str, str, "re.Pattern[str]"]] = [
+    ("private_key", "a private key", re.compile(
+        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----"
+        r"[A-Za-z0-9+/=\s:,.-]{40,10000}?-----END (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----")),
+    ("anthropic_key", "an Anthropic API key", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}")),
+    ("openai_key", "an OpenAI API key", re.compile(r"\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,}")),
+    ("shadowfax_key", "a Shadowfax API key", re.compile(r"\bsk_shadowfax_[A-Za-z0-9_-]{20,}")),
+    ("github_token", "a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})")),
+    ("aws_access_key", "an AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("slack_token", "a Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("stripe_key", "a Stripe secret key", re.compile(r"\b[rs]k_live_[0-9a-zA-Z]{20,}")),
+    ("google_api_key", "a Google API key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}")),
+    ("jwt", "a signed token (JWT)", re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
+    ("bearer_token", "a bearer token", re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{20,})")),
+    ("url_password", "a password in a URL", re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@\"']+:([^\s@/\"']{4,})@")),
+    ("url_token", "a token in a URL", re.compile(
+        r"(?i)[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd|key)"
+        r"=([^\s&#\"']{12,})")),
+]
+SECRET_MARKER = re.compile(r"\[secret:([a-z_]+):([0-9a-f]{12})\]")
+# Not a secret: documentation's stand-ins, and template or shell variables
+# ({password}, $DB_PASSWORD) that only name one.
+_PLACEHOLDER = re.compile(r"(?i)example|xxxx|\*\*\*|\.\.\.|\u2026|<|>|\{|\}|^\$|\$\(|your[_-]|redacted|changeme|placeholder|dummy")
+
+
+def _entropy(text: str) -> float:
+    counts: dict[str, int] = {}
+    for ch in text:
+        counts[ch] = counts.get(ch, 0) + 1
+    return -sum(n / len(text) * math.log2(n / len(text)) for n in counts.values()) if text else 0.0
+
+
+def secret_fingerprint(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def _real_secret(kind: str, value: str) -> bool:
+    if _PLACEHOLDER.search(value):
+        return False
+    if kind == "private_key":
+        return True
+    body = value.split("_")[-1] if kind in ("github_token", "stripe_key", "shadowfax_key") else value
+    return len(set(body)) >= 6 and _entropy(body) >= 3.0
+
+
+def find_secrets(text: str) -> list[tuple[str, str, int, int]]:
+    """Every real secret in `text`, as (kind, value, start, end), in order and
+    not overlapping."""
+    if not isinstance(text, str) or len(text) < 8:
+        return []
+    found: list[tuple[str, str, int, int]] = []
+    # Markers from an earlier masking aren't secrets, so masking twice
+    # changes nothing.
+    taken: list[tuple[int, int]] = [m.span() for m in SECRET_MARKER.finditer(text)]
+    for kind, _label, pattern in SECRET_PATTERNS:
+        for m in pattern.finditer(text):
+            start, end = (m.start(1), m.end(1)) if pattern.groups else (m.start(), m.end())
+            value = text[start:end]
+            if any(start < b and a < end for a, b in taken) or not _real_secret(kind, value):
+                continue
+            taken.append((start, end))
+            found.append((kind, value, start, end))
+    return sorted(found, key=lambda f: f[2])
+
+
+def mask_secrets(text: str) -> str:
+    """`text` with every secret replaced by its marker."""
+    found = find_secrets(text)
+    for kind, value, start, end in reversed(found):
+        text = f"{text[:start]}[secret:{kind}:{secret_fingerprint(value)}]{text[end:]}"
+    return text
+
+
+def mask_secrets_in(value: Any, _depth: int = 0) -> Any:
+    """`value` with secrets masked in every string inside it (keys too)."""
+    if _depth > 20:
+        return value
+    if isinstance(value, str):
+        return mask_secrets(value)
+    if isinstance(value, list):
+        return [mask_secrets_in(v, _depth + 1) for v in value]
+    if isinstance(value, tuple):
+        return tuple(mask_secrets_in(v, _depth + 1) for v in value)
+    if isinstance(value, dict):
+        return {mask_secrets_in(k, _depth + 1): mask_secrets_in(v, _depth + 1) for k, v in value.items()}
+    return value
 
 
 def call_event(agent_id: str, tool: str, args: Any, *, task: str | None = None,

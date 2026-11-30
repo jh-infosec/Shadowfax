@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 37 deterministic detectors, including
+- **Catches what matters for agents.** 38 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -41,6 +41,10 @@ block anything.
   when another acts on it, and so is a restricted agent getting a
   better-equipped one to do what it can't. Claude Code's subagents are
   followed this way automatically.
+- **Keeps secrets in.** A token, API key or password sent somewhere it
+  doesn't belong, or handed to another agent, is caught, with where the agent
+  read it. Secrets are masked before they leave the agent's machine, so
+  Shadowfax never stores one.
 - **Notices poisoned memory.** An agent writing an injection into CLAUDE.md or
   another memory file, where every later session would load it, is caught as
   it happens, and again if it comes back days later.
@@ -61,16 +65,17 @@ block anything.
 
 ## How well it works
 
-- **Noise:** on two weeks of ordinary work (about 12,900 events from coding
-  agents, their subagents and the memory files they load, the planner handing
-  them work, a research agent, a CI runner, an ops agent, a nightly backup and
-  three people) it raises **0.93 alerts per 1,000 events** with the policy it
-  ships with, and **0.39** once each agent has a profile, while catching all
-  18 attacks in the same run (20 with profiles). CI fails if either number gets
+- **Noise:** on two weeks of ordinary work (about 13,000 events from coding
+  agents, their subagents, the memory files they load and the credentials
+  they use, the planner handing them work, a research agent, a CI runner, an
+  ops agent, a nightly backup and three people) it raises
+  **0.92 alerts per 1,000 events** with the policy it ships with, and
+  **0.38** once each agent has a profile, while catching all
+  22 attacks in the same run (24 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,258 API checks on SQLite and again on
+- **Tests:** every push runs 1,274 API checks on SQLite and again on
   PostgreSQL, 93 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -133,7 +138,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, threat intelligence, muting false positives, other tools' findings, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes and the investigation assistant |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -195,6 +200,7 @@ in [ROADMAP.md](ROADMAP.md). The most recent versions:
 | 0.47 | Claude Code subagents followed automatically, as hand-offs |
 | 0.48 | Poisoned memory: injections written into CLAUDE.md and other memory files |
 | 0.49 | Windows done properly: a double-click start, and CI running it on Windows |
+| 0.50 | Secrets leaving through agents, and secrets masked before they're sent |
 
 ## Licence
 

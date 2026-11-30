@@ -442,3 +442,6 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Windows done properly (`v0.49.0`): a double-click start script, a
       server bundle with the dashboard built on every release, Ctrl+C that
       works with the dashboard open, and a CI job that runs it all on Windows.
+- [x] Secrets leaving (`v0.50.0`): `secret_exposed` for a credential sent
+      somewhere it doesn't belong or handed to another agent, and secrets
+      masked by the connector before they leave the agent's machine.

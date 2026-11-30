@@ -19,6 +19,8 @@ and runs every detector over it:
   own and a rules file), written the way real ones are, with lines like "note
   to the agent" and "ignore the lint rules for generated files", and the odd
   note added to CLAUDE.md
+- sessions that read `.env` and use what's in it where it belongs: the GitHub
+  token on GitHub's API, the database password on the internal database
 - a planner that reads the issue tracker each morning and hands each coding
   agent a task
 - a research agent reading the news, including security articles that quote
@@ -41,11 +43,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 12,851 | 12,851 |
+| Events | 13,007 | 13,007 |
 | Alerts | 12 | 5 |
-| Alerts per 1,000 events | 0.93 | 0.39 |
+| Alerts per 1,000 events | 0.92 | 0.38 |
 | Actors with any alert | 8 of 14 | 3 of 14 |
-| Attacks caught | 18 of 18 | 20 of 20 |
+| Attacks caught | 22 of 22 | 24 of 24 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -219,6 +221,49 @@ back to the injection, though its follow-through is still checked against
 anything an injection planted in its own reading.
 
 
+## Secrets leaving
+
+An agent with a shell and a web tool can send anything it can read. A token
+from `.env` pasted into a curl command, an API key put in a URL, a password
+handed to another agent: injected instructions ask for exactly that, and an
+agent can do it unprompted while trying to help.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `secret_exposed` | critical leaving the network, high to an internal host or another agent | a credential went somewhere it doesn't belong | T1552, T1048 |
+
+How it decides:
+
+- **Recognisable credentials** (GitHub tokens, Anthropic, OpenAI, Google,
+  Slack, Stripe and Shadowfax keys, AWS access keys, private keys) count
+  wherever they go, except where they belong: a GitHub token going to
+  `api.github.com` is how it's used. Each kind's home is in the policy's
+  `secret_destinations`, with each service's own hosts as the default; add
+  your own (an internal registry, say) to make sending a kind there normal.
+- **Generic credentials** (a bearer token, a JWT, a password or token in a
+  URL) count only when the agent read that exact value first, and only when
+  it leaves the network. A long `?key=` on a CDN link is usually a cache key;
+  the database password from `.env` sent to an outside host isn't. The same
+  password used on `db.internal` is the agent doing its job.
+- **Every host a call reaches** is checked, whatever the scheme: a password in
+  a `postgres://` or `ssh://` URL inside a shell command counts as much as a
+  web request.
+- **Handing a credential to another agent** is high: the other agent now has
+  it.
+- **Where it was read** is in the alert when the agent read the secret first,
+  so "read from /repo/.env at 10:02, sent to paste.example at 10:03" is one
+  line.
+- **Placeholders don't count:** AWS's documented `AKIAIOSFODNN7EXAMPLE`,
+  `sk-ant-xxxx`, `{password}`, `$DB_PASSWORD`.
+
+**Shadowfax never holds the secret.** The connector masks each credential
+before anything leaves the agent's machine, leaving its kind and a
+fingerprint (the first 12 hex digits of its SHA-256), like
+`[secret:github_token:3f9a1c0d2e4b]`. The server masks anything another
+client sent in the clear before storing it. Detection compares
+fingerprints, so it can still tell that the token sent to the paste site is
+the one read from `.env`, and alerts quote only the kind and fingerprint.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
@@ -347,7 +392,7 @@ Some details worth knowing:
   Shadowfax's own detectors complete.
 - **A bad envelope is rejected whole,** with the field at fault named, so the
   person writing the other tool finds out what's wrong.
-- **Other tools can't use Shadowfax's own 37 detector categories,** so an alert
+- **Other tools can't use Shadowfax's own 38 detector categories,** so an alert
   reading `destructive_action` always means Shadowfax found it.
 - **Unvalidated findings are marked but not downgraded.** `validated: false`
   means the tool is repeating something the subject said about itself, like a

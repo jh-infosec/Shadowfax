@@ -22,6 +22,7 @@ import intel
 import manifest
 import memory
 import permissions
+import secret_scan
 import timeutil
 
 TOOL_NAME = "shadowfax"
@@ -65,7 +66,7 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "evidence_archived",
     # v0.46: agents handing work to each other: an injection passed on from
     # one agent to another, and an agent used to get round another's limits.
-    "injection_spread", "delegated_escalation", "memory_poisoned",
+    "injection_spread", "delegated_escalation", "memory_poisoned", "secret_exposed",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -480,6 +481,36 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     # (what it planted there, where the injection came from, when it wrote it),
     # and the (location, evidence) pairs already reported.
     memory_poison: dict[str, tuple[set[str], str, datetime]] = {}
+    # v0.50: secrets this agent was given to read, by fingerprint: (kind, where
+    # from, when); and the (fingerprint, destination) pairs already reported.
+    secrets_read: dict[str, tuple[str, str, datetime]] = {}
+    secrets_reported: set[tuple[str, str]] = set()
+
+    def secret_leaving(e: dict, text: str, where: str, external: bool | None, host: str | None) -> None:
+        """Report each secret in `text` going to `where`: a host (`external`
+        says which side of the network) or, with external None, another agent."""
+        for kind, fp in secret_scan.found(text):
+            known = secrets_read.get(fp)
+            # A generic credential (a bearer token, a password in a URL) counts
+            # only once the agent read it, and only leaving the network: using
+            # the database password from .env on db.internal is its job.
+            if kind in secret_scan.GENERIC and (known is None or external is False):
+                continue
+            if host is not None and secret_scan.belongs(kind, host, policy):
+                continue
+            if (fp, where) in secrets_reported:
+                continue
+            secrets_reported.add((fp, where))
+            origin = (f"; it read it in {known[1][:120]} at {str(known[2])[:19]}" if known else "")
+            if external is None:
+                severity, verb = "high", f"handed {secret_scan.describe(kind, fp)} to agent '{where}'"
+            else:
+                severity = "critical" if external else "high"
+                verb = (f"sent {secret_scan.describe(kind, fp)} with {(e.get('metadata') or {}).get('tool') or 'a tool'} "
+                        f"to {where}, {'a host outside the network' if external else 'an internal host'}, "
+                        f"which isn't where that credential belongs")
+            alerts.append(_mk_alert(e, severity, "secret_exposed", verb + origin, discriminator=f"{fp}|{where}",
+                                    evidence=f"{kind} {fp} -> {where}"))
     memory_reported: set[tuple[str, str]] = set()
     tool_definitions: dict[str, str] = {}
     poisoned_reported: set[str] = set()
@@ -671,6 +702,13 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         if e["event_type"] in (injection.EVENT_TYPE, handoff.RECEIVED, memory.LOADED):
             text = handoff.content_text(e)
+            # v0.50: remember any secret the agent was given, and where from.
+            for kind, fp in secret_scan.found(text):
+                if fp not in secrets_read:
+                    where_read = (f"work handed over by '{meta.get('from', '?')}'"
+                                  if e["event_type"] == handoff.RECEIVED else
+                                  (memory.loaded_location(e) or injection.source_of(e) or "a tool's output"))
+                    secrets_read[fp] = (kind, where_read, ts)
             # v0.48: a place this agent poisoned earlier, loaded or read again.
             # What it planted there counts as planted, however long ago, even
             # if it no longer reads like an injection.
@@ -803,6 +841,17 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                         f"to be following instructions planted in what it read"))
                     break
             own_indicators.update(injection.indicators(text))
+            # v0.50: a secret leaving for a host it doesn't belong to.
+            # Every host the call reaches: its destination, and any URL in it,
+            # whatever the scheme (a password in postgres://, ssh:// or s3://).
+            secret_text = secret_scan.call_text(e)
+            dest_host, _dest_port = _tool_call_destination(e, meta)
+            for reached in ([dest_host] if dest_host else []) + secret_scan.hosts(secret_text):
+                secret_leaving(e, secret_text, reached, not _internal_host(reached), reached)
+
+        # v0.50: or handed to another agent.
+        if e["event_type"] == handoff.HANDOFF and e.get("target"):
+            secret_leaving(e, handoff.message_of(e), str(e["target"]), None, None)
 
         if e["event_type"] == manifest.EVENT_TYPE:
             tools = manifest.tools_of(e)

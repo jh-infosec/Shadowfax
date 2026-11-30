@@ -131,6 +131,10 @@ decorator doesn't fit.
   one has an ingest budget.
 - **It sends what the tools did, not what you asked.** Your prompts and the
   model's replies are not reported.
+- **Secrets are masked before they're sent.** API keys, tokens, private keys
+  and passwords in URLs are replaced with their kind and a fingerprint, so
+  they never leave your machine. Shadowfax compares fingerprints to catch
+  [one being sent somewhere it doesn't belong](detection.md#secrets-leaving).
 - **Large results are cut to fit.** A result over about 15 KB keeps its start
   and its end, so an instruction hidden at the bottom of a long page is still
   seen. Something hidden in the middle of a very long page can be cut out.
