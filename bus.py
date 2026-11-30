@@ -59,3 +59,31 @@ def publish(message: dict[str, Any]) -> None:
         _loop.call_soon_threadsafe(_deliver, message)
     else:
         _deliver(message)
+
+
+# v0.49: the server is stopping. Every open stream gets None, which ends it, so
+# a dashboard left open doesn't hold Ctrl+C up while uvicorn waits for its
+# connections to close.
+SHUTDOWN = None
+
+
+def _close_all() -> None:
+    for q in list(_subscribers):
+        try:
+            q.put_nowait(SHUTDOWN)
+        except asyncio.QueueFull:
+            # A full queue is a client that isn't reading; drop its oldest
+            # message so the goodbye still gets in.
+            try:
+                q.get_nowait()
+                q.put_nowait(SHUTDOWN)
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                pass
+
+
+def close_all() -> None:
+    """End every open stream. Safe from a signal handler or any thread."""
+    if _loop is not None and _loop.is_running():
+        _loop.call_soon_threadsafe(_close_all)
+    else:
+        _close_all()

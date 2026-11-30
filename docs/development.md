@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,248 checks against the API, with every resumed scan checked against
+That runs 1,258 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -76,6 +76,15 @@ commit, runs the app's tests against it under a virtual screen, then builds the
 Linux package and checks it. **desktop-windows** builds the Windows installer
 on Windows, installs it silently and checks what landed.
 
+**windows** (v0.49) runs the server and the Claude Code connector the way
+someone on Windows does: `start-shadowfax.ps1` in Windows PowerShell 5.1
+sets everything up and starts the server, then `smoke_local.py` runs the
+connector as Claude Code would, as a separate process fed UTF-8 on stdin with
+Windows' own default text encoding, and checks text outside ASCII arrives
+intact. That's the case v0.48.1 fixed, which no Linux test could see. It then
+replays the scripted attack, runs the noise check, and makes the server bundle
+releases carry.
+
 Two more look at the code itself, on every push and once a week even when
 nothing has changed. **supply-chain** runs `supply_chain.py`, which checks the
 pinned Python packages, the dashboard's JavaScript and the Electron inside the
@@ -94,8 +103,9 @@ changelog, pushes the image to `ghcr.io/jh-infosec/shadowfax`, signs it with
 Sigstore cosign (no stored key, it uses the job's GitHub identity), then pulls
 it back and checks it starts properly. Pushing to `main` never publishes
 anything. A release marked as a pre-release never becomes `:latest`. The same release
-gets the desktop installers attached, once every job has passed and the tag
-matches the desktop app's version too.
+gets the desktop installers and the server bundle (`Shadowfax-Server-<version>.zip`,
+the code with the dashboard already built, from `bundle_server.py`) attached,
+once every job has passed and the tag matches the desktop app's version too.
 
 The first time, GitHub makes the package private. Make it public once under
 **your profile → Packages → shadowfax → Package settings → Change visibility**.

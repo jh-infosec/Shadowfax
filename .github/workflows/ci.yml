@@ -520,13 +520,87 @@ jobs:
           path: desktop/dist/Shadowfax-Desktop-*-win-x64.exe
           retention-days: 14
 
+  windows:
+    name: Server and Claude Code connector on Windows
+    if: github.event_name != 'schedule'
+    # v0.49. v0.48.1's bug only happened on Windows, where a Python process
+    # doesn't get UTF-8 by default, and every test ran on Linux. This runs
+    # Shadowfax the way someone on Windows does: started by the start script
+    # in Windows PowerShell 5.1, with the Python a person would install, then
+    # the Claude Code hook run as its own process. It also makes the server
+    # bundle that releases carry, from the dashboard this build made.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Start Shadowfax with the start script, in Windows PowerShell 5.1
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath powershell.exe -PassThru `
+            -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','start-shadowfax.ps1','-NoBrowser' `
+            -RedirectStandardOutput server.out -RedirectStandardError server.err
+          for ($i = 0; $i -lt 150; $i++) {
+            try { if ((Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { break } } catch { }
+            if ($p.HasExited) { Get-Content server.out, server.err; throw "the start script exited" }
+            Start-Sleep -Seconds 2
+          }
+          Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing | Select-Object -ExpandProperty Content
+
+      - name: It built the dashboard, which talks to its own origin
+        shell: pwsh
+        run: |
+          $page = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).Content
+          if ($page -notmatch 'id="root"') { throw "no dashboard at /" }
+          $js = (Get-ChildItem frontend/dist/assets -Filter *.js | Get-Content -Raw) -join ""
+          if ($js -match '127\.0\.0\.1:8000') { throw "the build points at 127.0.0.1:8000, not its own origin" }
+
+      - name: Its data is kept outside the code folder
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "$env:LOCALAPPDATA\Shadowfax\shadowfax.db")) { throw "no database in %LOCALAPPDATA%\Shadowfax" }
+          if (Test-Path shadowfax.db) { throw "a database was made next to the code" }
+
+      - name: The Claude Code connector, end to end, with Windows' own text encoding
+        run: python smoke_local.py --url http://127.0.0.1:8000 --username admin --password admin
+
+      - name: Replay a scripted attack, and assert what it must detect
+        run: python demo.py --fast --assert --no-colour --username admin --password admin
+
+      - name: Noise on ordinary work, on Windows
+        run: .venv\Scripts\python noise.py --check
+
+      - name: Make the server bundle releases carry
+        run: python bundle_server.py --out dist-server
+
+      - name: Server log
+        if: always()
+        shell: pwsh
+        run: Get-Content server.out, server.err -ErrorAction SilentlyContinue
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bundle
+          path: dist-server/Shadowfax-Server-*.zip
+          retention-days: 14
+
   desktop-release:
-    name: Attach the desktop installers to the release
+    name: Attach the desktop installers and the server bundle to the release
     # Releases only, after every other check on that commit has passed. The
     # only job allowed to write to the repository, and only to add files to the
     # release that started it.
     if: github.event_name == 'release'
-    needs: [checks, container, desktop, desktop-windows]
+    needs: [checks, container, desktop, desktop-windows, windows]
     runs-on: ubuntu-latest
     # Long enough to approve a signing request by hand (v0.45).
     timeout-minutes: 150

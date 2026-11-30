@@ -24,6 +24,7 @@ import time
 import json
 import os
 import secrets
+import signal
 import sqlite3
 import threading
 from pathlib import Path
@@ -68,7 +69,7 @@ import timeutil
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "0.48.2"
+VERSION = "0.49.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -241,12 +242,42 @@ async def _init_db_when_ready() -> None:
             await asyncio.sleep(2)
 
 
+def _end_streams_on_stop() -> None:
+    """Ctrl+C (or a service stop) also ends every open dashboard stream (v0.49).
+
+    uvicorn's graceful shutdown waits for open connections to close, and a
+    dashboard's live stream never closes by itself, so with a tab open Ctrl+C
+    appeared to do nothing. uvicorn has installed its own handlers by the time
+    this runs; each is kept and called after the streams are told to end.
+    Only possible on the main thread, which is where uvicorn runs the app; the
+    test client runs it elsewhere and simply doesn't get this.
+    """
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        sig = getattr(signal, name, None)
+        if sig is None:
+            continue
+        try:
+            previous = signal.getsignal(sig)
+            if not callable(previous) or getattr(previous, "_shadowfax", False):
+                continue
+
+            def handler(signum, frame, previous=previous):
+                bus.close_all()
+                previous(signum, frame)
+
+            handler._shadowfax = True
+            signal.signal(sig, handler)
+        except (ValueError, OSError):
+            return
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _FORWARD_READY, FORWARD_WORKER
     # Capture the running loop so bus.publish() can signal it from the sync
     # threadpool where the mutating endpoints run.
     bus.set_loop(asyncio.get_running_loop())
+    _end_streams_on_stop()
     _FORWARD_READY = False
     await _init_db_when_ready()
     with db.get_conn() as conn:
@@ -1279,6 +1310,11 @@ async def stream(ticket: str | None = None, token: str | None = None,
                 try:
                     message = await asyncio.wait_for(queue.get(),
                                                      timeout=STREAM_KEEPALIVE_SECONDS)
+                    if message is bus.SHUTDOWN:
+                        # The server is stopping (v0.49). The dashboard
+                        # reconnects by itself when it's back.
+                        yield "event: goodbye\ndata: {\"reason\": \"server stopping\"}\n\n"
+                        return
                     yield f"event: change\ndata: {json.dumps(message)}\n\n"
                 except asyncio.TimeoutError:
                     # The stream outlives the moment it was authorised, so it

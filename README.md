@@ -56,7 +56,8 @@ block anything.
   explains alerts in plain English, roles, two-factor sign-in, a desktop app,
   a command line, and alerts sent on to a SIEM.
 - **Runs anywhere.** SQLite with no setup or PostgreSQL, a signed image on
-  ghcr.io, and a one-command production setup with HTTPS.
+  ghcr.io, a one-command production setup with HTTPS, and a double-click start
+  on Windows.
 
 ## How well it works
 
@@ -69,10 +70,11 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,248 API checks on SQLite and again on
+- **Tests:** every push runs 1,258 API checks on SQLite and again on
   PostgreSQL, 93 checks in a real browser, the desktop app's own tests, the
-  scripted attack against the built image, and vulnerability and code
-  scanning. [What CI checks](docs/development.md#continuous-integration).
+  scripted attack against the built image, the server and the Claude Code
+  connector on Windows, and vulnerability and code scanning.
+  [What CI checks](docs/development.md#continuous-integration).
 
 ## Try it
 
@@ -95,6 +97,11 @@ docker run -d --name shadowfax -p 8000:8000 -v shadowfax-data:/data \
 docker logs shadowfax        # shows the admin password generated on first start
 python demo.py --password <that password>     # replay the scripted attack
 ```
+
+**On Windows without Docker:** download `Shadowfax-Server-<version>.zip` from
+the [releases page](https://github.com/jh-infosec/Shadowfax/releases), unzip
+it and double-click `start-shadowfax.bat`. It needs Python 3.10 or newer and
+nothing else.
 
 **Watch your own Claude Code:**
 
@@ -187,6 +194,7 @@ in [ROADMAP.md](ROADMAP.md). The most recent versions:
 | 0.46 | Following work between agents: injections that spread, and confused deputies |
 | 0.47 | Claude Code subagents followed automatically, as hand-offs |
 | 0.48 | Poisoned memory: injections written into CLAUDE.md and other memory files |
+| 0.49 | Windows done properly: a double-click start, and CI running it on Windows |
 
 ## Licence
 

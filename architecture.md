@@ -741,6 +741,32 @@ and a note, which `injection_followed` uses for its message. A whole clean
 rewrite removes the record. `handoff.taint_of` treats `memory_loaded` as a
 read too.
 
+#### Running on Windows (v0.49)
+
+`start-shadowfax.ps1` (run by `start-shadowfax.bat` with the execution
+policy bypassed for that one script) is the whole local install: find Python
+3.10+ (the `py` launcher first, since `python` can be the Store stub), make
+`.venv`, install `requirements.txt` again only when its SHA-256 changes (a
+stamp in the venv), build the dashboard if `frontend/dist` is missing and npm
+exists, point `SHADOWFAX_DB` at `%LOCALAPPDATA%\Shadowfax` unless a legacy
+`shadowfax.db` sits next to the code, then run uvicorn on 127.0.0.1 with
+`--timeout-graceful-shutdown 3`. ASCII only and nothing newer than Windows
+PowerShell 5.1. `bundle_server.py` zips `git ls-files` (minus desktop/,
+.github/, .signpath/) plus `frontend/dist` under `Shadowfax-Server-<version>/`.
+
+Stopping: uvicorn's graceful shutdown waits for open connections, and an SSE
+stream never closes by itself. `app._end_streams_on_stop`, called from
+`lifespan`, wraps uvicorn's SIGINT/SIGTERM/SIGBREAK handlers (installed before
+lifespan runs): the wrapper calls `bus.close_all()`, which puts
+`bus.SHUTDOWN` (None) on every subscriber queue via the loop, then the
+original handler. `/stream` answers that with a `goodbye` and returns. Off the
+main thread (the test client) `signal.signal` raises and nothing is wrapped.
+
+`smoke_local.py` exercises the connector against a live server as separate
+processes with bytes on stdin and the platform's default encodings (no
+`PYTHONUTF8`/`PYTHONIOENCODING`), in a throwaway home with a space in its
+path; CI runs it on Windows.
+
 #### public_demo.py
 
 Demo mode (v0.44), on when `SHADOWFAX_DEMO=1`. At start-up `app._demo_accounts`
@@ -1611,6 +1637,8 @@ LICENSE                 SECURITY.md             ruff.toml
 archive.py              bench.py                suppress.py
 noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
+start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py
+bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md
 docs/investigation.md   docs/evidence.md        docs/security.md
