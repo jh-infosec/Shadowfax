@@ -102,6 +102,11 @@ jobs:
         # rules that are off and why.
         run: ruff check .
 
+      - name: The version agrees everywhere, with a changelog entry
+        # v0.51: the six files that carry the version, the changelog's newest
+        # entry, and no long dashes in the README or the guides.
+        run: python release.py --check
+
       - name: Noise on ordinary work, and attacks still caught
         # v0.43. Two weeks of harmless agent and human activity through every
         # detector: fails if benign alerts go over the budget in noise.py, or
@@ -556,14 +561,25 @@ jobs:
             Start-Sleep -Seconds 2
           }
           Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing | Select-Object -ExpandProperty Content
+          # What the start script said it did, for when a later step fails.
+          Get-Content server.out -ErrorAction SilentlyContinue | Select-String '\[shadowfax\]'
 
       - name: It built the dashboard, which talks to its own origin
         shell: pwsh
         run: |
-          $page = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).Content
-          if ($page -notmatch 'id="root"') { throw "no dashboard at /" }
-          $js = (Get-ChildItem frontend/dist/assets -Filter *.js | Get-Content -Raw) -join ""
-          if ($js -match '127\.0\.0\.1:8000') { throw "the build points at 127.0.0.1:8000, not its own origin" }
+          Write-Host "frontend/dist:"
+          Get-ChildItem frontend/dist -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName)" }
+          try {
+            $page = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).Content
+          } catch {
+            throw "no dashboard at / ($($_.Exception.Message)); the start script's messages are in the step above"
+          }
+          if ($page -notmatch 'id="root"') { throw "/ answered, but not with the dashboard: $($page.Substring(0, [Math]::Min(200, $page.Length)))" }
+          foreach ($f in Get-ChildItem frontend/dist/assets -Filter *.js) {
+            $m = Select-String -Path $f.FullName -Pattern '.{0,60}127\.0\.0\.1:8000.{0,60}' -AllMatches
+            if ($m) { throw "$($f.Name) points at 127.0.0.1:8000, not its own origin: $($m.Matches[0].Value)" }
+          }
+          Write-Host "the dashboard is served at / and talks to its own origin"
 
       - name: Its data is kept outside the code folder
         shell: pwsh

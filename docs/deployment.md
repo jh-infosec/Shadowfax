@@ -226,8 +226,10 @@ Take a backup first, then:
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose -f docker-compose.postgres.yml up -d --build
 ```
+
+[Upgrading](upgrading.md) covers every other way of running Shadowfax too.
 
 Database changes are applied automatically when Shadowfax starts. Read the
 [changelog](../CHANGELOG.md) for anything that affects you. For example,

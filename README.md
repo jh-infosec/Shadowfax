@@ -75,7 +75,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,274 API checks on SQLite and again on
+- **Tests:** every push runs 1,282 API checks on SQLite and again on
   PostgreSQL, 93 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -143,6 +143,7 @@ There's more in [the tour](docs/tour.md).
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
 | [Deployment](docs/deployment.md) | PostgreSQL and HTTPS on a server, backups, upgrades |
+| [Upgrading](docs/upgrading.md) | Moving to a newer version, however you run it, and what to check |
 | [Running a public demo](docs/public-demo.md) | Demo mode and hosting it |
 | [Developing and testing](docs/development.md) | The test suites, CI, releasing, screenshots |
 | [Architecture](architecture.md) | How it's built and why |
@@ -184,9 +185,12 @@ security boundary.
 
 ## Roadmap
 
-Everything on the original list for 1.0 is done, apart from code-signing the
-Windows installer. The history is in [CHANGELOG.md](CHANGELOG.md) and the plan
-in [ROADMAP.md](ROADMAP.md). The most recent versions:
+Everything on the original list for 1.0 is done. What's left before tagging
+it is a green run of every CI job, the Windows ones included, and a signed
+Windows installer once SignPath approves the project. The history is in
+[CHANGELOG.md](CHANGELOG.md), the plan in [ROADMAP.md](ROADMAP.md), and
+[Upgrading](docs/upgrading.md) covers moving between versions. The most
+recent versions:
 
 | Version | Added |
 | --- | --- |
@@ -201,6 +205,7 @@ in [ROADMAP.md](ROADMAP.md). The most recent versions:
 | 0.48 | Poisoned memory: injections written into CLAUDE.md and other memory files |
 | 0.49 | Windows done properly: a double-click start, and CI running it on Windows |
 | 0.50 | Secrets leaving through agents, and secrets masked before they're sent |
+| 0.51 | Ready for 1.0: an upgrade guide, a release checklist, one command to set the version |
 
 ## Licence
 

@@ -6168,6 +6168,54 @@ check("secret_exposed is a protected native category, 38 now, described for inci
       "secret_exposed" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 38
       and "secret_exposed" in _correlate._CATEGORY_PHRASE)
 
+print("\n== ready for 1.0 (v0.51) ==")
+import release as _rel51
+import shutil as _sh51
+import tempfile as _tf51
+from pathlib import Path as _P51
+
+_root51 = _P51(__file__).parent
+check("release.py --check passes on this commit: one version everywhere, with its changelog entry",
+      _rel51.problems() == [] and set(_rel51.versions().values()) == {app_module.VERSION})
+with _tf51.TemporaryDirectory() as _d51:
+    _d51 = _P51(_d51)
+    for _f in ("app.py", "shadowfax_agent.py", "CHANGELOG.md", "README.md"):
+        _sh51.copy(_root51 / _f, _d51 / _f)
+    _sh51.copytree(_root51 / "docs", _d51 / "docs")
+    for _pkg in ("frontend", "desktop"):
+        (_d51 / _pkg).mkdir()
+        for _f in ("package.json", "package-lock.json"):
+            _sh51.copy(_root51 / _pkg / _f, _d51 / _pkg / _f)
+    _lock_before51 = (_d51 / "desktop" / "package-lock.json").read_text(encoding="utf-8")
+    _changed51 = _rel51.set_version("9.8.7", _d51)
+    _lock_after51 = (_d51 / "desktop" / "package-lock.json").read_text(encoding="utf-8")
+    check("setting a version writes it into all six files",
+          len(_changed51) == 6 and set(_rel51.versions(_d51).values()) == {"9.8.7"})
+    check("changing only the project's own version lines in a lock file, nothing else",
+          sum(1 for a, b in zip(_lock_before51.splitlines(), _lock_after51.splitlines()) if a != b) == 2)
+    _p51 = _rel51.problems(_d51)
+    check("and --check then says the changelog entry is missing",
+          len(_p51) == 1 and "'## Version 9.8.7'" in _p51[0])
+    (_d51 / "app.py").write_text((_d51 / "app.py").read_text(encoding="utf-8").replace('"9.8.7"', '"9.8.6"'),
+                                 encoding="utf-8")
+    (_d51 / "docs" / "agents.md").write_text("A guide — with a long dash.\n", encoding="utf-8")
+    _p51b = " | ".join(_rel51.problems(_d51))
+    check("it notices a file that disagrees, and a long dash in a guide",
+          "app.py says 9.8.6" in _p51b and "docs/agents.md has a long dash" in _p51b.replace("\\", "/"))
+    try:
+        _rel51.set_version("v1.0", _d51)
+        _bad51 = False
+    except SystemExit:
+        _bad51 = True
+    check("and refuses a version that isn't like 1.0.0", _bad51)
+_up51 = (_root51 / "docs" / "upgrading.md").read_text(encoding="utf-8")
+check("the upgrade guide covers every way of running it, the connector's hooks and the policy defaults",
+      all(h in _up51 for h in ("## The published image", "## The PostgreSQL setup", "## On Windows, with the start script",
+                               "## From source", "## The desktop app", "## The connector on each agent's machine",
+                               "## Your policy", "dormancy_threshold_minutes", "secret_destinations")))
+check("CI runs the release check",
+      "python release.py --check" in (_root51 / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

@@ -445,3 +445,5 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Secrets leaving (`v0.50.0`): `secret_exposed` for a credential sent
       somewhere it doesn't belong or handed to another agent, and secrets
       masked by the connector before they leave the agent's machine.
+- [x] Ready for 1.0 (`v0.51.0`): `release.py` sets and checks the version
+      everywhere, an upgrade guide, and a release checklist.
