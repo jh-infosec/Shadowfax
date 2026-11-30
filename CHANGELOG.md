@@ -1,5 +1,19 @@
 # Changelog
 
+## Version 0.51.1
+
+### Changed
+
+- **The Windows CI job explains itself on the run's summary page.** Its
+  dashboard check writes what went wrong as an annotation (the dashboard
+  wasn't built, `/` didn't serve it, or the build points at 127.0.0.1:8000,
+  quoting the line), and a new step, "What the start script did", adds the
+  start script's own messages, the end of its error output, what Windows
+  PowerShell 5.1 finds for npm and Python, and what's in `frontend/dist`.
+  GitHub only shows a step's log to people who open it, and only says
+  "exit code 1" in the annotations, which wasn't enough to find why this job
+  fails on GitHub's Windows machines when the same steps pass elsewhere.
+
 ## Version 0.51.0
 
 Ready for 1.0. No new detection: the work around a release.
