@@ -17,7 +17,9 @@ Ctrl+C stops the server within a few seconds, even with the dashboard open.
 
 Written for Windows PowerShell 5.1, the one every Windows 10 and 11 PC has,
 so it uses nothing newer, and plain ASCII only (5.1 reads a file without a
-byte order mark as the system code page).
+byte order mark as the system code page). It also avoids the cmdlets that
+5.1 can lose when it's started from the newer PowerShell 7 (Get-FileHash,
+Invoke-WebRequest): the .NET classes underneath them are always there.
 #>
 param(
     [int]$Port = 8000,
@@ -39,10 +41,23 @@ function Fail([string]$text) {
 
 function Test-Running([string]$address) {
     try {
-        $r = Invoke-WebRequest "$address/healthz" -UseBasicParsing -TimeoutSec 2
-        return $r.StatusCode -eq 200
+        $request = [System.Net.WebRequest]::Create("$address/healthz")
+        $request.Timeout = 2000
+        $response = $request.GetResponse()
+        $ok = [int]$response.StatusCode -eq 200
+        $response.Close()
+        return $ok
     } catch {
         return $false
+    }
+}
+
+function Get-Sha256([string]$path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($sha.ComputeHash([System.IO.File]::ReadAllBytes($path))).Replace("-", "")
+    } finally {
+        $sha.Dispose()
     }
 }
 
@@ -53,22 +68,31 @@ if (Test-Running $url) {
     exit 0
 }
 
-# 1. A Python new enough to run the server (3.10 or newer). The "py" launcher
-# first, since "python" on a fresh Windows can be the Microsoft Store stub.
+# 1. A released Python new enough to run the server (3.10 or newer). The "py"
+# launcher first, asked for each version newest first, since "py -3" alone
+# picks the newest installed even when that's a pre-release, and "python" on a
+# fresh Windows can be the Microsoft Store stub. A pre-release is used only if
+# there's nothing else.
 function Find-Python {
-    $candidates = @(@{ Exe = "py"; Pre = @("-3") }, @{ Exe = "python"; Pre = @() }, @{ Exe = "python3"; Pre = @() })
+    $candidates = @()
+    foreach ($minor in 14, 13, 12, 11, 10) { $candidates += @{ Exe = "py"; Pre = @("-3.$minor") } }
+    $candidates += @(@{ Exe = "python"; Pre = @() }, @{ Exe = "python3"; Pre = @() }, @{ Exe = "py"; Pre = @("-3") })
+    $fallback = $null
     foreach ($c in $candidates) {
         if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { continue }
-        $args_ = $c.Pre + @("-c", "import sys; print('%d.%d' % sys.version_info[:2])")
-        $version = ""
-        try { $version = (& $c.Exe @args_ 2>$null | Out-String).Trim() } catch { continue }
-        if ($LASTEXITCODE -ne 0 -or -not $version) { continue }
+        $args_ = $c.Pre + @("-c", "import sys; v = sys.version_info; print('%d.%d %s' % (v[0], v[1], v[3]))")
+        $answer = ""
+        try { $answer = (& $c.Exe @args_ 2>$null | Out-String).Trim() } catch { continue }
+        if ($LASTEXITCODE -ne 0 -or -not $answer) { continue }
+        $version, $level = $answer.Split(" ")
         $parts = $version.Split(".")
         if ($parts.Count -ge 2 -and [int]$parts[0] -eq 3 -and [int]$parts[1] -ge 10) {
-            return @{ Exe = $c.Exe; Pre = $c.Pre; Version = $version }
+            $found = @{ Exe = $c.Exe; Pre = $c.Pre; Version = $version }
+            if ($level -eq "final") { return $found }
+            if (-not $fallback) { $fallback = $found }
         }
     }
-    return $null
+    return $fallback
 }
 
 $venv = Join-Path $here ".venv"
@@ -88,14 +112,14 @@ if (-not (Test-Path $venvPython)) {
 # 2. The server's packages, installed again only when requirements.txt changes.
 $requirements = Join-Path $here "requirements.txt"
 $stamp = Join-Path $venv "shadowfax-requirements.sha256"
-$wanted = (Get-FileHash $requirements -Algorithm SHA256).Hash
+$wanted = Get-Sha256 $requirements
 $have = ""
-if (Test-Path $stamp) { $have = (Get-Content $stamp -Raw).Trim() }
+if (Test-Path $stamp) { $have = [System.IO.File]::ReadAllText($stamp).Trim() }
 if ($have -ne $wanted) {
     Say "installing the server's packages (this takes a minute the first time)"
     & $venvPython -m pip install --disable-pip-version-check --quiet -r $requirements
     if ($LASTEXITCODE -ne 0) { Fail "installing the packages failed; the messages above say why" }
-    Set-Content -Path $stamp -Value $wanted -Encoding ASCII
+    [System.IO.File]::WriteAllText($stamp, $wanted)
 }
 
 # 3. The dashboard. A release's server bundle has it built already; from a
@@ -142,8 +166,12 @@ if (-not $NoBrowser) {
         param($address)
         for ($i = 0; $i -lt 60; $i++) {
             try {
-                $r = Invoke-WebRequest "$address/healthz" -UseBasicParsing -TimeoutSec 2
-                if ($r.StatusCode -eq 200) { Start-Process $address; return }
+                $request = [System.Net.WebRequest]::Create("$address/healthz")
+                $request.Timeout = 2000
+                $response = $request.GetResponse()
+                $response.Close()
+                Start-Process $address
+                return
             } catch { }
             Start-Sleep -Seconds 1
         }

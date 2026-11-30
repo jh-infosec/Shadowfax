@@ -549,36 +549,36 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Start Shadowfax with the start script, in Windows PowerShell 5.1
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath powershell.exe -PassThru `
-            -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','start-shadowfax.ps1','-NoBrowser' `
-            -RedirectStandardOutput server.out -RedirectStandardError server.err
-          for ($i = 0; $i -lt 150; $i++) {
-            try { if ((Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200) { break } } catch { }
-            if ($p.HasExited) { Get-Content server.out, server.err; throw "the start script exited" }
-            Start-Sleep -Seconds 2
-          }
-          Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing | Select-Object -ExpandProperty Content
-          # What the start script said it did, for when a later step fails.
-          Get-Content server.out -ErrorAction SilentlyContinue | Select-String '\[shadowfax\]'
-
-      - name: It built the dashboard, which talks to its own origin
-        # v0.51.1: anything wrong is written as an annotation, which shows on
-        # the run's summary page without opening the log.
+      - name: Start Shadowfax with the start script, then check it end to end
+        # One step, because on Windows a process a step starts is ended when
+        # that step finishes (v0.51.2): a server started in its own step was
+        # gone by the next. Each check writes what went wrong as an annotation
+        # on the run's summary page.
         shell: pwsh
         run: |
           function Problem([string]$m) {
-            Write-Host "::error title=Dashboard on Windows::$($m -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A')"
+            Write-Host "::error title=Shadowfax on Windows::$($m -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A')"
             exit 1
           }
-          if (-not (Test-Path frontend/dist/index.html)) { Problem "frontend/dist/index.html wasn't built; see 'What the start script did' in the annotations" }
-          try {
-            $page = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).Content
-          } catch {
-            Problem "GET / failed: $($_.Exception.Message)"
+
+          # Started the way someone would, in Windows PowerShell 5.1.
+          $p = Start-Process -FilePath powershell.exe -PassThru `
+            -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','start-shadowfax.ps1','-NoBrowser' `
+            -RedirectStandardOutput server.out -RedirectStandardError server.err
+          $up = $false
+          for ($i = 0; $i -lt 150 -and -not $up; $i++) {
+            try { $up = (Invoke-WebRequest http://127.0.0.1:8000/healthz -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { }
+            if (-not $up) {
+              if ($p.HasExited) { Problem "the start script exited (code $($p.ExitCode)) before the server answered" }
+              Start-Sleep -Seconds 2
+            }
           }
+          if (-not $up) { Problem "the server didn't answer /healthz within 5 minutes" }
+          Write-Host "the server is up"
+
+          # The dashboard was built, is served at /, and talks to its own origin.
+          if (-not (Test-Path frontend/dist/index.html)) { Problem "frontend/dist/index.html wasn't built" }
+          try { $page = (Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).Content } catch { Problem "GET / failed: $($_.Exception.Message)" }
           if ($page -notmatch 'id="root"') { Problem "GET / answered, but not with the dashboard: $($page.Substring(0, [Math]::Min(200, $page.Length)))" }
           foreach ($f in Get-ChildItem frontend/dist/assets -Filter *.js) {
             $m = Select-String -Path $f.FullName -Pattern '.{0,60}127\.0\.0\.1:8000.{0,60}' -AllMatches
@@ -586,23 +586,26 @@ jobs:
           }
           Write-Host "the dashboard is served at / and talks to its own origin"
 
-      - name: Its data is kept outside the code folder
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "$env:LOCALAPPDATA\Shadowfax\shadowfax.db")) { throw "no database in %LOCALAPPDATA%\Shadowfax" }
-          if (Test-Path shadowfax.db) { throw "a database was made next to the code" }
+          # The data is kept outside the code folder.
+          if (-not (Test-Path "$env:LOCALAPPDATA\Shadowfax\shadowfax.db")) { Problem "no database in %LOCALAPPDATA%\Shadowfax" }
+          if (Test-Path shadowfax.db) { Problem "a database was made next to the code" }
+          Write-Host "the data is in %LOCALAPPDATA%\Shadowfax"
 
-      - name: The Claude Code connector, end to end, with Windows' own text encoding
-        run: python smoke_local.py --url http://127.0.0.1:8000 --username admin --password admin
+          # The Claude Code connector, as Claude Code runs it, with Windows' own text encoding.
+          python smoke_local.py --url http://127.0.0.1:8000 --username admin --password admin
+          if ($LASTEXITCODE) { Problem "smoke_local.py failed; its [FAIL] lines are in this step's log" }
 
-      - name: Replay a scripted attack, and assert what it must detect
-        run: python demo.py --fast --assert --no-colour --username admin --password admin
+          # The scripted attack, asserted.
+          python demo.py --fast --assert --no-colour --username admin --password admin
+          if ($LASTEXITCODE) { Problem "the scripted attack didn't raise everything it should; the log says which" }
 
-      - name: Noise on ordinary work, on Windows
-        run: .venv\Scripts\python noise.py --check
+          # Noise on ordinary work, with the Python the start script set up.
+          .venv\Scripts\python noise.py --check
+          if ($LASTEXITCODE) { Problem "noise.py --check failed on Windows" }
 
-      - name: Make the server bundle releases carry
-        run: python bundle_server.py --out dist-server
+          # The server bundle releases carry, from the dashboard this build made.
+          python bundle_server.py --out dist-server
+          if ($LASTEXITCODE) { Problem "bundle_server.py failed" }
 
       - name: What the start script did
         # Shown as annotations on the run's summary page (v0.51.1).

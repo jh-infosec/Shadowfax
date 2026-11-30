@@ -1,5 +1,28 @@
 # Changelog
 
+## Version 0.51.2
+
+The Windows job's annotations found three problems, none of which happen
+when the same steps are run anywhere else.
+
+### Fixed
+
+- **The start script used two commands Windows PowerShell 5.1 can lose.**
+  Started from the newer PowerShell 7, as GitHub's Windows machines do, 5.1
+  couldn't find `Get-FileHash` (or, likely, `Invoke-WebRequest`). The script
+  now uses the .NET classes underneath them, which are always there. Started
+  by double-clicking `start-shadowfax.bat` this didn't happen, but nothing
+  says how someone will start it.
+- **It could pick a pre-release Python.** `py -3` means "the newest
+  installed", and GitHub's machine had Python 3.15 in testing. The script now
+  asks for 3.14, 3.13 and so on in turn, and uses a released Python when
+  there is one.
+- **The Windows CI job lost its server between steps.** On Windows, a process
+  a step starts is ended when the step finishes, so the server the start
+  script launched was gone by the next check. Starting it and checking it
+  now happen in one step, which writes anything that goes wrong as an
+  annotation.
+
 ## Version 0.51.1
 
 ### Changed
