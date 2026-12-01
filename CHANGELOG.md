@@ -1,5 +1,49 @@
 # Changelog
 
+## Version 1.2.0
+
+Runaway agents.
+
+### What's new
+
+- **`agent_loop`**, a new alert (medium) for an agent that's stuck:
+  - the same call with the same arguments 8 times in 10 minutes, when that's
+    most of what the agent is doing (60% or more of its calls), so a coding
+    agent that runs the tests between changes doesn't count;
+  - the same call failing 5 times in a row, with any success starting the
+    count again;
+  - two agents handing work back and forth 8 times in 10 minutes, in both
+    directions. A Claude Code session and its own subagents don't count.
+  - One alert per loop, and another only if it stops for 10 minutes and
+    starts again.
+- Mapped to MITRE ATLAS AML.T0034.002, Cost Harvesting: Agentic Resource
+  Consumption (Impact), and named in incident summaries.
+- Every threshold is a policy setting (`loop_window_minutes`,
+  `loop_repeat_threshold`, `loop_repeat_share`, `loop_failure_threshold`,
+  `loop_handoff_threshold`). A saved policy needs no change.
+- `docs/detection.md` has a new section, Runaway agents.
+
+### Noise
+
+- The two weeks of ordinary work now include three runaway agents: one
+  polling a status URL, one retrying a fetch that keeps failing, and two
+  agents passing a review back and forth. All three are caught, and the
+  noise is 0.92 alerts per 1,000 events with the shipped policy and
+  0.39 with profiles. The subagents in that workload now search for
+  different things, as real ones do, instead of the same thing every time.
+
+### Tested
+
+- 1,305 API checks, on SQLite and on PostgreSQL. The 14 new ones cover the
+  repeated call and its ATLAS mapping, one alert per loop and another after a
+  pause, the tests run many times among other work (no alert), 7 calls (no
+  alert), the failing call (by exit status or `success: false`), a success
+  resetting the count, ping-pong between two agents (still one loop when it
+  slows down without stopping), a planner handing out tasks one way (no
+  alert), a session and its subagents (no alert), a threshold changed in the
+  policy, and the new category in incident summaries.
+- Ten mutations to the loop logic, each caught.
+
 ## Version 1.1.0
 
 The agent map.

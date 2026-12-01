@@ -64,6 +64,8 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "memory_poisoned": ["AML.T0080.000"],
     # v0.50: a credential leaving for somewhere it doesn't belong.
     "secret_exposed": ["T1552", "T1048"],
+    # v1.2: an agent stuck in a loop, burning calls and budget.
+    "agent_loop": ["AML.T0034.002"],
     # v0.36: prompt injection. These are MITRE ATLAS techniques (AML.*), the
     # AI-specific counterpart to ATT&CK; ATLAS's tactic names match ATT&CK's,
     # so they sit on the same kill chain.

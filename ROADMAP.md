@@ -451,5 +451,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       and Windows.
 - [x] The agent map (`v1.1.0`): who handed work to whom, with an injection's
       path, confused deputies and credentials handed over drawn on it.
+- [x] Runaway agents (`v1.2.0`): `agent_loop` for an agent repeating the
+      same call, retrying one that keeps failing, or ping-ponging work with
+      another agent.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

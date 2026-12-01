@@ -58,6 +58,12 @@
       "url": "https://atlas.mitre.org/techniques/AML.T0053",
       "framework": "MITRE ATLAS"
     },
+    "AML.T0034.002": {
+      "name": "Cost Harvesting: Agentic Resource Consumption",
+      "tactic": "Impact",
+      "url": "https://atlas.mitre.org/techniques/AML.T0034.002",
+      "framework": "MITRE ATLAS"
+    },
     "AML.T0080.000": {
       "name": "AI Agent Context Poisoning: Memory",
       "tactic": "Persistence",

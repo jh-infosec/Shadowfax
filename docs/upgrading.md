@@ -96,6 +96,7 @@ version is yours to take or leave. Open **Edit policy** to change it.
 | 0.43 | `engagement_scope` | add `"tasks": ["engagement_*"]` | the engagement scope applies to engagement work only |
 | 0.48 | `memory_files`, `memory_tools` | leave out | the built-in lists of memory files and tools apply |
 | 0.50 | `secret_destinations` | leave out | each credential's own service is where it belongs |
+| 1.2 | `loop_*` | leave out | the thresholds in [Runaway agents](detection.md#runaway-agents) apply |
 
 Settings a newer version added and your policy doesn't mention use their
 defaults automatically. The two from v0.43 are the exception, because they
