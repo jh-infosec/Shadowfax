@@ -124,6 +124,7 @@ def run(url: str, headed: bool) -> int:
             _run_intel_checks(browser, url)
             _run_mute_checks(browser, url)
             _run_handoff_checks(browser, url)
+            _run_agent_map_checks(browser, url)
         except Exception as exc:
             # A component that throws on mount takes the whole page with it, and
             # the first thing to notice is a selector that never appears. Report
@@ -896,6 +897,36 @@ def _run_handoff_checks(browser, url: str) -> None:
     check("clicking the sender opens the planner, whose side says who it handed the work to",
           page.locator(".drawer .tl-handoff", has_text="handed work to").count() >= 1
           and "prompt_injection" in page.inner_text(".drawer"))
+    context.close()
+
+
+def _run_agent_map_checks(browser, url: str) -> None:
+    """The agent map (v1.1): after the scripted attack it shows the planner's
+    tainted hand-off to the coder, says where the injection came from, and
+    opens an agent's timeline when you choose it."""
+    context = browser.new_context(viewport={"width": 1400, "height": 900})
+    page = context.new_page()
+    page.goto(url, wait_until="networkidle")
+    page.fill('input[autocomplete="username"]', USERNAME)
+    page.fill('input[type="password"]', PASSWORD)
+    page.click('button[type="submit"]')
+    page.wait_for_selector(".table-wrap tbody tr", timeout=15000)
+    page.click(".agent-map-btn")
+    page.wait_for_selector(".agent-map .map-node", timeout=10000)
+    edge = page.locator('.map-edge[data-from="planner-agent-2"][data-to="coder-agent-2"]')
+    check("the agent map draws the planner's hand-off to the coder, in the colour of a tainted one",
+          edge.count() == 1 and "map-edge-tainted" in (edge.get_attribute("class") or ""))
+    check("and marks the coder as the agent that acted on it",
+          "acted" in (page.locator('.map-node[data-id="coder-agent-2"]').get_attribute("class") or ""))
+    edge.dispatch_event("click")         # edges can overlap where a pointer would land
+    detail = page.locator(".map-detail")
+    check("choosing the edge says where the injection came from and the path it took",
+          detail.count() == 1 and "tracker.example" in detail.inner_text()
+          and "planner-agent-2 \u2192 coder-agent-2" in detail.inner_text())
+    page.locator('.map-node[data-id="coder-agent-2"]').click()
+    page.wait_for_selector(".drawer-actor:has-text('coder-agent-2')", timeout=10000)
+    check("and choosing an agent opens its timeline",
+          page.locator(".agent-map").count() == 0 and "injection_spread" in page.inner_text(".drawer"))
     context.close()
 
 

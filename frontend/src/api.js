@@ -259,6 +259,11 @@ export function getSubjects() {
   return request("/subjects");
 }
 
+// v1.1: which agents handed work to which. `hours` limits it to recent ones.
+export function getAgentMap(hours) {
+  return request(hours ? `/agents/map?hours=${encodeURIComponent(hours)}` : "/agents/map");
+}
+
 export function getIncidents() {
   return request("/incidents");
 }

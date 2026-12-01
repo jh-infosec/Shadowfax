@@ -449,5 +449,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       everywhere, an upgrade guide, and a release checklist.
 - [x] **1.0.0**, the first stable release, with every CI job green on Linux
       and Windows.
+- [x] The agent map (`v1.1.0`): who handed work to whom, with an injection's
+      path, confused deputies and credentials handed over drawn on it.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

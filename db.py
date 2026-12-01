@@ -129,6 +129,8 @@ CREATE INDEX IF NOT EXISTS idx_events_actor ON events(actor_id);
 -- which is what resuming a scan asks for on every ingest.
 CREATE INDEX IF NOT EXISTS idx_events_actor_id ON events(actor_id, id);
 CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events(timestamp);
+-- v1.1: every hand-off, for the agent map, without reading every event.
+CREATE INDEX IF NOT EXISTS idx_events_type ON events(event_type, timestamp);
 
 CREATE TABLE IF NOT EXISTS alerts (
     id TEXT PRIMARY KEY,
@@ -607,6 +609,18 @@ def get_events_for_actor(conn: sqlite3.Connection, actor_id: str) -> list[dict[s
         "SELECT * FROM events WHERE actor_id = ? ORDER BY timestamp ASC, id ASC", (actor_id,)
     ).fetchall()
     return [_row_to_event(r) for r in rows]
+
+
+def events_of_types(conn: sqlite3.Connection, types: list[str], since: str | None = None,
+                    limit: int = 20_000) -> list[dict[str, Any]]:
+    """The newest `limit` events of these types (from `since` on, when given),
+    oldest first (v1.1)."""
+    marks = ", ".join("?" for _ in types)
+    where = f"event_type IN ({marks})" + (" AND timestamp >= ?" if since else "")
+    params: list[Any] = list(types) + ([since] if since else [])
+    rows = conn.execute(f"SELECT * FROM events WHERE {where} ORDER BY timestamp DESC, id DESC LIMIT ?",
+                        (*params, limit)).fetchall()
+    return [_row_to_event(r) for r in reversed(rows)]
 
 
 def get_events_for_actor_after(conn: sqlite3.Connection, actor_id: str,

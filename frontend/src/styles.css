@@ -825,3 +825,35 @@ table.alert-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   overflow-wrap: anywhere; max-height: 4.5em; overflow: hidden; }
 /* v0.48: memory files loaded into a session */
 .tl-memory-kind { color: var(--muted); font-size: 12px; }
+
+/* v1.1: the agent map */
+.agent-map-drawer { width: 920px; max-width: 96vw; }
+.map-window { margin-left: 10px; background: var(--panel-2); color: inherit; border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 12px; }
+.map-summary { margin: 10px 0; color: var(--muted); font-size: 13px; }
+.map-alarm { color: var(--crit); }
+.map-warn { color: var(--high); }
+.map-scroll { overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); max-height: 60vh; }
+.agent-map { display: block; }
+.map-node { cursor: pointer; }
+.map-node rect { fill: var(--panel); stroke-width: 2; }
+.map-node:hover rect { filter: brightness(1.15); }
+.map-node.acted rect { stroke-dasharray: 5 3; }
+.map-node-name { fill: var(--text); font-family: var(--mono); font-size: 12px; }
+.map-node-meta { fill: var(--muted); font-size: 11px; }
+.map-edge { cursor: pointer; }
+.map-edge-hit { stroke: transparent; stroke-width: 14; fill: none; }
+.map-edge-line { fill: none; stroke: var(--muted); }
+.map-edge-tainted .map-edge-line { stroke: var(--crit); }
+.map-edge-escalation .map-edge-line { stroke: var(--high); stroke-dasharray: 6 4; }
+.map-edge.chosen .map-edge-line, .map-edge:hover .map-edge-line { filter: brightness(1.4); }
+.map-arrow-plain { fill: var(--muted); }
+.map-arrow-tainted { fill: var(--crit); }
+.map-arrow-escalation { fill: var(--high); }
+.map-edge-badge { fill: var(--crit); font-size: 10px; font-weight: 600; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0; color: var(--muted); font-size: 12px; }
+.map-legend .swatch { display: inline-block; width: 18px; height: 3px; vertical-align: middle; margin-right: 4px; background: var(--muted); }
+.map-legend .swatch.tainted { background: var(--crit); }
+.map-legend .swatch.escalation { background: var(--high); }
+.map-detail { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: grid; gap: 4px; }
+.map-detail-head { font-family: var(--mono); }
+.map-message { color: var(--muted); white-space: pre-wrap; font-size: 12px; }

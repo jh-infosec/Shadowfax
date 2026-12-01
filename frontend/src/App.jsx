@@ -6,6 +6,7 @@ import ActorDrawer from "./components/ActorDrawer.jsx";
 import PolicyEditor from "./components/PolicyEditor.jsx";
 import PasswordModal from "./components/PasswordModal.jsx";
 import IncidentsDrawer from "./components/IncidentsDrawer.jsx";
+import AgentMapDrawer from "./components/AgentMapDrawer.jsx";
 import DigestDrawer from "./components/DigestDrawer.jsx";
 import LockoutsDrawer from "./components/LockoutsDrawer.jsx";
 import AccountsDrawer from "./components/AccountsDrawer.jsx";
@@ -86,6 +87,7 @@ export default function App() {
   const [demo, setDemo] = useState(null);
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [subjectsOpen, setSubjectsOpen] = useState(false);
+  const [agentMapOpen, setAgentMapOpen] = useState(false);
   const [draftAgent, setDraftAgent] = useState(null);
   // The alert whose explanation modal is open, or null.
   const [explainAlert, setExplainAlert] = useState(null);
@@ -306,6 +308,7 @@ export default function App() {
       else if (intelOpen) setIntelOpen(false);
       else if (muteOpen) setMuteOpen(false);
       else if (subjectsOpen) setSubjectsOpen(false);
+      else if (agentMapOpen) setAgentMapOpen(false);
       else if (lockoutsOpen) setLockoutsOpen(false);
       else if (digestOpen) setDigestOpen(false);
       else if (incidentsOpen) setIncidentsOpen(false);
@@ -315,7 +318,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, accountsOpen, intelOpen, muteOpen, subjectsOpen, lockoutsOpen, digestOpen,
+  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, accountsOpen, intelOpen, muteOpen, subjectsOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
   const handleLogout = async () => {
@@ -456,6 +459,7 @@ export default function App() {
           onOpenIncidents={() => setIncidentsOpen(true)}
           onOpenDigest={() => setDigestOpen(true)}
           onOpenSubjects={() => setSubjectsOpen(true)}
+          onOpenAgentMap={() => setAgentMapOpen(true)}
           onOpenIntel={() => setIntelOpen(true)}
           onOpenMuted={() => { setMuteDraft(null); setMuteOpen(true); }}
           mutedCount={stats ? stats.muted_count : 0}
@@ -506,6 +510,13 @@ export default function App() {
       {draftAgent && (
         <ProfileDraftModal agentId={draftAgent} onClose={() => setDraftAgent(null)}
                            onOpenInEditor={openPolicyWithDraft} />
+      )}
+
+      {agentMapOpen && (
+        <AgentMapDrawer
+          onClose={() => setAgentMapOpen(false)}
+          onSelectActor={(a) => { setAgentMapOpen(false); setSelectedActorId(a); }}
+        />
       )}
 
       {subjectsOpen && (

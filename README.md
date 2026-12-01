@@ -40,7 +40,8 @@ block anything.
   Shadowfax follows it: an injection one agent read and passed on is caught
   when another acts on it, and so is a restricted agent getting a
   better-equipped one to do what it can't. Claude Code's subagents are
-  followed this way automatically.
+  followed this way automatically, and the agent map shows who handed work
+  to whom, with an injection's path drawn on it.
 - **Keeps secrets in.** A token, API key or password sent somewhere it
   doesn't belong, or handed to another agent, is caught, with where the agent
   read it. Secrets are masked before they leave the agent's machine, so
@@ -75,8 +76,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,282 API checks on SQLite and again on
-  PostgreSQL, 93 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,291 API checks on SQLite and again on
+  PostgreSQL, 97 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -201,6 +202,7 @@ recent versions:
 | 0.50 | Secrets leaving through agents, and secrets masked before they're sent |
 | 0.51 | Ready for 1.0: an upgrade guide, a release checklist, one command to set the version |
 | 1.0 | The first stable release |
+| 1.1 | The agent map: who handed work to whom, and an injection's path through them |
 
 ## Licence
 

@@ -764,6 +764,23 @@ to its own hosts (`secret_scan.belongs`, from `secret_destinations` merged
 over `DEFAULT_DESTINATIONS`) and a generic kind not read first or not leaving
 the network; once per (fingerprint, destination).
 
+#### agent_map.py
+
+The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
+`agent_handoff` (counts, first/last, last message) and every tainted
+`handoff_received` (its `taint.via` plus the receiver is the injection's
+path, so every edge along it is marked) into sorted nodes and edges, then
+lays alerts over them: `secret_exposed` whose alert target is an edge's
+receiver, `delegated_escalation` whose message names an edge's sender, and
+`injection_spread` on a node. `GET /agents/map` reads the hand-offs with
+`db.events_of_types` (newest 20,000, index `idx_events_type`), the alerts of
+the actors involved and the risk scores.
+
+`AgentMapDrawer.jsx` lays it out itself, no graph library: a depth-first
+walk finds the edges that close a loop (a subagent's answer going back to
+its session), the rest give a longest-path column for each agent, and loop
+edges are drawn as curves underneath.
+
 #### Running on Windows (v0.49)
 
 `start-shadowfax.ps1` (run by `start-shadowfax.bat` with the execution
@@ -1661,6 +1678,7 @@ archive.py              bench.py                suppress.py
 noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
 start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py      secret_scan.py
+agent_map.py            frontend/src/components/AgentMapDrawer.jsx
 bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md

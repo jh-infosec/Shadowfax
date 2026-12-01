@@ -2,7 +2,7 @@ import React from "react";
 import { SEVERITIES, ACTOR_TYPES, SEVERITY_COLOUR } from "../constants.js";
 
 export default function Sidebar({ filters, onFiltersChange, categories, onOpenPolicy,
-                                  canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects,
+                                  canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenAgentMap,
                                   onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
                                   onOpenMuted, mutedCount, showMuted, onShowMuted }) {
   const toggle = (group, value) => {
@@ -103,6 +103,9 @@ export default function Sidebar({ filters, onFiltersChange, categories, onOpenPo
         </button>
         <button className="btn" style={{ width: "100%" }} onClick={onOpenIncidents}>
           Incidents
+        </button>
+        <button className="btn agent-map-btn" style={{ width: "100%" }} onClick={onOpenAgentMap}>
+          Agent map
         </button>
         <button className="btn" style={{ width: "100%" }} onClick={onOpenSubjects}>
           Subjects

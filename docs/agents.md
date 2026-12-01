@@ -201,6 +201,13 @@ What it watches for:
 }
 ```
 
+**The agent map** (the **Agent map** button on the dashboard) draws every
+hand-off: who handed work to whom and how often, a tainted route in red along
+the whole path the injection took, a confused deputy in amber, a credential
+handed over marked "key", and each agent's border in the colour of its worst
+alert. `GET /agents/map` returns the same as JSON, optionally for the last
+`?hours=` only.
+
 An orchestrator handing work to many agents at once isn't counted as lateral
 movement. Claude Code's own subagents are reported this way automatically:
 see [Claude Code](#claude-code).
