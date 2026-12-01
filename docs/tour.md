@@ -32,6 +32,14 @@ finding that two scanners agree on called out at the top.
 
 ![Subject page for a host, findings grouped by tool](screenshots/subject-report.png)
 
+**The agent map:** which agents handed work to which. The red route is the
+scripted attack's planner passing on what a poisoned ticket planted, and the
+dashed agent is the coder that acted on it. Choosing a route says where the
+injection came from and the path it took; choosing an agent opens its
+timeline. A credential handed over is marked "key".
+
+![Agent map with a tainted hand-off from the planner to the coder highlighted, beside a release orchestrator fanning work out to four agents](screenshots/agent-map.png)
+
 **Accounts and API keys,** managed from the dashboard. Every change goes into
 the ledger.
 

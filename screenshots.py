@@ -151,6 +151,26 @@ def _claude_code_session(url: str, token: str) -> str:
     return agent
 
 
+def _team_setup(url: str, token: str) -> None:
+    """v1.1: a small team of agents handing work around, beside the scripted
+    attack's tainted hand-off, so the agent map has a shape: an orchestrator
+    fanning out, two workers sending to a reviewer, and a token handed on."""
+    from datetime import datetime, timedelta, timezone
+
+    import shadowfax_agent as sa
+    now = datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None)
+    at = lambda m: (now - timedelta(minutes=40 - m)).isoformat()   # noqa: E731
+    token_value = "ghp_" + "S6dF9gH2jK5lZ8xC1vB4nM7qW0eR3tY6uI9o"
+    sends = [("release-orchestrator", "build-agent", "Build release 2.4 from main"),
+             ("release-orchestrator", "test-agent", "Run the full suite against release 2.4"),
+             ("release-orchestrator", "docs-agent", "Write the release notes for 2.4"),
+             ("build-agent", "review-agent", "Build 2.4 is ready for review"),
+             ("test-agent", "review-agent", "All 1,290 checks passed on 2.4"),
+             ("build-agent", "publish-agent", f"Publish 2.4 with {token_value}")]
+    events = [sa.handoff_event(a, b, msg, timestamp=at(i)) for i, (a, b, msg) in enumerate(sends)]
+    _api(url, "POST", "/events", events, token)
+
+
 def _mute_setup(url: str, token: str) -> None:
     """v0.42: a believable false positive and the rule that mutes it, so the
     Muted alerts drawer has something to show."""
@@ -214,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     claude = _claude_code_session(args.url, token)
     _intel_setup(args.url, token)
     _mute_setup(args.url, token)
+    _team_setup(args.url, token)
     OUT.mkdir(parents=True, exist_ok=True)
     shots: list[str] = []
 
@@ -290,6 +311,23 @@ def main(argv: list[str] | None = None) -> int:
         page.wait_for_selector(".mute-drawer .mute-rule", timeout=10000)
         page.wait_for_timeout(500)
         save(page, "muted-alerts")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # v1.1: the agent map, with the tainted hand-off chosen.
+        page.get_by_role("button", name="Agent map", exact=True).click()
+        page.wait_for_selector(".agent-map .map-node", timeout=10000)
+        # Edges can overlap where a pointer would click, so choose this one
+        # directly.
+        page.locator('.map-edge[data-from="planner-agent-2"]').dispatch_event("click")
+        page.wait_for_selector(".map-detail .map-alarm", timeout=10000)
+        page.wait_for_timeout(500)
+        box = page.locator(".agent-map-drawer").bounding_box()
+        bottom = page.locator(".map-detail").bounding_box()
+        page.screenshot(path=str(OUT / "agent-map.png"), clip={
+            "x": box["x"], "y": box["y"], "width": box["width"],
+            "height": bottom["y"] + bottom["height"] + 20 - box["y"]})
+        shots.append("agent-map.png")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 

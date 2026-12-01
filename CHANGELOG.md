@@ -1,5 +1,42 @@
 # Changelog
 
+## Version 1.1.0
+
+The agent map.
+
+### What's new
+
+- **An agent map on the dashboard** (the **Agent map** button): which agents
+  handed work to which, laid out left to right in the order work flows.
+  - A route that carried an injection is red along the whole path it took,
+    not only the last step, and the agent that acted on it has a dashed
+    border.
+  - A confused deputy is amber, and a credential handed over is marked "key".
+  - Each agent's border is the colour of its worst alert.
+  - Choosing a route says how often work went along it, when it last did,
+    what was handed over, and where the injection came from; choosing an
+    agent opens its timeline.
+  - Claude Code's subagents sit beside their session, with their answers
+    looping back underneath.
+  - A choice of all time, or the last 24 hours, 7 days or 30 days.
+- **`GET /agents/map`** returns the same as JSON (`?hours=` for recent ones
+  only), for anyone with the viewer role. Built from the hand-offs Shadowfax
+  already records, so it covers everything since v0.46 with nothing to set up.
+- A database index on event type, so the map doesn't read every event.
+- `docs/tour.md` has a screenshot of it.
+
+### Tested
+
+- 1,291 API checks, on SQLite and on PostgreSQL. The 9 new ones cover the
+  nodes and edges, an injection marked along a two-hop path with where it
+  came from (and along a whole path from one hand-off), the agent that acted
+  on it, counts and the last message, a credential handed over (and never
+  shown), a subagent's parent, the time window, and a confused deputy marked
+  on its own sender only.
+- Seven mutations to the map's logic, each caught.
+- 4 new browser checks: the tainted route and the agent that acted on it
+  after the scripted attack, the route's details, and choosing an agent.
+
 ## Version 1.0.0
 
 The first stable release. Everything on the plan for 1.0 is done, and every

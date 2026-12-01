@@ -57,6 +57,7 @@ import suppress
 import ledger
 import limits
 import manifest
+import agent_map
 import memory
 import secret_scan
 from shadowfax_agent import mask_secrets, mask_secrets_in
@@ -71,7 +72,7 @@ import timeutil
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1524,6 +1525,25 @@ def list_incidents(identity: dict = Depends(require_role("viewer"))):
     for i in incidents:
         i["note_count"] = counts.get(cases.subject_key("incident", i["id"]), 0)
     return incidents
+
+
+# The agent map (v1.1)
+
+@app.get("/agents/map")
+def get_agent_map(hours: int | None = Query(None, ge=1, le=24 * 366,
+                                            description="only hand-offs in the last this many hours"),
+                  identity: dict = Depends(require_role("viewer"))):
+    """Which agents handed work to which, with tainted hand-offs, secrets
+    handed over and confused deputies marked. See agent_map.py."""
+    since = None
+    if hours is not None:
+        since = (_naive_utc_now() - timedelta(hours=hours)).isoformat()
+    with db.get_conn() as conn:
+        events = db.events_of_types(conn, [handoff.HANDOFF, handoff.RECEIVED], since)
+        actors = sorted({e["actor_id"] for e in events} | {str(e.get("target") or "") for e in events} - {""})
+        alerts = [a for actor in actors for a in db.query_alerts(conn, actor_id=actor, limit=10_000)]
+        risks = db.actor_risk_scores(conn)
+    return agent_map.build(events, alerts, risks)
 
 
 # Case notes (v0.35)
