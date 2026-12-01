@@ -185,27 +185,22 @@ security boundary.
 
 ## Roadmap
 
-Everything on the original list for 1.0 is done. What's left before tagging
-it is a green run of every CI job, the Windows ones included, and a signed
-Windows installer once SignPath approves the project. The history is in
+Shadowfax 1.0 is the first stable release: everything on the plan for it is
+done, and every CI job passes on Linux and on Windows. Next is a signed
+Windows installer, once SignPath approves the project. The history is in
 [CHANGELOG.md](CHANGELOG.md), the plan in [ROADMAP.md](ROADMAP.md), and
 [Upgrading](docs/upgrading.md) covers moving between versions. The most
 recent versions:
 
 | Version | Added |
 | --- | --- |
-| 0.40 | MIT licence, security policy, pinned dependencies, vulnerability and code scanning |
-| 0.41 | Recording stays fast as history grows, archiving old events |
-| 0.42 | Muting false positives, with a reason and an end date |
-| 0.43 | Noise measured on two weeks of ordinary work and held down in CI |
-| 0.44 | A public demo mode, and this shorter README |
-| 0.45 | One-click hosting for the demo on Render, and code signing through SignPath |
 | 0.46 | Following work between agents: injections that spread, and confused deputies |
 | 0.47 | Claude Code subagents followed automatically, as hand-offs |
 | 0.48 | Poisoned memory: injections written into CLAUDE.md and other memory files |
 | 0.49 | Windows done properly: a double-click start, and CI running it on Windows |
 | 0.50 | Secrets leaving through agents, and secrets masked before they're sent |
 | 0.51 | Ready for 1.0: an upgrade guide, a release checklist, one command to set the version |
+| 1.0 | The first stable release |
 
 ## Licence
 

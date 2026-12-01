@@ -447,3 +447,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       masked by the connector before they leave the agent's machine.
 - [x] Ready for 1.0 (`v0.51.0`): `release.py` sets and checks the version
       everywhere, an upgrade guide, and a release checklist.
+- [x] **1.0.0**, the first stable release, with every CI job green on Linux
+      and Windows.
+- [ ] A signed Windows installer, once SignPath Foundation approves the
+      project (the release job signs it automatically from then on).

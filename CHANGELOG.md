@@ -1,5 +1,53 @@
 # Changelog
 
+## Version 1.0.0
+
+The first stable release. Everything on the plan for 1.0 is done, and every
+CI job passes on Linux and on Windows.
+
+### What 1.0 is
+
+- **A security operations platform for AI agents.** It watches what agents
+  do, explains it and alerts on it, treating each agent as an identity in its
+  own right. It isn't a security boundary and doesn't block anything.
+- **38 deterministic detectors,** each mapped to MITRE ATT&CK or ATLAS where
+  one fits. Among them: prompt injection and an agent acting on it,
+  injections passed between agents, confused deputies, poisoned memory,
+  secrets leaving, destructive commands, data leaving, and threat
+  intelligence matches.
+- **Permission profiles** that say what each agent is for, so its first step
+  outside them is reported without a baseline, and a way to draft one from
+  what an agent did.
+- **Quiet on ordinary work:** 0.92 alerts per 1,000 events over two weeks of
+  benign activity as shipped, 0.38 with profiles, while catching all 22
+  attacks in the same run (24 with profiles). CI holds both numbers.
+- **Evidence that can be checked:** every event is hash-chained, and old
+  events can be archived without breaking the chain.
+- **Connects to real agents** with one dependency-free file: Claude Code
+  (subagents and memory files included), any MCP client, and Python agents.
+  Secrets are masked before anything leaves the agent's machine.
+- **Runs anywhere:** a signed image on ghcr.io, a one-command PostgreSQL and
+  HTTPS setup, a double-click start on Windows with the dashboard built, a
+  desktop app, and a public demo mode.
+- **Tested on every push:** 1,282 API checks on SQLite and on PostgreSQL, the
+  dashboard in a real browser, the desktop app, the built image end to end,
+  the server and the Claude Code connector on Windows, and vulnerability and
+  code scanning.
+
+### Known limits
+
+- The Windows installer is unsigned until SignPath Foundation approves the
+  project, so Windows SmartScreen warns before running it. The code signing
+  policy says how it will be signed.
+- The detectors look for known shapes. A careful attacker writing in plain
+  prose can get past the prompt-injection markers; the follow-through checks
+  (an agent using what an injection planted) are the stronger signal.
+
+### Upgrading
+
+From any 0.x version: take a backup, then follow [Upgrading](docs/upgrading.md).
+Nothing in 1.0 itself needs a step of its own.
+
 ## Version 0.51.3
 
 With the server staying up, the Windows job got as far as the connector
