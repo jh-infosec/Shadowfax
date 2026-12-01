@@ -6040,7 +6040,7 @@ check("and the .bat runs it without changing the PC's execution policy",
 _ci49 = (_root49 / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 check("CI runs it on Windows, in PowerShell 5.1, then the connector end to end and the scripted attack",
       "runs-on: windows-latest" in _ci49 and "powershell.exe" in _ci49 and "start-shadowfax.ps1" in _ci49
-      and "python smoke_local.py" in _ci49 and "bundle_server.py" in _ci49
+      and "'smoke_local.py'" in _ci49 and "'demo.py', '--fast', '--assert'" in _ci49 and "'bundle_server.py'" in _ci49
       and "needs: [checks, container, desktop, desktop-windows, windows]" in _ci49)
 
 import bundle_server as _bs49
