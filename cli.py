@@ -1011,4 +1011,11 @@ def run(argv: list[str] | None = None, transport=None, out=None, err=None) -> in
 
 
 if __name__ == "__main__":
+    # Output sent to a pipe on Windows uses the old Windows character set, which
+    # has no "━" or "→": show "?" for those instead of stopping (v0.51.3).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     sys.exit(run())

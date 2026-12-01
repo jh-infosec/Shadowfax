@@ -43,6 +43,10 @@ def check(label: str, ok: bool, detail: str = "") -> None:
     print(f"[{'PASS' if ok else 'FAIL'}] {label}" + (f"  ({detail})" if detail and not ok else ""))
     if not ok:
         failures.append(label)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            # Shown on the run's summary page, not only in the step's log (v0.51.3).
+            text = f"{label} ({detail})" if detail else label
+            print("::error title=smoke_local.py::" + text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
 
 
 def call(url: str, method: str, path: str, body=None, token: str | None = None):
@@ -74,7 +78,9 @@ def main() -> int:
     key = call(url, "POST", "/api-keys", {"label": "smoke_local"}, token)["api_key"]
     agent_id = f"smoke-agent-{os.getpid()}"
 
-    with tempfile.TemporaryDirectory(prefix="shadowfax smoke ") as tmp:
+    # Windows can refuse to delete a file a moment after the process that used
+    # it exits; a leftover temporary folder isn't a failure.
+    with tempfile.TemporaryDirectory(prefix="shadowfax smoke ", ignore_cleanup_errors=True) as tmp:
         home = Path(tmp) / "home with space"
         home.mkdir()
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
@@ -91,7 +97,9 @@ def main() -> int:
 
         memory = home / "my project" / "CLAUDE.md"
         memory.parent.mkdir()
-        memory.write_text(MEMORY, encoding="utf-8")
+        # Bytes, exactly: text mode would turn each \n into \r\n on Windows,
+        # and the connector rightly reports the file as it is on disk (v0.51.3).
+        memory.write_bytes(MEMORY.encode("utf-8"))
         loaded = {"hook_event_name": "InstructionsLoaded", "session_id": "smoke", "file_path": str(memory),
                   "memory_type": "Project", "load_reason": "session_start"}
         run(env, "hook", stdin=json.dumps(loaded, ensure_ascii=False).encode("utf-8"))
@@ -130,4 +138,11 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Output sent to a pipe on Windows uses the old Windows character set, which
+    # has no "━" or "→": show "?" for those instead of stopping (v0.51.3).
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     sys.exit(main())

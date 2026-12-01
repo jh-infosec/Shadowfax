@@ -1,5 +1,29 @@
 # Changelog
 
+## Version 0.51.3
+
+With the server staying up, the Windows job got as far as the connector
+test, and that failed next.
+
+### Fixed
+
+- **`smoke_local.py` wrote its sample CLAUDE.md in text mode,** which on
+  Windows turns each line ending into `\r\n`. The connector reported the file
+  exactly as it was on disk, so it no longer matched what the test expected.
+  The test now writes the file as bytes. The connector was right.
+- **`demo.py` stopped when its output went to a pipe on Windows,** which
+  uses the old Windows character set, where `━` and `→` don't exist. `demo.py`,
+  `cli.py`, `archive.py`, `noise.py`, `release.py` and `smoke_local.py` now
+  show `?` for a character they can't write instead of stopping. A Windows
+  console window was never affected; redirecting the output to a file was.
+
+### Changed
+
+- **Each check in the Windows CI job puts the end of its output into the
+  annotation when it fails,** and `smoke_local.py` writes each failing check
+  as its own annotation when it runs on GitHub, so the reason shows on the
+  run's summary page.
+
 ## Version 0.51.2
 
 The Windows job's annotations found three problems, none of which happen

@@ -560,6 +560,14 @@ jobs:
             Write-Host "::error title=Shadowfax on Windows::$($m -replace '%','%25' -replace "`r",'%0D' -replace "`n",'%0A')"
             exit 1
           }
+          # Runs a check, shows its output, and on failure puts the end of
+          # that output into the annotation too.
+          function Check([string]$what, [string]$exe, [string[]]$arguments) {
+            $out = @(& $exe @arguments 2>&1 | ForEach-Object { "$_" })
+            $code = $LASTEXITCODE
+            $out | ForEach-Object { Write-Host $_ }
+            if ($code) { Problem ("$what failed (exit $code). Its last lines:`n" + (($out | Select-Object -Last 15) -join "`n")) }
+          }
 
           # Started the way someone would, in Windows PowerShell 5.1.
           $p = Start-Process -FilePath powershell.exe -PassThru `
@@ -591,21 +599,19 @@ jobs:
           if (Test-Path shadowfax.db) { Problem "a database was made next to the code" }
           Write-Host "the data is in %LOCALAPPDATA%\Shadowfax"
 
-          # The Claude Code connector, as Claude Code runs it, with Windows' own text encoding.
-          python smoke_local.py --url http://127.0.0.1:8000 --username admin --password admin
-          if ($LASTEXITCODE) { Problem "smoke_local.py failed; its [FAIL] lines are in this step's log" }
+          # The Claude Code connector, as Claude Code runs it, with Windows' own
+          # text encoding. Each failing check is also its own annotation.
+          Check "smoke_local.py" python @('smoke_local.py', '--url', 'http://127.0.0.1:8000', '--username', 'admin', '--password', 'admin')
 
-          # The scripted attack, asserted.
-          python demo.py --fast --assert --no-colour --username admin --password admin
-          if ($LASTEXITCODE) { Problem "the scripted attack didn't raise everything it should; the log says which" }
+          # The scripted attack, asserted. Its output goes to a pipe here, in
+          # Windows' old character set, as it would for anyone redirecting it.
+          Check "The scripted attack" python @('demo.py', '--fast', '--assert', '--no-colour', '--username', 'admin', '--password', 'admin')
 
           # Noise on ordinary work, with the Python the start script set up.
-          .venv\Scripts\python noise.py --check
-          if ($LASTEXITCODE) { Problem "noise.py --check failed on Windows" }
+          Check "noise.py --check" .venv\Scripts\python.exe @('noise.py', '--check')
 
           # The server bundle releases carry, from the dashboard this build made.
-          python bundle_server.py --out dist-server
-          if ($LASTEXITCODE) { Problem "bundle_server.py failed" }
+          Check "bundle_server.py" python @('bundle_server.py', '--out', 'dist-server')
 
       - name: What the start script did
         # Shown as annotations on the run's summary page (v0.51.1).
