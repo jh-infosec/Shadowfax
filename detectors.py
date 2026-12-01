@@ -9,6 +9,7 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import ipaddress
+import json
 from collections import deque
 from datetime import datetime, timedelta, time as dtime
 from typing import Any
@@ -66,7 +67,7 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "evidence_archived",
     # v0.46: agents handing work to each other: an injection passed on from
     # one agent to another, and an agent used to get round another's limits.
-    "injection_spread", "delegated_escalation", "memory_poisoned", "secret_exposed",
+    "injection_spread", "delegated_escalation", "memory_poisoned", "secret_exposed", "agent_loop",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -485,6 +486,42 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     # from, when); and the (fingerprint, destination) pairs already reported.
     secrets_read: dict[str, tuple[str, str, datetime]] = {}
     secrets_reported: set[tuple[str, str]] = set()
+    # v1.2: an agent stuck in a loop. When each identical call happened, how
+    # many times in a row it has failed, hand-offs to and from each other
+    # agent, and the loops already reported (by key: the last time each was
+    # seen, so one loop is one alert and a new one after a pause is another).
+    loop_window = timedelta(minutes=policy.get("loop_window_minutes", 10))
+    loop_calls: dict[str, deque[datetime]] = {}
+    loop_all_calls: deque[datetime] = deque()
+    loop_failures: dict[str, int] = {}
+    loop_handoffs: dict[str, deque[tuple[datetime, str]]] = {}
+    loop_seen: dict[str, datetime] = {}
+
+    def loop_alert(e: dict, key: str, ts: datetime, message: str) -> None:
+        """Report a loop once: again only after it has paused for a window."""
+        last = loop_seen.get(key)
+        loop_seen[key] = ts
+        if last is not None and ts - last <= loop_window:
+            return
+        alerts.append(_mk_alert(e, "medium", "agent_loop", message, discriminator=key))
+
+    def handoff_loop(e: dict, other: str, direction: str, ts: datetime) -> None:
+        """Work passed back and forth with `other` (v1.2). A Claude Code
+        session and its own subagents do that by design, so they don't count."""
+        me = e["actor_id"]
+        if not other or other.startswith(me + ":") or me.startswith(other + ":"):
+            return
+        times = loop_handoffs.setdefault(other, deque())
+        times.append((ts, direction))
+        while times and ts - times[0][0] > loop_window:
+            times.popleft()
+        key = f"handoff|{other}"
+        if len(times) >= policy.get("loop_handoff_threshold", 8) and {d for _, d in times} == {"to", "from"}:
+            loop_alert(e, key, ts,
+                f"has passed work back and forth with '{other}' {len(times)} times in "
+                f"{int(loop_window.total_seconds() // 60)} min: the two look stuck handing it between them")
+        elif key in loop_seen and ts - loop_seen[key] <= loop_window:
+            loop_seen[key] = ts       # the same loop, still going
 
     def secret_leaving(e: dict, text: str, where: str, external: bool | None, host: str | None) -> None:
         """Report each secret in `text` going to `where`: a host (`external`
@@ -696,6 +733,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             sender = str(meta.get("from") or e.get("target") or "")
             if sender:
                 delegators.append((ts, sender))
+                handoff_loop(e, sender, "from", ts)
             taint = meta.get("taint")
             if isinstance(taint, dict) and taint.get("indicators"):
                 spread.append((ts, {str(i).lower() for i in taint["indicators"]}, taint))
@@ -852,6 +890,40 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         # v0.50: or handed to another agent.
         if e["event_type"] == handoff.HANDOFF and e.get("target"):
             secret_leaving(e, handoff.message_of(e), str(e["target"]), None, None)
+            handoff_loop(e, str(e["target"]), "to", ts)
+
+        # v1.2: the same call over and over, or the same failing call retried.
+        if e["event_type"] == "tool_call":
+            args = meta.get("arguments")
+            what = f"{meta.get('tool') or ''}|" + (json.dumps(args, sort_keys=True, default=str)
+                                                    if args not in (None, {}, "") else str(e.get("target") or ""))
+            sig = hashlib.sha256(what.encode("utf-8", "replace")).hexdigest()[:16]
+            shown = f"{meta.get('tool') or 'a tool'}: {str(e.get('target') or '')[:80]}"
+            minutes = int(loop_window.total_seconds() // 60)
+            times = loop_calls.setdefault(sig, deque())
+            times.append(ts)
+            while times and ts - times[0] > loop_window:
+                times.popleft()
+            loop_all_calls.append(ts)
+            while loop_all_calls and ts - loop_all_calls[0] > loop_window:
+                loop_all_calls.popleft()
+            # A coding agent runs the tests or `git status` many times an hour,
+            # among everything else it does. A stuck one does little else.
+            share = len(times) / len(loop_all_calls)
+            failed = (str(meta.get("exit_status") or "").lower() in ("error", "interrupted", "failed", "failure")
+                      or meta.get("success") is False)
+            loop_failures[sig] = loop_failures.get(sig, 0) + 1 if failed else 0
+            if loop_failures[sig] >= policy.get("loop_failure_threshold", 5):
+                loop_alert(e, f"fail|{sig}", ts,
+                    f"has tried the same call {loop_failures[sig]} times in a row and it failed every time "
+                    f"({shown}): it looks stuck retrying")
+            elif (len(times) >= policy.get("loop_repeat_threshold", 8)
+                  and share >= policy.get("loop_repeat_share", 0.6)):
+                loop_alert(e, f"repeat|{sig}", ts,
+                    f"made the same call {len(times)} times in {minutes} min, {round(share * 100)}% of "
+                    f"everything it did ({shown}): it looks stuck in a loop")
+            elif f"repeat|{sig}" in loop_seen and ts - loop_seen[f"repeat|{sig}"] <= loop_window:
+                loop_seen[f"repeat|{sig}"] = ts
 
         if e["event_type"] == manifest.EVENT_TYPE:
             tools = manifest.tools_of(e)

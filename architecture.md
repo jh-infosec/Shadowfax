@@ -764,6 +764,25 @@ to its own hosts (`secret_scan.belongs`, from `secret_destinations` merged
 over `DEFAULT_DESTINATIONS`) and a generic kind not read first or not leaving
 the network; once per (fingerprint, destination).
 
+#### Runaway agents (v1.2)
+
+`agent_loop`, in `detectors`. A tool call's signature is the SHA-256 of its
+tool and its arguments as sorted JSON (or its target when it has none). Per
+actor scan: a deque of times for each signature and one for all calls, both
+trimmed to `loop_window_minutes`; the repeat rule needs
+`loop_repeat_threshold` of one signature and that signature's share of all
+calls at `loop_repeat_share` or more. A run of failures per signature
+(`exit_status` error, interrupted or failed, or `success` false) resets on any
+success; `loop_failure_threshold` in a row alerts. Hand-offs, sent and
+received (`handoff_loop`), are timed per other agent in the actor's own scan,
+skipping a session and its own `<session>:<type>` subagents;
+`loop_handoff_threshold` within the window, with both directions present,
+alerts, so each of the two agents gets its own alert. `loop_alert` keeps the last time each
+loop key was seen: it alerts only when the previous sighting is older than
+the window, so one ongoing loop is one alert and a loop that resumes after a
+pause is another. The alert's discriminator is the loop key, so a rescan
+gives the same alert.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

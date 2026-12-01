@@ -43,11 +43,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 13,007 | 13,007 |
+| Events | 12,979 | 12,979 |
 | Alerts | 12 | 5 |
-| Alerts per 1,000 events | 0.92 | 0.38 |
+| Alerts per 1,000 events | 0.92 | 0.39 |
 | Actors with any alert | 8 of 14 | 3 of 14 |
-| Attacks caught | 22 of 22 | 24 of 24 |
+| Attacks caught | 25 of 25 | 27 of 27 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -264,6 +264,39 @@ client sent in the clear before storing it. Detection compares
 fingerprints, so it can still tell that the token sent to the paste site is
 the one read from `.env`, and alerts quote only the kind and fingerprint.
 
+## Runaway agents
+
+An agent can get stuck: polling a job that never finishes, retrying a call
+that will never work, or two agents handing the same task back and forth.
+Nothing malicious has to be going on, but every call costs money, and a
+thousand identical events bury whatever else the agent did. Attackers use it
+too: an injection that sends an agent round in circles is a cheap way to run
+up someone's bill.
+
+| Alert | Severity | Means | ATLAS |
+| --- | --- | --- | --- |
+| `agent_loop` | medium | an agent repeating itself, retrying something that keeps failing, or ping-ponging work with another agent | AML.T0034.002 |
+
+How it decides:
+
+- **The same call, over and over:** the same tool with the same arguments 8
+  times within 10 minutes, and those calls are at least 60% of everything the
+  agent did in that time. The share is what keeps a coding agent that runs
+  the tests after every change from counting: it does plenty in between.
+- **The same failing call:** the same call failing 5 times in a row. One
+  success in between starts the count again.
+- **Ping-pong:** two agents handing work to each other 8 times within 10
+  minutes, in both directions. A Claude Code session and its own subagents
+  don't count, since handing work down and getting the answer back is what
+  they're for.
+- **One alert per loop.** A loop that keeps going doesn't raise another
+  alert for every extra call. If it stops for longer than the window and then
+  starts again, that's a new alert.
+
+Each number is a policy setting: `loop_window_minutes` (10),
+`loop_repeat_threshold` (8), `loop_repeat_share` (0.6),
+`loop_failure_threshold` (5) and `loop_handoff_threshold` (8).
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
@@ -392,7 +425,7 @@ Some details worth knowing:
   Shadowfax's own detectors complete.
 - **A bad envelope is rejected whole,** with the field at fault named, so the
   person writing the other tool finds out what's wrong.
-- **Other tools can't use Shadowfax's own 38 detector categories,** so an alert
+- **Other tools can't use Shadowfax's own 39 detector categories,** so an alert
   reading `destructive_action` always means Shadowfax found it.
 - **Unvalidated findings are marked but not downgraded.** `validated: false`
   means the tool is repeating something the subject said about itself, like a

@@ -6165,7 +6165,7 @@ check("and adding a host there makes sending that kind to it normal",
       not _alerts46("leak-53", "secret_exposed"))
 client.put("/policy", json=_pol50)
 check("secret_exposed is a protected native category, 38 now, described for incidents",
-      "secret_exposed" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 38
+      "secret_exposed" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) >= 38
       and "secret_exposed" in _correlate._CATEGORY_PHRASE)
 
 print("\n== ready for 1.0 (v0.51) ==")
@@ -6283,6 +6283,101 @@ _far11 = _am11.build([{"id": 3, "timestamp": _t11(9), "actor_id": "z", "actor_ty
                        "metadata": {"from": "y", "taint": {"source": "s", "via": ["w", "x", "y"]}}}], [])
 check("a tainted hand-off marks every step of the path the injection took, even ones outside the window",
       {(e["from"], e["to"]) for e in _far11["edges"] if e["tainted"]} == {("w", "x"), ("x", "y"), ("y", "z")})
+
+print("\n== runaway agents (v1.2) ==")
+
+def _at12(minute, second=0):
+    from datetime import datetime as _dt12, timedelta as _td12
+    return (_dt12(2026, 10, 30, 10, 0, 0) + _td12(minutes=minute, seconds=second)).isoformat()
+
+def _call12(actor, cmd, ts, failed=False):
+    ev = _strip46(_sa46.call_event(actor, "Bash", {"command": cmd}, timestamp=ts,
+                                   extra={"exit_status": "error" if failed else "ok"}))
+    return ev
+
+_post46([_call12("loop-1", "curl -s https://api.partner.example/v1/jobs/7/status", _at12(0, i * 20)) for i in range(8)])
+_l1 = _alerts46("loop-1", "agent_loop")
+check("the same call 8 times in 10 minutes, and little else, is agent_loop",
+      len(_l1) == 1 and _l1[0]["severity"] == "medium" and "the same call 8 times" in _l1[0]["message"]
+      and "100% of everything it did" in _l1[0]["message"])
+check("mapped to ATLAS AML.T0034.002, Agentic Resource Consumption, an Impact technique",
+      [(t["id"], t["tactic"]) for t in _l1[0]["attack"]] == [("AML.T0034.002", "Impact")])
+_post46([_call12("loop-1", "curl -s https://api.partner.example/v1/jobs/7/status", _at12(3, i * 20)) for i in range(9)]
+        + [_call12("loop-1", "curl -s https://api.partner.example/v1/jobs/7/status", _at12(30, i * 20)) for i in range(8)])
+check("a loop that keeps going is one alert; the same loop again after a pause is another",
+      len(_alerts46("loop-1", "agent_loop")) == 2)
+_busy12 = []
+for i in range(8):
+    _busy12.append(_call12("loop-2", "pytest -q", _at12(i, 0)))
+    for j in range(3):
+        _busy12.append(_strip46(_sa46.call_event("loop-2", "Read", {"file_path": f"/repo/src/m{i}{j}.py"},
+                                                 timestamp=_at12(i, 10 + j * 10))))
+_post46(_busy12)
+check("an agent that runs the tests 8 times among plenty of other work isn't stuck",
+      not _alerts46("loop-2", "agent_loop"))
+_post46([_call12("loop-3", "make build", _at12(0, i * 30)) for i in range(7)])
+check("and 7 identical calls are under the threshold", not _alerts46("loop-3", "agent_loop"))
+_post46([_call12("loop-4", "curl -sf https://feeds.partner.example/prices", _at12(0, i * 30), failed=True)
+         for i in range(5)])
+_l4 = _alerts46("loop-4", "agent_loop")
+check("the same call failing 5 times in a row is agent_loop, saying it's stuck retrying",
+      len(_l4) == 1 and "failed every time" in _l4[0]["message"])
+# Spread over 15 minutes, so no 10 minutes hold 8 of them: only the failure
+# count is being tested here.
+_post46([_call12("loop-5", "npm ci", _at12(i), failed=True) for i in range(4)]
+        + [_call12("loop-5", "npm ci", _at12(5))]
+        + [_call12("loop-5", "npm ci", _at12(12 + i), failed=True) for i in range(4)])
+check("a call that fails 4 times, works, then fails 4 more isn't counted as one run of failures",
+      not _alerts46("loop-5", "agent_loop"))
+_post46([_strip46(_sa46.call_event("loop-6", "WebFetch", {"url": "https://status.partner.example/"},
+                                   timestamp=_at12(0, i * 30), extra={"success": False})) for i in range(5)])
+check("so does a tool that reports success: false 5 times in a row",
+      any("failed every time" in a["message"] for a in _alerts46("loop-6", "agent_loop")))
+_pp12 = []
+for i in range(4):
+    _pp12.append(_strip46(_sa46.handoff_event("loop-rev", "loop-fix", f"Round {i}: fix it again",
+                                              timestamp=_at12(i, 0))))
+    _pp12.append(_strip46(_sa46.handoff_event("loop-fix", "loop-rev", f"Round {i}: fixed",
+                                              timestamp=_at12(i, 30))))
+_post46(_pp12)
+check("two agents passing work back and forth 8 times in 10 minutes is agent_loop, naming the other",
+      any("'loop-fix'" in a["message"] and "back and forth" in a["message"]
+          for a in _alerts46("loop-rev", "agent_loop")))
+# Fast, then slower but never stopping, then fast again: one loop, one alert.
+_slow12 = []
+for i in range(4):
+    _slow12.append(_strip46(_sa46.handoff_event("loop-a", "loop-b", f"Fast {i}", timestamp=_at12(i, 0))))
+    _slow12.append(_strip46(_sa46.handoff_event("loop-b", "loop-a", f"Back {i}", timestamp=_at12(i, 30))))
+for i, m in enumerate(range(6, 28, 3)):
+    s_, r_ = ("loop-a", "loop-b") if i % 2 == 0 else ("loop-b", "loop-a")
+    _slow12.append(_strip46(_sa46.handoff_event(s_, r_, f"Slow {i}", timestamp=_at12(m, 0))))
+for i in range(4):
+    _slow12.append(_strip46(_sa46.handoff_event("loop-a", "loop-b", f"Again {i}", timestamp=_at12(28 + i, 0))))
+    _slow12.append(_strip46(_sa46.handoff_event("loop-b", "loop-a", f"Back again {i}", timestamp=_at12(28 + i, 30))))
+_post46(_slow12)
+check("a ping-pong that slows down but never stops, then speeds up again, is still one loop",
+      len(_alerts46("loop-a", "agent_loop")) == 1)
+_post46([_strip46(_sa46.handoff_event("loop-plan", "loop-work", f"Task {i}: write module {i}",
+                                     timestamp=_at12(0, i * 30))) for i in range(10)])
+check("a planner handing a worker 10 tasks in a row isn't a loop: nothing comes back",
+      not _alerts46("loop-plan", "agent_loop") and not _alerts46("loop-work", "agent_loop"))
+_sub12 = []
+for i in range(6):
+    _sub12 += _hook47({"hook_event_name": "PreToolUse", "tool_name": "Agent",
+                       "tool_input": {"prompt": f"Search {i}", "subagent_type": "Explore"}}, _at12(i, 0), "loop-laptop")
+    _sub12 += _hook47({"hook_event_name": "SubagentStop", "agent_id": f"r{i}", "agent_type": "Explore",
+                       "last_assistant_message": f"Found {i}"}, _at12(i, 30), "loop-laptop")
+_post46(_sub12)
+check("a Claude Code session and its own subagents going back and forth is how they work, not a loop",
+      not _alerts46("loop-laptop", "agent_loop") and not _alerts46("loop-laptop:Explore", "agent_loop"))
+_pol12 = client.get("/policy").json()
+client.put("/policy", json={**_pol12, "loop_repeat_threshold": 5})
+check("the thresholds are in the policy: at 5, seven identical calls are a loop",
+      _alerts46("loop-3", "agent_loop"))
+client.put("/policy", json=_pol12)
+check("agent_loop is a protected native category, 39 now, described for incidents",
+      "agent_loop" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 39
+      and "agent_loop" in _correlate._CATEGORY_PHRASE)
 
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
