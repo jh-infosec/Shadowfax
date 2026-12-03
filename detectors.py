@@ -22,6 +22,7 @@ import injection
 import intel
 import manifest
 import tool_poison
+import skill_scan
 import watchers
 import memory
 import permissions
@@ -74,6 +75,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "tool_poisoned",
     # v1.4: an agent turning off what watches it, and going quiet afterwards.
     "agent_config_tampered", "agent_went_silent",
+    # v1.5: skills, commands and subagents with instructions to fear, plugin
+    # hooks that run something dangerous, and plugins rewritten in place.
+    "skill_poisoned", "plugin_hook_dangerous", "plugin_rewritten",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -594,6 +598,66 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watcher_alert(e, found, f"{kind} ({path}) was changed outside the agent (by you, or by "
                                     f"another program on this computer)")
 
+    # v1.5: each skill, command, subagent and plugin hook file the agent's
+    # Claude Code loads: (fingerprint, plugin version, plugin commit) last seen,
+    # and what was already reported about it.
+    ext_seen: dict[str, tuple[str, str | None, str | None]] = {}
+    ext_reported: set[tuple[str, str, str]] = set()
+    kinds = {"skill": "skill", "command": "slash command", "agent": "subagent", "hooks": "hooks"}
+
+    def watch_extension(e: dict, meta: dict) -> None:
+        path, fp = str(meta.get("path") or e.get("target") or ""), str(meta.get("fingerprint") or "")
+        kind, scope = str(meta.get("kind") or ""), str(meta.get("scope") or "")
+        plugin, version, commit = meta.get("plugin"), meta.get("plugin_version"), meta.get("plugin_commit")
+        name = str(meta.get("name") or path.rsplit("/", 1)[-1])
+        where = (f"the plugin '{plugin}'" + (f" {version}" if version else "")) if plugin else \
+            ("your own" if scope == "user" else "this project's")
+        label = (f"{kinds.get(kind, kind)} '{name}' from {where}" if plugin
+                 else f"{where} {kinds.get(kind, kind)} '{name}'")
+        if plugin and meta.get("enabled") is False:
+            label += " (installed, turned off)"
+        text = meta.get("content") if isinstance(meta.get("content"), str) else ""
+        before = ext_seen.get(path)
+        ext_seen[path] = (fp, version, commit)
+        # Rewritten in place: an installed plugin's file changed while the
+        # plugin still says it's the same version and commit. An update
+        # changes one of those; only something writing into the plugin's
+        # folder doesn't. (Synced plugins are Claude's to replace.)
+        if (scope == "plugin" and before is not None and before[0] != fp and before[1] == version
+                and before[2] == commit and ("rewritten", path, fp) not in ext_reported):
+            ext_reported.add(("rewritten", path, fp))
+            alerts.append(_mk_alert(e, "high", "plugin_rewritten",
+                f"the {label} changed on disk while the plugin still says it is "
+                f"{'version ' + version if version else 'the same version'}"
+                + (f" (commit {str(commit)[:10]})" if commit else "")
+                + ": installed plugins change by being updated, not by being written into",
+                discriminator=f"{path}|{fp}"))
+        if kind == "hooks":
+            try:
+                data = json.loads(text) if text.strip() else {}
+            except ValueError:
+                return
+            bad = [(ev, cmd, skill_scan.hook_findings(cmd)) for ev, cmd in skill_scan.hooks_of(data)]
+            bad = [b for b in bad if b[2]]
+            if bad and ("hook", path, fp) not in ext_reported:
+                ext_reported.add(("hook", path, fp))
+                ev, cmd, what = bad[0]
+                alerts.append(_mk_alert(e, "critical" if "touches secrets" in what else "high",
+                    "plugin_hook_dangerous",
+                    f"the {label} has a hook that runs `{cmd[:120]}` on {ev} ({', '.join(what)}): plugin hooks "
+                    f"run on this computer every time Claude Code does" + (f", and {len(bad) - 1} more" if len(bad) > 1
+                                                                           else ""),
+                    discriminator=f"{path}|{fp}", evidence=cmd[:400]))
+            return
+        found = skill_scan.scan(text)
+        if found and ("poison", path, fp) not in ext_reported:
+            ext_reported.add(("poison", path, fp))
+            markers = [f["marker"] for f in found]
+            alerts.append(_mk_alert(e, skill_scan.severity(markers), "skill_poisoned",
+                f"the {label} has instructions to worry about ({', '.join(markers)}): the model follows "
+                f"them whenever it uses it", discriminator=f"{path}|{fp}",
+                evidence=next((f["excerpt"] for f in found if f["excerpt"]), None)))
+
     def watch_call(e: dict, meta: dict, ts: datetime) -> None:
         """One of the agent's own tool calls aimed at the watchers' files."""
         tuid = str(meta.get("tool_use_id") or "")
@@ -741,6 +805,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_call(e, meta, ts)
             continue
         if e["event_type"] == "session_ended":
+            continue
+        if e["event_type"] == "extension_listed":
+            watch_extension(e, meta)
             continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",
