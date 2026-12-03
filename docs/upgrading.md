@@ -85,6 +85,7 @@ python shadowfax_agent.py claude-code --write ~/.claude/settings.json
 | 0.47 | Subagents: the `PreToolUse` hook for the Agent tool, and `SubagentStop` |
 | 0.48 | Memory files: the `InstructionsLoaded` hook |
 | 1.3 | MCP servers' tool lists: the `SessionStart` hook |
+| 1.4 | Agents changing their own settings: `PreToolUse` for edits and commands, `ConfigChange`, `SessionEnd` |
 
 ## Your policy
 
@@ -98,6 +99,7 @@ version is yours to take or leave. Open **Edit policy** to change it.
 | 0.48 | `memory_files`, `memory_tools` | leave out | the built-in lists of memory files and tools apply |
 | 0.50 | `secret_destinations` | leave out | each credential's own service is where it belongs |
 | 1.2 | `loop_*` | leave out | the thresholds in [Runaway agents](detection.md#runaway-agents) apply |
+| 1.4 | `silence_after_tamper_minutes` | leave out | 30 minutes of quiet after an agent turns its hooks off is [`agent_went_silent`](detection.md#agents-turning-off-what-watches-them) |
 
 Settings a newer version added and your policy doesn't mention use their
 defaults automatically. The two from v0.43 are the exception, because they
@@ -111,9 +113,14 @@ explains them.
 - **0.49:** on Windows, the start script keeps data in `%LOCALAPPDATA%`. See
   above if your database was next to the code.
 - **1.3:** a tool definition with instructions for the model was a
-  `prompt_injection` alert; from 1.3 it's `tool_poisoned`, so any you had
-  change category when the server starts. A tool's own "note to the LLM" no
-  longer counts, since tool descriptions are written for the model.
+  `prompt_injection` alert; from 1.3 it's `tool_poisoned`. A tool's own
+  "note to the LLM" no longer counts, since tool descriptions are written for
+  the model.
+- **1.4 and later:** the first time a new version starts, it checks every
+  agent again with its own detectors (the log says "rescanning every agent").
+  Anything the new version sees differently, like 1.3's `tool_poisoned`,
+  changes then. Before 1.4 that happened at each agent's next event instead,
+  and could raise a `history_rewritten` that wasn't one.
 
 ## Checking it worked
 

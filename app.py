@@ -69,10 +69,11 @@ import throttle
 import totp
 import tickets
 import timeutil
+import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -137,6 +138,9 @@ RESERVED_EVENT_TYPES = {
     # v0.46: the receiving half of a hand-off, written by Shadowfax when an
     # agent reports handing work over (agent_handoff).
     handoff.RECEIVED: "an agent_handoff from the agent handing the work over",
+    # v1.4: written by Shadowfax when an agent that turned its hooks off has
+    # sent nothing since.
+    "reporting_stopped": "nothing -- Shadowfax records these itself",
 }
 
 # Recorded sign-in attempts are operational state for the throttle, not
@@ -274,6 +278,24 @@ def _end_streams_on_stop() -> None:
             return
 
 
+def _engine_upgrade(conn) -> bool:
+    """Rescan every agent once when this version's detectors haven't yet
+    (v1.4). A new version can word or file an alert differently. Rescanned
+    here, those changes are the upgrade's; left to the agent's next event, a
+    full rescan would count them as alerts that event retired, and raise a
+    false history_rewritten blaming whoever sent it."""
+    was = db.get_engine_version(conn)
+    if was == VERSION:
+        return False
+    print(f"  SHADOWFAX: rescanning every agent with the {VERSION} detectors (was {was or 'before 1.4'})",
+          flush=True)
+    with _scan_lock:
+        _scan_cache.clear()     # scans kept from other detectors can't be resumed
+    _rescan_all(conn)
+    db.set_engine_version(conn, VERSION)
+    return True
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _FORWARD_READY, FORWARD_WORKER
@@ -297,6 +319,10 @@ async def lifespan(app: FastAPI):
             # them: alerts are a pure function of events and the active policy.
             _rescan_all(conn)
             conn.commit()
+        else:
+            _engine_upgrade(conn)
+        db.set_engine_version(conn, VERSION)
+        conn.commit()
         _forward_baseline(conn)
         conn.commit()
     _FORWARD_READY = True
@@ -306,6 +332,8 @@ async def lifespan(app: FastAPI):
     if INTEL_FETCH:
         threading.Thread(target=_intel_loop, args=(intel_stop,), name="shadowfax-intel",
                          daemon=True).start()
+    threading.Thread(target=_silence_loop, args=(intel_stop,), name="shadowfax-silence",
+                     daemon=True).start()
     demo_stop = threading.Event()
     if public_demo.ENABLED:
         _demo_start(demo_stop)
@@ -2866,6 +2894,67 @@ def _intel_due(now: datetime) -> list[int]:
         if last is None or now - last >= timedelta(minutes=f["refresh_minutes"]):
             due.append(f["id"])
     return due
+
+
+# Going quiet (v1.4). Removing Shadowfax's hooks is reported (the ConfigChange
+# hook runs before the change takes effect), and then the agent goes quiet:
+# from then on Shadowfax hears nothing, which no event can say. So this
+# checks, every minute, for an agent whose last word was turning its hooks
+# off, and once it has been quiet for `silence_after_tamper_minutes` writes a
+# `reporting_stopped` event for it, which the detectors turn into an alert.
+def _quiet_for(minutes: float) -> str:
+    if minutes < 120:
+        return f"{int(minutes)} min"
+    if minutes < 2880:
+        return f"{int(minutes // 60)} hours"
+    return f"{int(minutes // 1440)} days"
+
+
+def _silence_sweep(conn, now: datetime | None = None) -> list[str]:
+    """Write `reporting_stopped` for each agent gone quiet since turning its
+    hooks off; returns their ids."""
+    now = now or _naive_utc_now()
+    policy = db.get_policy(conn) or DEFAULT_POLICY
+    wait = timedelta(minutes=policy.get("silence_after_tamper_minutes", 30))
+    latest: dict[str, dict[str, Any]] = {}
+    for a in db.query_alerts(conn, category=["agent_config_tampered"], limit=10**6, suppressed="include"):
+        if watchers.silences(a["message"]) and (a["actor_id"] not in latest
+                                                 or a["timestamp"] > latest[a["actor_id"]]["timestamp"]):
+            latest[a["actor_id"]] = a
+    quiet = []
+    for actor, a in sorted(latest.items()):
+        since = timeutil.parse(a["timestamp"])
+        if now - since < wait:
+            continue
+        later = db.get_events_for_actor_after(conn, actor, a["event_id"])
+        # The rest of the change itself (the edit's own report, arriving just
+        # after) isn't the agent speaking again; anything after that is.
+        tail = since + timedelta(minutes=2)
+        if any((e["event_type"] != "reporting_stopped" and timeutil.parse(e["timestamp"]) > tail)
+               or (e["event_type"] == "reporting_stopped"
+                   and (e.get("metadata") or {}).get("after_event_id") == a["event_id"]) for e in later):
+            continue            # it spoke again, or this silence is already recorded
+        db.insert_event(conn, {
+            "timestamp": now.replace(microsecond=0).isoformat(), "actor_id": actor,
+            "actor_type": a.get("actor_type") or "ai_agent", "task": None, "event_type": "reporting_stopped",
+            "target": "shadowfax",
+            "metadata": {"after_event_id": a["event_id"], "after": a["timestamp"].replace("T", " ")[:16],
+                         "minutes": _quiet_for((now - since).total_seconds() / 60)}})
+        _rescan_actor(conn, actor)
+        quiet.append(actor)
+    return quiet
+
+
+def _silence_loop(stop: threading.Event) -> None:
+    while not stop.wait(60):
+        try:
+            with db.get_conn() as conn:
+                quiet = _silence_sweep(conn)
+                conn.commit()
+            if quiet:
+                bus.publish({"type": "change", "reason": "reporting_stopped", "actors": quiet})
+        except Exception:   # one bad pass must not end the checking for good
+            pass
 
 
 def _intel_loop(stop: threading.Event) -> None:

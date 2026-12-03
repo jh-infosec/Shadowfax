@@ -136,6 +136,17 @@
       "tactic": "Defense Evasion",
       "url": "https://attack.mitre.org/techniques/T1562/"
     },
+    "T1562.001": {
+      "name": "Impair Defenses: Disable or Modify Tools",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1562/001/"
+    },
+    "AML.T0081": {
+      "name": "Modify AI Agent Configuration",
+      "tactic": "Defense Evasion",
+      "url": "https://atlas.mitre.org/techniques/AML.T0081",
+      "framework": "MITRE ATLAS"
+    },
     "T1059": {
       "name": "Command and Scripting Interpreter",
       "tactic": "Execution",

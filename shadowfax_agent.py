@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -814,17 +814,98 @@ def _detail(reply: Any) -> str:
 # -- Claude Code hooks -------------------------------------------------------------
 
 HOOK_EVENTS = ("PostToolUse", "PostToolUseFailure", "PreToolUse", "SubagentStop", "InstructionsLoaded",
-               "SessionStart")
+               "SessionStart", "ConfigChange", "SessionEnd")
 # v0.47: the tool Claude Code starts a subagent with ("Task" before it was
 # renamed), and the subagent type it gets when none is named.
 SUBAGENT_TOOLS = ("Agent", "Task")
 DEFAULT_SUBAGENT = "general-purpose"
 # Which tools each hook event is registered for: PreToolUse only matters for
 # starting a subagent, so it isn't run before every other tool call.
-HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*", "PreToolUse": "|".join(SUBAGENT_TOOLS),
+# v1.4: PreToolUse also runs before edits and commands, so one aimed at the
+# files that control the watchers is reported before it can take effect
+# (Claude Code reloads its settings at once). Anything else it ignores.
+WATCHED_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit", "Bash", "PowerShell")
+HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
+                 "PreToolUse": "|".join(SUBAGENT_TOOLS + WATCHED_TOOLS),
                  "SubagentStop": "*", "InstructionsLoaded": "*",
                  # v1.3: a new or resumed session checks the MCP servers' tools.
-                 "SessionStart": "startup|resume"}
+                 "SessionStart": "startup|resume",
+                 # v1.4: a settings file changing, and a session ending.
+                 "ConfigChange": "*", "SessionEnd": "*"}
+# v1.4: the files that control the watchers, as they appear in a path or a
+# command. watchers.py on the server says what a change to them does; this
+# only decides what to report early. test_api.py keeps the two in step.
+_WATCHED_FILES = re.compile(r"(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                            r"(?:^|[/\\])\.claude\.json|(?:^|[/\\])\.mcp\.json|\.shadowfax\b|shadowfax_agent\.py)",
+                            re.I)
+_WATCHED_COMMANDS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
+                               r"\bclaude\s+(?:mcp\s+add|config\s+(?:set|add))", re.I)
+CONFIG_READ_LIMIT = 6000          # characters of each settings file reported
+
+
+def watched_call(tool: str, args: Any) -> bool:
+    """Whether a call is aimed at the watchers' files (or starts an agent
+    with approvals off), so PreToolUse reports it before it runs."""
+    if not isinstance(args, dict):
+        return False
+    if tool in ("Bash", "PowerShell"):
+        cmd = str(args.get("command") or "")
+        return bool(_WATCHED_FILES.search(cmd.replace("\\", "/")) or _WATCHED_COMMANDS.search(cmd))
+    path = str(args.get("file_path") or args.get("notebook_path") or args.get("path") or "")
+    return bool(path) and bool(_WATCHED_FILES.search(path.replace("\\", "/")))
+
+
+def managed_settings_path() -> Path:
+    if sys.platform == "darwin":
+        return Path("/Library/Application Support/ClaudeCode/managed-settings.json")
+    if os.name == "nt":
+        return Path(os.environ.get("ProgramFiles", "C:\\Program Files")) / "ClaudeCode" / "managed-settings.json"
+    return Path("/etc/claude-code/managed-settings.json")
+
+
+def settings_path(source: str, cwd: str, home: Path | None = None) -> Path | None:
+    """The file a ConfigChange source names, when the hook didn't say."""
+    base = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser() if os.environ.get("CLAUDE_CONFIG_DIR") and home is None \
+        else (home or Path.home()) / ".claude"
+    return {"user_settings": base / "settings.json",
+            "project_settings": Path(cwd) / ".claude" / "settings.json",
+            "local_settings": Path(cwd) / ".claude" / "settings.local.json",
+            "policy_settings": managed_settings_path()}.get(source)
+
+
+def _read_config(path: Path) -> str | None:
+    try:
+        with open(path, "rb") as f:
+            return f.read(CONFIG_READ_LIMIT * 4).decode("utf-8", errors="replace")[:CONFIG_READ_LIMIT]
+    except (OSError, ValueError):
+        return None
+
+
+def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]]:
+    """The files that control the watchers for a session in `cwd`, as they are
+    now: Claude Code's settings at every level, the MCP servers and approvals
+    it keeps in ~/.claude.json (that part only), and the project's .mcp.json."""
+    out: dict[str, dict[str, str]] = {}
+    for source in ("user_settings", "project_settings", "local_settings", "policy_settings"):
+        path = settings_path(source, cwd, home)
+        text = _read_config(path) if path else None
+        if text is not None:
+            out[str(path)] = {"kind": "settings", "content": text}
+    state = claude_config_file(home)
+    data = _read_json(state)
+    if data:
+        keep = {k: data[k] for k in ("mcpServers", "enabledMcpjsonServers", "enableAllProjectMcpServers") if k in data}
+        projects = data.get("projects") if isinstance(data.get("projects"), dict) else {}
+        here = next(((p, v) for p, v in projects.items() if isinstance(v, dict) and _same_dir(p, cwd)), None)
+        if here:
+            keep["projects"] = {here[0]: {k: here[1][k] for k in ("mcpServers", "enabledMcpjsonServers",
+                                                               "disabledMcpjsonServers", "enableAllProjectMcpServers")
+                                          if k in here[1]}}
+        out[str(state)] = {"kind": "state", "content": json.dumps(keep, indent=1, sort_keys=True)[:CONFIG_READ_LIMIT]}
+    text = _read_config(Path(cwd) / ".mcp.json")
+    if text is not None:
+        out[str(Path(cwd) / ".mcp.json")] = {"kind": "mcp", "content": text}
+    return out
 # v0.48: how much of a memory file Claude Code loads is read and reported.
 MEMORY_READ_LIMIT = 200_000
 
@@ -900,6 +981,29 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
         return [make_event(actor, "memory_loaded", path, {k: v for k, v in meta.items() if v is not None},
                            task, ts)]
 
+    if name == "ConfigChange":
+        # v1.4. Runs before the change takes effect, so a change that removes
+        # Shadowfax's hooks is still reported, by the hooks it removes.
+        source = str(payload.get("source") or "")
+        if source == "skills":
+            return []
+        path = payload.get("file_path") or settings_path(source, str(payload.get("cwd") or os.getcwd()))
+        if not path:
+            return []
+        text = _read_config(Path(str(path)).expanduser())
+        meta = {k: v for k, v in common.items() if v is not None and k != "tool_use_id"}
+        meta.update({"source": source, "file_path": str(path), "content": text if text is not None else "",
+                     "exists": text is not None, "permission_mode": payload.get("permission_mode"),
+                     "reported_by": f"shadowfax_agent/{VERSION}"})
+        return [make_event(actor, "config_changed", str(path), {k: v for k, v in meta.items() if v is not None},
+                           task, ts)]
+
+    if name == "SessionEnd":
+        meta = {k: v for k, v in common.items() if v is not None and k != "tool_use_id"}
+        meta.update({"reason": payload.get("reason"), "reported_by": f"shadowfax_agent/{VERSION}"})
+        return [make_event(actor, "session_ended", "claude-code", {k: v for k, v in meta.items() if v is not None},
+                           task, ts)]
+
     if name == "SubagentStop":
         message = payload.get("last_assistant_message")
         if not isinstance(message, str) or not message.strip():
@@ -912,6 +1016,18 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
     if not isinstance(tool, str) or not tool:
         return []
     args = payload.get("tool_input")
+
+    if name == "PreToolUse" and tool in WATCHED_TOOLS:
+        # v1.4: reported before it runs only when it's aimed at the watchers'
+        # files; every other call is reported after it runs, as always.
+        if not watched_call(tool, args):
+            return []
+        extra = {k: v for k, v in common.items() if v is not None}
+        if payload.get("permission_mode"):
+            extra["permission_mode"] = payload["permission_mode"]
+        attempt = call_event(actor, tool, args, task=task, timestamp=ts, extra=extra)
+        attempt["event_type"] = "tool_call_attempt"
+        return [attempt]
 
     if name == "PreToolUse":
         if tool not in SUBAGENT_TOOLS or not isinstance(args, dict):
@@ -944,6 +1060,46 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
     return [call_event(actor, tool, args, task=task, timestamp=ts, extra=failure)]
 
 
+def config_snapshot_event(agent_id: str, cwd: str, home: Path | None = None, task: str | None = None,
+                          timestamp: str | None = None) -> dict[str, Any]:
+    files = config_files(cwd, home)
+    # Within an event's size: the biggest file is shortened until they fit.
+    while sum(len(f["content"]) for f in files.values()) > 3 * CONFIG_READ_LIMIT // 2:
+        big = max(files.values(), key=lambda f: len(f["content"]))
+        big["content"] = big["content"][:len(big["content"]) // 2]
+        big["shortened"] = "yes"
+    return make_event(agent_id, "config_snapshot", f"{len(files)} settings file{'s' if len(files) != 1 else ''}",
+                      {"cwd": cwd, "files": files, "reported_by": f"shadowfax_agent/{VERSION}"}, task,
+                      timestamp or now_iso())
+
+
+def _snapshot_digest(event: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps((event.get("metadata") or {}).get("files"), sort_keys=True)
+                          .encode()).hexdigest()[:16]
+
+
+def config_snapshot_due(config: Config, cwd: str, home: Path | None = None) -> dict[str, Any] | None:
+    """The snapshot to send, or None when it's the same as the last one sent."""
+    if os.environ.get("SHADOWFAX_CONFIG_SNAPSHOT") == "0":
+        return None
+    event = config_snapshot_event(config.agent_id, cwd, home, config.task)
+    mine = _read_json(config.spool_dir / "config-snapshot.json").get(config.agent_id)
+    sent = mine.get(os.path.normcase(cwd)) if isinstance(mine, dict) else None
+    return None if sent == _snapshot_digest(event) else event
+
+
+def mark_config_snapshot(config: Config, cwd: str, event: dict[str, Any]) -> None:
+    path = config.spool_dir / "config-snapshot.json"
+    state = _read_json(path)
+    mine = state.get(config.agent_id) if isinstance(state.get(config.agent_id), dict) else {}
+    mine[os.path.normcase(cwd)] = _snapshot_digest(event)
+    state[config.agent_id] = mine
+    try:
+        _write_private(path, state)
+    except OSError:
+        pass
+
+
 def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
@@ -963,8 +1119,18 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         if not isinstance(payload, dict):
             return 0
         if payload.get("hook_event_name") == "SessionStart":
-            # v1.3: check the MCP servers' tool lists, in the background.
             cwd = str(payload.get("cwd") or os.getcwd())
+            # v1.4: the watchers' files as they are now, when they've changed
+            # since they were last sent, so a later change has something to be
+            # compared with.
+            snap = config_snapshot_due(config, cwd)
+            if snap is not None:
+                reporter = Reporter(config=config, transport=transport, background=False)
+                reporter.send(snap)
+                reporter.flush()
+                if not reporter.problem:
+                    mark_config_snapshot(config, cwd, snap)
+            # v1.3: check the MCP servers' tool lists, in the background.
             if mcp_check_due(config, cwd):
                 start_mcp_check(cwd)
             return 0

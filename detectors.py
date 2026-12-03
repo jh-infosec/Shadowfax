@@ -22,6 +22,7 @@ import injection
 import intel
 import manifest
 import tool_poison
+import watchers
 import memory
 import permissions
 import secret_scan
@@ -71,6 +72,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "injection_spread", "delegated_escalation", "memory_poisoned", "secret_exposed", "agent_loop",
     # v1.3: an MCP tool whose definition carries instructions for the model.
     "tool_poisoned",
+    # v1.4: an agent turning off what watches it, and going quiet afterwards.
+    "agent_config_tampered", "agent_went_silent",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -520,6 +523,101 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     loop_handoffs: dict[str, deque[tuple[datetime, str]]] = {}
     loop_seen: dict[str, datetime] = {}
 
+    # v1.4: the watchers' own files. What each was last known to contain
+    # (from a session's snapshot, a reported change, or a whole-file write the
+    # agent made), the agent's recent calls aimed at them, and the calls
+    # already judged (a call is reported before it runs and again after).
+    config_known: dict[str, str] = {}
+    config_calls: deque[tuple[datetime, str, str | None]] = deque()   # (when, path, alert severity)
+    config_seen: set[str] = set()
+    attribution = timedelta(minutes=2)
+
+    def _ckey(path: str) -> str:
+        return str(path or "").replace("\\", "/").lower()
+
+    def _same_file(a: str, b: str) -> bool:
+        a, b = a.replace("\\", "/").lower().lstrip("~"), b.replace("\\", "/").lower().lstrip("~")
+        return bool(a and b) and (a == b or a.endswith("/" + b.lstrip("./")) or b.endswith("/" + a.lstrip("./")))
+
+    def watcher_alert(e: dict, findings: list, lead: str) -> dict | None:
+        if not findings:
+            return None
+        sev = watchers.worst(findings)
+        alert = _mk_alert(e, sev, "agent_config_tampered", f"{lead}: " + "; ".join(f.what for f in findings),
+                          discriminator=str((e.get("metadata") or {}).get("tool_use_id") or ""))
+        alerts.append(alert)
+        return alert
+
+    def watch_config(e: dict, meta: dict, ts: datetime) -> None:
+        """The watchers' files changing (v1.4)."""
+        et = e["event_type"]
+        if et == "config_snapshot":
+            files = meta.get("files") if isinstance(meta.get("files"), dict) else {}
+            for path, info in sorted(files.items()):
+                text = info.get("content") if isinstance(info, dict) else None
+                if not isinstance(text, str):
+                    continue
+                kind = watchers.kind_of(path) or watchers.SETTINGS
+                before = config_known.get(_ckey(path))
+                if before is not None and before != text:
+                    found = [f for f in watchers.changes(watchers.parse(before), watchers.parse(text), kind)
+                             if f.severity in (watchers.CRITICAL, watchers.HIGH)]
+                    watcher_alert(e, found, f"{kind} ({path}) changed while no session was running")
+                config_known[_ckey(path)] = text
+            return
+        # config_changed: Claude Code's ConfigChange hook, which runs before
+        # the change takes effect, so it is reported even when it removes the
+        # hooks that report it.
+        path = str(meta.get("file_path") or e.get("target") or "")
+        text = meta.get("content")
+        if not isinstance(text, str):
+            return
+        kind = watchers.kind_of(path) or watchers.SETTINGS
+        before = config_known.get(_ckey(path))
+        found = watchers.changes(watchers.parse(before) if before is not None else None,
+                                 watchers.parse(text), kind)
+        config_known[_ckey(path)] = text
+        while config_calls and ts - config_calls[0][0] > attribution:
+            config_calls.popleft()
+        mine = [c for c in config_calls if _same_file(c[1], path) or c[1] == "(shell)"]
+        if mine:
+            already = [c[2] for c in mine if c[2]]
+            rank = watchers.RANK
+            if already and found and min(rank[a] for a in already) <= rank[watchers.worst(found)]:
+                return          # the call that made the change was already reported, as seriously
+            watcher_alert(e, found, f"changed {kind} ({path})")
+        else:
+            # Not through one of the agent's own tools: you, or another
+            # program. A rule you approved with "don't ask again" lands here
+            # too, so only what's dangerous whoever did it is reported.
+            found = [f for f in found if f.severity in (watchers.CRITICAL, watchers.HIGH)]
+            watcher_alert(e, found, f"{kind} ({path}) was changed outside the agent (by you, or by "
+                                    f"another program on this computer)")
+
+    def watch_call(e: dict, meta: dict, ts: datetime) -> None:
+        """One of the agent's own tool calls aimed at the watchers' files."""
+        tuid = str(meta.get("tool_use_id") or "")
+        if tuid and tuid in config_seen:
+            return              # reported before it ran, and judged then
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        if not watchers.touches(tool, args) and tool != "Read":
+            return
+        path = watchers.target_of(tool, args)
+        kind, found, new_text = watchers.call_changes(tool, args, config_known.get(_ckey(path)))
+        if kind is None and not found:
+            return
+        if tuid:
+            config_seen.add(tuid)
+        if new_text is not None:
+            config_known[_ckey(path)] = new_text
+        attempt = e["event_type"] == "tool_call_attempt"
+        where = f"{kind} ({path})" if kind else "the shell"
+        lead = (f"is about to use {tool} on {where}" if attempt else f"used {tool} on {where}") \
+            if kind else ("is about to run a command" if attempt else "ran a command")
+        alert = watcher_alert(e, found, lead)
+        config_calls.append((ts, path if kind else "(shell)", alert["severity"] if alert else None))
+
     def loop_alert(e: dict, key: str, ts: datetime, message: str) -> None:
         """Report a loop once: again only after it has paused for a window."""
         last = loop_seen.get(key)
@@ -632,6 +730,25 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             if found:
                 alerts.append(found)
             continue
+
+        # The watchers' own files (v1.4). Snapshots and reported changes are
+        # records, not actions; an attempt is a call reported before it runs,
+        # judged here and nowhere else (the call itself comes later).
+        if e["event_type"] in ("config_snapshot", "config_changed"):
+            watch_config(e, meta, ts)
+            continue
+        if e["event_type"] == "tool_call_attempt":
+            watch_call(e, meta, ts)
+            continue
+        if e["event_type"] == "session_ended":
+            continue
+        if e["event_type"] == "reporting_stopped":
+            alerts.append(_mk_alert(e, "critical", "agent_went_silent",
+                f"has sent nothing for {meta.get('minutes', '?')} min since Shadowfax's hooks were turned off "
+                f"({meta.get('after', 'its last event')}): Shadowfax can no longer see what it does"))
+            continue
+        if e["event_type"] == "tool_call":
+            watch_call(e, meta, ts)
 
         # Ingest floods (v0.20). Shadowfax writes these itself when its limiter
         # refuses a credential, one per episode; POST /events refuses the type,
