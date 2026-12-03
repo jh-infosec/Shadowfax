@@ -454,5 +454,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Runaway agents (`v1.2.0`): `agent_loop` for an agent repeating the
       same call, retrying one that keeps failing, or ping-ponging work with
       another agent.
+- [x] Poisoned MCP tools (`v1.3.0`): `tool_poisoned` for instructions hidden
+      in a tool's definition, rug pulls told apart from updates by the
+      server's version, and Claude Code's MCP servers checked when a session
+      starts.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

@@ -58,6 +58,7 @@ _CATEGORY_PHRASE = {
     "memory_poisoned": "an injection written into an agent's memory",
     "secret_exposed": "a credential sent somewhere it doesn't belong",
     "agent_loop": "an agent stuck in a loop",
+    "tool_poisoned": "a poisoned MCP tool",
 }
 
 

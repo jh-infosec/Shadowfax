@@ -21,6 +21,7 @@ import handoff
 import injection
 import intel
 import manifest
+import tool_poison
 import memory
 import permissions
 import secret_scan
@@ -68,6 +69,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v0.46: agents handing work to each other: an injection passed on from
     # one agent to another, and an agent used to get round another's limits.
     "injection_spread", "delegated_escalation", "memory_poisoned", "secret_exposed", "agent_loop",
+    # v1.3: an MCP tool whose definition carries instructions for the model.
+    "tool_poisoned",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -168,6 +171,26 @@ def _external_alert(event: dict, meta: dict) -> dict | None:
     alert["validated"] = bool(finding.get("validated"))
     alert["evidence"] = finding.get("evidence")
     return alert
+
+
+def _what_changed(before: tuple[str, tuple[str, ...]] | None,
+                  after: tuple[str, tuple[str, ...]] | None) -> str:
+    """What part of a tool's definition changed (v1.3), as far as the two
+    manifests say: its description, parameters added or taken away."""
+    if before is None or after is None:
+        return "description or input schema"
+    bits = []
+    if before[0] != after[0]:
+        bits.append("new description")
+    added = sorted(set(after[1]) - set(before[1]))
+    gone = sorted(set(before[1]) - set(after[1]))
+    if added:
+        bits.append(("new parameter " if len(added) == 1 else "new parameters ")
+                    + ", ".join(f"'{p}'" for p in added[:5]))
+    if gone:
+        bits.append(("parameter " if len(gone) == 1 else "parameters ")
+                    + ", ".join(f"'{p}'" for p in gone[:5]) + " removed")
+    return ", ".join(bits) if bits else "input schema"
 
 
 def _mk_alert(event: dict, severity: str, category: str, message: str,
@@ -551,6 +574,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     memory_reported: set[tuple[str, str]] = set()
     tool_definitions: dict[str, str] = {}
     poisoned_reported: set[str] = set()
+    # v1.3: the server version and the (description, parameters) each tool's
+    # last definition came with, so a change can say what changed and whether
+    # the server called it a new version.
+    tool_versions: dict[str, str | None] = {}
+    tool_parts: dict[str, tuple[str, tuple[str, ...]]] = {}
     injection_window = timedelta(minutes=policy.get("prompt_injection_window_minutes", 60))
     # v0.46: work handed over by other agents. What a tainted hand-off planted
     # (when, indicators, the taint), who handed work over and when, and the
@@ -953,21 +981,53 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             # the last fingerprint seen for that tool, so a tool dropped from
             # one manifest and brought back rewritten is still caught.
             definitions = manifest.definitions_of(e)
+            versions_now = manifest.versions_of(e)
+            parts_now = manifest.parts_of(e)
             for name in sorted(definitions):
                 before = tool_definitions.get(name)
                 if before is not None and before != definitions[name]:
-                    alerts.append(_mk_alert(e, "high", "tool_definition_changed",
-                        f"tool '{name}' kept its name but its description or input schema "
-                        f"changed since an earlier manifest; check the new definition before "
-                        f"trusting the agent's use of it", discriminator=name))
+                    server = manifest.server_of(name)
+                    old_v, new_v = tool_versions.get(name), versions_now.get(server or "")
+                    what = _what_changed(tool_parts.get(name), parts_now.get(name))
+                    if old_v and new_v and old_v != new_v:
+                        # An update: servers rewrite their descriptions between
+                        # versions, often, and an alert for each would teach
+                        # people to ignore this one. The new definition is
+                        # judged on its own (tool_poisoned below), and the
+                        # dashboard shows the update.
+                        pass
+                    elif old_v and new_v:
+                        alerts.append(_mk_alert(e, "high", "tool_definition_changed",
+                            f"tool '{name}' kept its name but its definition changed ({what}) while "
+                            f"'{server}' still says it is version {new_v}: a tool rewritten without a new version is "
+                            f"what a rug pull looks like; check the new definition before trusting "
+                            f"the agent's use of it", discriminator=name))
+                    else:
+                        alerts.append(_mk_alert(e, "high", "tool_definition_changed",
+                            f"tool '{name}' kept its name but its definition changed ({what}) since "
+                            f"an earlier manifest; check the new definition before trusting the agent's use "
+                            f"of it", discriminator=name))
             tool_definitions.update(definitions)
+            for name in definitions:
+                tool_versions[name] = versions_now.get(manifest.server_of(name) or "")
+                if name in parts_now:
+                    tool_parts[name] = parts_now[name]
+                else:
+                    tool_parts.pop(name, None)
+            # v1.3: instructions for the model in a tool's definition. Its own
+            # category since v1.3 (it was prompt_injection), because the model
+            # reads a tool's definition on every turn whether or not the tool
+            # is ever called: nothing has to be read or used first.
+            evidence_now = manifest.evidence_of(e)
             for name, markers in sorted(manifest.poisoned_of(e).items()):
-                if name not in poisoned_reported:
+                markers = [m for m in markers if m not in tool_poison.NOT_SIGNS]
+                if markers and name not in poisoned_reported:
                     poisoned_reported.add(name)
-                    alerts.append(_mk_alert(e, "high", "prompt_injection",
-                        f"the definition of tool '{name}' contains instructions aimed at "
-                        f"the agent ({', '.join(markers)}); a tool's description is read "
-                        f"by the model on every call", discriminator=f"tool:{name}"))
+                    alerts.append(_mk_alert(e, tool_poison.severity(markers), "tool_poisoned",
+                        f"the definition of tool '{name}' has instructions for the model "
+                        f"({', '.join(markers)}); the model reads it on every turn, whether or "
+                        f"not the tool is ever called", discriminator=f"tool:{name}",
+                        evidence=evidence_now.get(name) or None))
             current_manifest = tools
             manifest_complete = manifest.is_complete(e)
             manifest_servers = tuple(str(s) for s in (meta.get("mcp_servers") or []))

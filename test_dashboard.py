@@ -897,6 +897,16 @@ def _run_handoff_checks(browser, url: str) -> None:
     check("clicking the sender opens the planner, whose side says who it handed the work to",
           page.locator(".drawer .tl-handoff", has_text="handed work to").count() >= 1
           and "prompt_injection" in page.inner_text(".drawer"))
+    # v1.3: the scripted attack's rug pull, on the agent's declared capabilities.
+    page.keyboard.press("Escape")
+    page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.click()
+    page.wait_for_selector(".drawer .caps-poisoned", timeout=10000)
+    poisoned = page.inner_text(".drawer .caps-poisoned")
+    check("a poisoned MCP tool's alert opens the agent, whose capabilities name the tool and what it asks for",
+          "mcp__web__search" in poisoned and "asks for secrets" in poisoned, poisoned[:160])
+    check("the tool's chip is marked poisoned, and the server's version is shown",
+          page.locator(".caps-panel .perm-chip.poisoned", has_text="mcp__web__search").count() == 1
+          and "web 1.0.0" in page.inner_text(".caps-summary"))
     context.close()
 
 
