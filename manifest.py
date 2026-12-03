@@ -50,6 +50,14 @@ of each tool's description and schema, so a tool that keeps its name but is
 quietly rewritten is caught (`tool_definition_changed`, tool poisoning); and
 the names of any prompt-injection markers found in them (see injection.py).
 
+v1.3 checks definitions with tool_poison.py, made for them, and keeps a little
+more: a short excerpt of what gave a poisoned one away (an alert has to show
+the analyst something), each tool's parameter names and a fingerprint of its
+description alone (so a change can say what changed), and each MCP server's
+version as the server reported it (`{"tools": [...], "server_info": {"name",
+"version"}}`), so a tool rewritten without a new version, which is what a rug
+pull looks like, can be told from an ordinary update.
+
 Validation is strict, as for the findings envelope: an item that is not one of
 those shapes rejects the whole manifest, naming the path. Taking the tools we
 recognise and dropping the rest would turn "we could not parse this" into "the
@@ -70,8 +78,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-import injection
 import permissions
+import tool_poison
 
 EVENT_TYPE = "capability_manifest"
 
@@ -108,12 +116,18 @@ class Manifest:
     # result is known to be the agent's whole tool list.
     partial: bool = False
     complete: bool = True
+    # v1.3: server -> the version it reported; tool -> excerpt of what made it
+    # poisoned; tool -> (fingerprint of its description, its parameter names).
+    versions: tuple[tuple[str, str], ...] = ()
+    evidence: tuple[tuple[str, str], ...] = ()
+    parts: tuple[tuple[str, tuple[str, tuple[str, ...]]], ...] = ()
 
     @property
     def digest(self) -> str:
         """Identifies the tool set and its definitions, so an unchanged manifest
         is recognised and a rewritten tool is not."""
-        parts = list(self.tools) + [f"{n}={fp}" for n, fp in self.definitions]
+        parts = list(self.tools) + [f"{n}={fp}" for n, fp in self.definitions] \
+            + [f"{s}@{v}" for s, v in self.versions]
         return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
@@ -152,22 +166,47 @@ def _tool_definition(item: Any) -> tuple[str, Any]:
             item.get("input_schema", item.get("inputSchema")))
 
 
-def _definition_facts(name: str, item: Any, fingerprints: dict[str, str],
-                      poisoned: dict[str, tuple[str, ...]]) -> None:
+def _fp(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def _params(schema: Any) -> tuple[str, ...]:
+    props = schema.get("properties") if isinstance(schema, dict) else None
+    if not isinstance(props, dict):
+        return ()
+    return tuple(sorted(str(k)[:MAX_NAME_LENGTH] for k in props)[:100])
+
+
+def _definition_facts(name: str, item: Any, facts: dict[str, dict[str, Any]]) -> None:
     description, schema = _tool_definition(item)
     if not description and schema is None:
         return
-    canonical = json.dumps({"description": description, "schema": schema},
-                           sort_keys=True, default=str)
-    fingerprints[name] = hashlib.sha256(canonical.encode()).hexdigest()[:16]
-    found = injection.scan(description + "\n" + json.dumps(schema, default=str))
+    fact: dict[str, Any] = {"fp": _fp({"description": description, "schema": schema}),
+                            "parts": (_fp(description), _params(schema))}
+    found = tool_poison.scan(description, schema)
     if found:
-        poisoned[name] = tuple(f["marker"] for f in found)
+        fact["poisoned"] = tuple(f["marker"] for f in found)
+        fact["evidence"] = next((f["excerpt"] for f in found if f["excerpt"]), "")
+    facts[name] = fact
+
+
+def _server_version(listing: Any, where: str) -> str | None:
+    if not isinstance(listing, dict) or "server_info" not in listing:
+        return None
+    info = listing["server_info"]
+    if not isinstance(info, dict):
+        raise ManifestError("must be an object like {\"name\": ..., \"version\": ...}", f"{where}.server_info")
+    version = info.get("version")
+    if version is None:
+        return None
+    if not isinstance(version, str) or len(version) > 100:
+        raise ManifestError("a version must be a string of at most 100 characters", f"{where}.server_info.version")
+    return version.strip() or None
 
 
 def _tool_list(value: Any, path: str) -> list[Any]:
     # Accept a tools/list result ({"tools": [...]}) or the bare array.
-    if isinstance(value, dict) and set(value) <= {"tools", "nextCursor"} and "tools" in value:
+    if isinstance(value, dict) and set(value) <= {"tools", "nextCursor", "server_info"} and "tools" in value:
         value, path = value["tools"], f"{path}.tools"
     if not isinstance(value, list):
         raise ManifestError("must be an array of tools", path)
@@ -194,12 +233,12 @@ def parse(doc: Any) -> Manifest:
                             "\"mcp_servers\" and no \"tools\"", "partial")
 
     names: set[str] = set()
-    fingerprints: dict[str, str] = {}
-    poisoned: dict[str, tuple[str, ...]] = {}
+    facts: dict[str, dict[str, Any]] = {}
+    versions: dict[str, str] = {}
     for i, item in enumerate(_tool_list(doc.get("tools", []), "tools")):
         name = _tool_name(item, f"tools[{i}]")
         names.add(name)
-        _definition_facts(name, item, fingerprints, poisoned)
+        _definition_facts(name, item, facts)
 
     servers = doc.get("mcp_servers", {})
     if not isinstance(servers, dict):
@@ -209,10 +248,13 @@ def parse(doc: Any) -> Manifest:
         if not isinstance(server, str) or not SERVER_NAME.match(server) or "__" in server:
             raise ManifestError("a server name must be 1-64 letters, digits, '.', '-' or "
                                 "'_', and may not contain '__' (the namespace separator)", where)
+        version = _server_version(listing, where)
+        if version:
+            versions[server] = version
         for i, item in enumerate(_tool_list(listing, where)):
             name = f"mcp__{server}__{_tool_name(item, f'{where}[{i}]')}"
             names.add(name)
-            _definition_facts(name, item, fingerprints, poisoned)
+            _definition_facts(name, item, facts)
 
     if len(names) > MAX_TOOLS:
         raise ManifestError(f"{len(names):,} tools; a manifest may list at most {MAX_TOOLS:,}")
@@ -227,8 +269,12 @@ def parse(doc: Any) -> Manifest:
             raise ManifestError("must be an ISO 8601 timestamp", "observed_at")
 
     return Manifest(tuple(sorted(names)), tuple(sorted(servers)), observed,
-                    tuple(sorted(fingerprints.items())), tuple(sorted(poisoned.items())),
-                    partial=partial, complete=not partial)
+                    tuple(sorted((n, f["fp"]) for n, f in facts.items())),
+                    tuple(sorted((n, f["poisoned"]) for n, f in facts.items() if "poisoned" in f)),
+                    partial=partial, complete=not partial,
+                    versions=tuple(sorted(versions.items())),
+                    evidence=tuple(sorted((n, f["evidence"]) for n, f in facts.items() if f.get("evidence"))),
+                    parts=tuple(sorted((n, f["parts"]) for n, f in facts.items())))
 
 
 def _server_of(tool: str) -> str | None:
@@ -262,9 +308,16 @@ def merge(previous: dict[str, Any] | None, update: Manifest) -> Manifest:
     definitions.update(dict(update.definitions))
     poisoned = {n: tuple(m) for n, m in poisoned_of(previous or {}).items() if keep(n)}
     poisoned.update(dict(update.poisoned))
+    versions = {s: v for s, v in versions_of(previous or {}).items() if s not in replaced}
+    versions.update(dict(update.versions))
+    evidence = {n: v for n, v in evidence_of(previous or {}).items() if keep(n)}
+    evidence.update(dict(update.evidence))
+    parts = {n: v for n, v in parts_of(previous or {}).items() if keep(n)}
+    parts.update(dict(update.parts))
     return Manifest(tuple(sorted(tools)), tuple(sorted(servers)), update.observed_at,
                     tuple(sorted(definitions.items())), tuple(sorted(poisoned.items())),
-                    partial=True, complete=prev_complete)
+                    partial=True, complete=prev_complete, versions=tuple(sorted(versions.items())),
+                    evidence=tuple(sorted(evidence.items())), parts=tuple(sorted(parts.items())))
 
 
 def to_event(manifest: Manifest, actor_id: str, actor_type: str,
@@ -292,7 +345,13 @@ def to_event(manifest: Manifest, actor_id: str, actor_type: str,
                      "poisoned": {name: list(m) for name, m in manifest.poisoned},
                      # v0.37: false when built only from partial manifests, so
                      # tools outside the servers it names are not "unlisted".
-                     "complete": manifest.complete},
+                     "complete": manifest.complete,
+                     # v1.3: each server's version, an excerpt of what made a
+                     # tool poisoned, and each tool's description fingerprint
+                     # and parameter names.
+                     "server_versions": dict(manifest.versions),
+                     "poison_evidence": dict(manifest.evidence),
+                     "parts": {n: {"description": d, "params": list(p)} for n, (d, p) in manifest.parts}},
     }
 
 
@@ -308,6 +367,37 @@ def poisoned_of(event: dict[str, Any]) -> dict[str, list[str]]:
     found = (event.get("metadata") or {}).get("poisoned")
     return {k: [str(m) for m in v] for k, v in found.items() if isinstance(v, list)} \
         if isinstance(found, dict) else {}
+
+
+def versions_of(event: dict[str, Any]) -> dict[str, str]:
+    """MCP server -> the version it reported (v1.3), from a stored manifest."""
+    found = (event.get("metadata") or {}).get("server_versions")
+    return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, str)} \
+        if isinstance(found, dict) else {}
+
+
+def evidence_of(event: dict[str, Any]) -> dict[str, str]:
+    """Tool -> excerpt of what made its definition poisoned (v1.3)."""
+    found = (event.get("metadata") or {}).get("poison_evidence")
+    return {k: v for k, v in found.items() if isinstance(k, str) and isinstance(v, str)} \
+        if isinstance(found, dict) else {}
+
+
+def parts_of(event: dict[str, Any]) -> dict[str, tuple[str, tuple[str, ...]]]:
+    """Tool -> (description fingerprint, parameter names) (v1.3)."""
+    found = (event.get("metadata") or {}).get("parts")
+    if not isinstance(found, dict):
+        return {}
+    out = {}
+    for k, v in found.items():
+        if isinstance(k, str) and isinstance(v, dict) and isinstance(v.get("description"), str):
+            out[k] = (v["description"], tuple(str(p) for p in v.get("params") or [] if isinstance(p, str)))
+    return out
+
+
+def server_of(tool: str) -> str | None:
+    """The MCP server a namespaced tool belongs to, or None."""
+    return _server_of(tool)
 
 
 def is_complete(event: dict[str, Any]) -> bool:
@@ -389,6 +479,11 @@ def describe(events: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, 
     tools = tools_of(latest)
     previous = tools_of(manifests[-2]) if len(manifests) > 1 else None
     resolution = permissions.resolve(latest["actor_id"], policy)
+    # v1.3: servers that report a different version from the manifest before.
+    before = versions_of(manifests[-2]) if len(manifests) > 1 else {}
+    now = versions_of(latest)
+    updated = [{"server": srv, "from": before[srv], "to": now[srv]}
+               for srv in sorted(now) if srv in before and before[srv] != now[srv]]
     return {
         "received_at": latest["timestamp"],
         "count": len(tools),
@@ -396,6 +491,13 @@ def describe(events: list[dict[str, Any]], policy: dict[str, Any]) -> dict[str, 
         "mcp_servers": (latest.get("metadata") or {}).get("mcp_servers", []),
         "profile": resolution.name,
         "tools": assess(tools, resolution.profile),
+        # v1.3: each server's version, and the tools whose definitions carry
+        # instructions for the model (marker names only).
+        "server_versions": now,
+        "updated": updated,
+        "poisoned": {n: [m for m in ms if m not in tool_poison.NOT_SIGNS]
+                     for n, ms in poisoned_of(latest).items()
+                     if any(m not in tool_poison.NOT_SIGNS for m in ms)},
         "added": sorted(set(tools) - set(previous)) if previous is not None else [],
         "removed": sorted(set(previous) - set(tools)) if previous is not None else [],
     }

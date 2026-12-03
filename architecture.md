@@ -783,6 +783,48 @@ the window, so one ongoing loop is one alert and a loop that resumes after a
 pause is another. The alert's discriminator is the loop key, so a rescan
 gives the same alert.
 
+#### tool_poison.py
+
+Poisoned tool definitions (v1.3). Pure: `scan(description, schema)` returns
+markers in a fixed order (`hidden instructions block`, `asks for secrets`,
+`sends the conversation`, `hides it from the user`, `steers other tools`,
+`takes over tool choice`), each with an excerpt of up to 160 characters, then
+any `injection.scan` markers over the whole definition except those in
+`NOT_SIGNS` ("addressed to the AI": tool descriptions are written for the
+model). It reads the description and the schema's prose (`description`,
+`title`, `default`, `examples`, `$comment` at any depth) plus whatever
+`injection.hidden_text` decodes from them. The secrets and conversation
+markers skip a match preceded by a negation within 40 characters (`_NEGATED`).
+`severity(markers)` is critical for `DATA_THEFT` or concealment with anything
+else, high otherwise. Tuned against 473 tools from 28 real servers with no
+marker raised.
+
+`manifest.py` calls it per tool in `_definition_facts`, which also keeps a
+description fingerprint and the parameter names (`parts`), and reads a
+listing's `server_info.version` (`server_versions`). `merge` carries all of
+them for servers a partial manifest doesn't name; versions are part of the
+digest. In `detectors`, a definition fingerprint that changes is
+`tool_definition_changed` unless the tool's server reported a different
+version than with its previous definition (`tool_versions`), in which case it
+raises nothing and `manifest.describe` lists the update; `_what_changed`
+names a new description and parameters added or removed. Poisoned markers
+raise `tool_poisoned` once per tool, with the excerpt as evidence.
+
+The connector half (`shadowfax_agent.py`): `claude_code_servers(cwd)` reads
+`~/.claude.json` (user and per-project `mcpServers`) and `.mcp.json` filtered
+by `enabledMcpjsonServers`, `disabledMcpjsonServers` and
+`enableAllProjectMcpServers` from the project entry and the settings files.
+`check_server` expands `${VAR}` and `${VAR:-default}`, then runs the MCP
+handshake and every `tools/list` page over stdio (`list_stdio_tools`: the
+configured command, stdout read on a thread, non-JSON lines skipped, server
+requests refused, a deadline) or Streamable HTTP (`list_http_tools`: JSON or
+SSE answers, `Mcp-Session-Id` kept, 401/403 reported as needing a sign-in).
+`mcp_check` sends the lists whose digest changed, or that weren't sent for a
+day, as one partial manifest, and keeps its state in the spool folder
+(`mcp-check.json`). The `SessionStart` hook (matcher `startup|resume`) calls
+`mcp_check_due` (the servers' config changed, or an hour passed) and
+`start_mcp_check`, which starts `mcp-check --quiet` detached and returns.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
@@ -1698,6 +1740,7 @@ noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
 start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py      secret_scan.py
 agent_map.py            frontend/src/components/AgentMapDrawer.jsx
+tool_poison.py
 bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md

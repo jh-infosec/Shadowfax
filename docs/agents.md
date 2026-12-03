@@ -70,9 +70,27 @@ agent's machine (up to 200 KB) and sends it like any tool result. Writing an
 injection into memory in the first place is
 [`memory_poisoned`](detection.md#when-the-injection-is-written-into-memory).
 
-If you set up the hooks before v0.48, run the `claude-code --write` command
-again to add the new ones (`PreToolUse` for the Agent tool, `SubagentStop`
-and `InstructionsLoaded`).
+**MCP servers.** The hooks see every MCP tool Claude Code calls, but never a
+tool's description, which is the text the model reads on every turn and where
+a [poisoned server](detection.md#poisoned-mcp-tools) hides its instructions.
+So when a session starts, the `SessionStart` hook asks each MCP server Claude
+Code is set up with for its tool list, the way Claude Code does, and sends it
+to Shadowfax. It runs in the background, so the session doesn't wait, at most
+once an hour, and sooner when the servers change. It only starts the servers
+Claude Code itself would: yours, the project's own, and the ones from a
+shared `.mcp.json` that you approved. A server that needs you to sign in
+through Claude Code is skipped, since that sign-in is Claude Code's. To check
+now and see what it finds:
+
+```bash
+python shadowfax_agent.py mcp-check
+```
+
+Set `SHADOWFAX_MCP_CHECK=0` to turn the check off.
+
+If you set up the hooks before v1.3, run the `claude-code --write` command
+again to add the new ones (`PreToolUse` for the Agent tool, `SubagentStop`,
+`InstructionsLoaded` and `SessionStart`).
 
 ![A Claude Code session reading a poisoned changelog and then running the curl it asked for, as alerts in Shadowfax](screenshots/claude-code.png)
 
@@ -97,7 +115,8 @@ example, in Claude Desktop's `claude_desktop_config.json`:
 The proxy passes every message through unchanged and reports the server's tool
 list, each call and each result. Because it sees the tool list, it also catches
 a server that rewrites one of its tools between runs (`tool_definition_changed`)
-or hides instructions in a tool's description. If Claude Code hooks are already
+or hides instructions in a tool's description
+([`tool_poisoned`](detection.md#poisoned-mcp-tools)). If Claude Code hooks are already
 reporting the calls, add `--manifest-only` so they aren't counted twice.
 
 ### Your own Python agent
@@ -285,8 +304,12 @@ curl -X POST http://localhost:8000/agents/build-agent-2/manifest \
 
 It accepts plain names, Anthropic and MCP tool objects, OpenAI function tools
 and MCP `tools/list` results. MCP tools are named like
-`mcp__github__create_issue`. Only the names are stored. Descriptions and schemas
-are dropped on arrival, since that's where an injected instruction would hide.
+`mcp__github__create_issue`. Only the names are stored, with each tool's
+parameter names, fingerprints of its definition, and the version each MCP
+server reports (`"server_info": {"name": ..., "version": ...}` beside a
+server's tools). Descriptions and schemas are checked for
+[poisoning](detection.md#poisoned-mcp-tools) and dropped, keeping only a short
+excerpt of anything that gave a tool away.
 If any part of a manifest can't be read, the whole thing is rejected rather than
 silently missing a tool.
 

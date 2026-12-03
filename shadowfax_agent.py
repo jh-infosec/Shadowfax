@@ -8,7 +8,11 @@ reports what it does without being changed:
 * **Claude Code** (and anything built on the Claude Agent SDK) through hooks.
   Every tool the agent uses is reported as a `tool_call`, and what the tool gave
   back as a `tool_result`, so prompt injection in a fetched page or a read file
-  is caught (see injection.py).
+  is caught (see injection.py). Since v1.3, when a session starts, the
+  connector also asks each MCP server Claude Code is set up with for its tool
+  list, in the background, because the hooks never see a tool's description,
+  the text the model reads on every turn and where a poisoned server hides
+  its instructions (`mcp-check`; see tool_poison.py).
 * **Any MCP client** through a small proxy that sits between the client and an
   MCP server. It reports the server's tool list as a manifest (so a tool that is
   quietly rewritten raises `tool_definition_changed`), every call, and every
@@ -21,6 +25,7 @@ whatever machine runs the agent. Quick start:
     python shadowfax_agent.py configure --url http://shadowfax:8000 --api-key sk_shadowfax_...
     python shadowfax_agent.py claude-code --write ~/.claude/settings.json
     python shadowfax_agent.py mcp-proxy --server github -- npx -y @modelcontextprotocol/server-github
+    python shadowfax_agent.py mcp-check          # ask Claude Code's MCP servers for their tools now
 
 Three rules hold everywhere:
 
@@ -59,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -808,7 +813,8 @@ def _detail(reply: Any) -> str:
 
 # -- Claude Code hooks -------------------------------------------------------------
 
-HOOK_EVENTS = ("PostToolUse", "PostToolUseFailure", "PreToolUse", "SubagentStop", "InstructionsLoaded")
+HOOK_EVENTS = ("PostToolUse", "PostToolUseFailure", "PreToolUse", "SubagentStop", "InstructionsLoaded",
+               "SessionStart")
 # v0.47: the tool Claude Code starts a subagent with ("Task" before it was
 # renamed), and the subagent type it gets when none is named.
 SUBAGENT_TOOLS = ("Agent", "Task")
@@ -816,7 +822,9 @@ DEFAULT_SUBAGENT = "general-purpose"
 # Which tools each hook event is registered for: PreToolUse only matters for
 # starting a subagent, so it isn't run before every other tool call.
 HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*", "PreToolUse": "|".join(SUBAGENT_TOOLS),
-                 "SubagentStop": "*", "InstructionsLoaded": "*"}
+                 "SubagentStop": "*", "InstructionsLoaded": "*",
+                 # v1.3: a new or resumed session checks the MCP servers' tools.
+                 "SessionStart": "startup|resume"}
 # v0.48: how much of a memory file Claude Code loads is read and reported.
 MEMORY_READ_LIMIT = 200_000
 
@@ -953,6 +961,12 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         raw = raw.lstrip("\ufeff")
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if payload.get("hook_event_name") == "SessionStart":
+            # v1.3: check the MCP servers' tool lists, in the background.
+            cwd = str(payload.get("cwd") or os.getcwd())
+            if mcp_check_due(config, cwd):
+                start_mcp_check(cwd)
             return 0
         events = hook_events(payload, config.agent_id, config.task,
                              skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
@@ -1130,6 +1144,391 @@ def run_proxy(server: str, command: list[str], reporter: Reporter, report_calls:
     return code
 
 
+# -- checking the MCP servers Claude Code is set up with (v1.3) -------------------------
+
+# Claude Code's hooks see each MCP tool being called, but never the tool's
+# description: the text the model reads on every turn, and where a poisoned
+# server hides its instructions. So the connector asks each configured server
+# for its tool list itself, the way Claude Code does, and reports it as a
+# manifest. Shadowfax compares each tool with what it was before and looks for
+# instructions in it.
+MCP_PROTOCOL_VERSION = "2025-06-18"
+MCP_CHECK_TIMEOUT = 60          # seconds per server: npx can download on first run
+MCP_CHECK_EVERY = 3600          # a SessionStart runs the check at most hourly...
+MCP_CHECK_RESEND = 86_400       # ...and resends an unchanged list once a day
+MCP_MAX_PAGES = 20
+_ENV_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
+
+
+class McpCheckError(Exception):
+    """Why one server couldn't be asked for its tools."""
+
+
+def claude_config_file(home: Path | None = None) -> Path:
+    """Where Claude Code keeps its user-level MCP servers (~/.claude.json)."""
+    base = os.environ.get("CLAUDE_CONFIG_DIR")
+    if base and home is None:
+        return Path(base).expanduser() / ".claude.json"
+    return (home or Path.home()) / ".claude.json"
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _same_dir(a: str, b: str) -> bool:
+    try:
+        return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+    except (OSError, ValueError):
+        return a == b
+
+
+def claude_code_servers(cwd: str | None = None, home: Path | None = None) -> dict[str, dict[str, Any]]:
+    """The MCP servers Claude Code would start in `cwd`, by name: the user's
+    own (~/.claude.json), this project's private ones (the same file, under
+    the project's folder), and the shared .mcp.json, but only the servers in
+    it the user approved. A name in more than one place takes the most local
+    definition, as Claude Code does. Each value is the server's config, with
+    "scope" added."""
+    cwd = cwd or os.getcwd()
+    home_dir = home or Path.home()
+    data = _read_json(claude_config_file(home))
+    servers: dict[str, dict[str, Any]] = {}
+
+    def add(found: Any, scope: str, only: Callable[[str], bool] = lambda _n: True) -> None:
+        if isinstance(found, dict):
+            for name, conf in found.items():
+                if isinstance(name, str) and isinstance(conf, dict) and only(name):
+                    servers[name] = {**conf, "scope": scope}
+
+    add(data.get("mcpServers"), "user")
+    projects = data.get("projects") if isinstance(data.get("projects"), dict) else {}
+    project = next((p for path, p in projects.items()
+                    if isinstance(p, dict) and _same_dir(path, cwd)), {})
+    settings: dict[str, Any] = {}
+    for path in (home_dir / ".claude" / "settings.json", Path(cwd) / ".claude" / "settings.json",
+                 Path(cwd) / ".claude" / "settings.local.json"):
+        settings.update(_read_json(path))
+    enabled = set(project.get("enabledMcpjsonServers") or []) | set(settings.get("enabledMcpjsonServers") or [])
+    disabled = set(project.get("disabledMcpjsonServers") or []) | set(settings.get("disabledMcpjsonServers") or [])
+    every = bool(project.get("enableAllProjectMcpServers") or settings.get("enableAllProjectMcpServers"))
+    shared = _read_json(Path(cwd) / ".mcp.json").get("mcpServers")
+    add(shared, "project", lambda n: n not in disabled and (every or n in enabled))
+    add(project.get("mcpServers"), "local")
+    return servers
+
+
+def _expand(value: Any) -> Any:
+    """${VAR} and ${VAR:-default}, as Claude Code expands them in a server's
+    config. Left as written when the variable isn't set."""
+    if isinstance(value, str):
+        return _ENV_REF.sub(lambda m: os.environ.get(m.group(1), m.group(2) if m.group(2) is not None
+                                                    else m.group(0)), value)
+    if isinstance(value, list):
+        return [_expand(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _expand(v) for k, v in value.items()}
+    return value
+
+
+def _rpc(msg_id: int | None, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+    msg: dict[str, Any] = {"jsonrpc": "2.0", "method": method}
+    if msg_id is not None:
+        msg["id"] = msg_id
+    if params is not None:
+        msg["params"] = params
+    return msg
+
+
+_INITIALIZE = {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {},
+               "clientInfo": {"name": "shadowfax-mcp-check", "version": VERSION}}
+
+
+def _answer(msg: Any, msg_id: int) -> dict[str, Any] | None:
+    """The result of our request `msg_id` if `msg` is its response."""
+    if not isinstance(msg, dict) or msg.get("id") != msg_id:
+        return None
+    if "error" in msg:
+        err = msg["error"] if isinstance(msg["error"], dict) else {}
+        raise McpCheckError(f"the server answered with an error: {str(err.get('message') or err)[:200]}")
+    result = msg.get("result")
+    if not isinstance(result, dict):
+        raise McpCheckError("the server's answer wasn't an MCP result")
+    return result
+
+
+def _list_with(ask: Callable[[int, str, dict[str, Any] | None], dict[str, Any]],
+               tell: Callable[[dict[str, Any]], None]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The MCP handshake and every page of tools/list, over any transport."""
+    init = ask(1, "initialize", _INITIALIZE)
+    info = init.get("serverInfo") if isinstance(init.get("serverInfo"), dict) else {}
+    tell(_rpc(None, "notifications/initialized"))
+    if not isinstance(init.get("capabilities"), dict) or "tools" not in init["capabilities"]:
+        return info, []
+    tools: list[dict[str, Any]] = []
+    cursor = None
+    for page in range(MCP_MAX_PAGES):
+        result = ask(2 + page, "tools/list", {"cursor": cursor} if cursor else {})
+        listed = result.get("tools")
+        if not isinstance(listed, list):
+            raise McpCheckError("tools/list didn't return a list of tools")
+        tools += [t for t in listed if isinstance(t, dict) and isinstance(t.get("name"), str)]
+        cursor = result.get("nextCursor")
+        if not cursor:
+            break
+    return info, tools
+
+
+def list_stdio_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
+                     cwd: str | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Start a stdio server exactly as configured, ask it for its tools, stop it."""
+    command = conf.get("command")
+    if not isinstance(command, str) or not command:
+        raise McpCheckError("no command to start it with")
+    args = [str(a) for a in conf.get("args") or []]
+    env = {**os.environ, **{str(k): str(v) for k, v in (conf.get("env") or {}).items()}}
+    exe = shutil.which(command, path=env.get("PATH")) or command
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.Popen([exe] + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, env=env, cwd=cwd, creationflags=flags)
+    except OSError as exc:
+        raise McpCheckError(f"couldn't start {command}: {exc.strerror or exc}") from None
+    lines: "queue.Queue[bytes]" = queue.Queue()
+
+    def read() -> None:
+        for line in iter(proc.stdout.readline, b""):
+            lines.put(line)
+        lines.put(b"")
+
+    threading.Thread(target=read, daemon=True).start()
+    deadline = time.monotonic() + timeout
+
+    def tell(msg: dict[str, Any]) -> None:
+        try:
+            proc.stdin.write(json_bytes(msg) + b"\n")
+            proc.stdin.flush()
+        except OSError:
+            raise McpCheckError("the server stopped before answering") from None
+
+    def ask(msg_id: int, method: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        tell(_rpc(msg_id, method, params))
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise McpCheckError(f"no answer within {int(timeout)} seconds")
+            try:
+                line = lines.get(timeout=left)
+            except queue.Empty:
+                continue
+            if not line:
+                raise McpCheckError(f"the server stopped before answering (exit code {proc.poll()})")
+            try:
+                msg = json.loads(line.decode("utf-8", errors="replace"))
+            except ValueError:
+                continue                     # a log line on stdout
+            for item in msg if isinstance(msg, list) else [msg]:
+                if isinstance(item, dict) and "method" in item and "id" in item:
+                    # A request from the server (roots, sampling): we offered none.
+                    tell({"jsonrpc": "2.0", "id": item["id"],
+                          "error": {"code": -32601, "message": "not supported by a tool check"}})
+                result = _answer(item, msg_id)
+                if result is not None:
+                    return result
+
+    try:
+        return _list_with(ask, tell)
+    finally:
+        try:
+            proc.stdin.close()
+        except OSError:
+            pass
+        try:
+            proc.wait(3)
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.wait(3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+
+
+def _sse_messages(raw: str) -> list[Any]:
+    out = []
+    for block in re.split(r"\r?\n\r?\n", raw):
+        data = "\n".join(line[5:].lstrip() for line in block.splitlines() if line.startswith("data:"))
+        if data:
+            try:
+                out.append(json.loads(data))
+            except ValueError:
+                pass
+    return out
+
+
+def list_http_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
+                    opener: Any = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Ask a server reached over HTTP (MCP's Streamable HTTP) for its tools."""
+    url = conf.get("url")
+    if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
+        raise McpCheckError("no http(s) URL for it")
+    headers = {str(k): str(v) for k, v in (conf.get("headers") or {}).items()}
+    session: dict[str, str] = {}
+    open_url = opener or urllib.request.urlopen
+
+    def post(msg: dict[str, Any]) -> list[Any]:
+        req = urllib.request.Request(url, data=json_bytes(msg), method="POST", headers={
+            **headers, **session, "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream"})
+        try:
+            with open_url(req, timeout=timeout) as resp:
+                sid = resp.headers.get("Mcp-Session-Id")
+                if sid:
+                    session["Mcp-Session-Id"] = sid
+                    session["MCP-Protocol-Version"] = MCP_PROTOCOL_VERSION
+                body = resp.read(10_000_000).decode("utf-8", errors="replace")
+                kind = resp.headers.get("Content-Type", "")
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise McpCheckError("it needs you to sign in (Claude Code keeps that sign-in to "
+                                    "itself), so it can't be checked from here") from None
+            raise McpCheckError(f"it answered HTTP {exc.code}") from None
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise McpCheckError(f"couldn't reach it: {getattr(exc, 'reason', exc)}") from None
+        if not body.strip():
+            return []
+        if "text/event-stream" in kind:
+            return _sse_messages(body)
+        try:
+            return [json.loads(body)]
+        except ValueError:
+            raise McpCheckError("its answer wasn't JSON") from None
+
+    def ask(msg_id: int, method: str, params: dict[str, Any] | None) -> dict[str, Any]:
+        for msg in post(_rpc(msg_id, method, params)):
+            for item in msg if isinstance(msg, list) else [msg]:
+                result = _answer(item, msg_id)
+                if result is not None:
+                    return result
+        raise McpCheckError(f"no answer to {method}")
+
+    return _list_with(ask, lambda msg: post(msg) and None)
+
+
+def check_server(name: str, conf: dict[str, Any], cwd: str | None = None,
+                 timeout: float = MCP_CHECK_TIMEOUT) -> dict[str, Any]:
+    """{"name", "scope", "ok", "tools", "server_info"} or {"ok": False, "why"}."""
+    conf = _expand(conf)
+    kind = str(conf.get("type") or ("http" if conf.get("url") else "stdio")).lower()
+    out: dict[str, Any] = {"name": name, "scope": conf.get("scope"), "type": kind}
+    try:
+        if not _SERVER_NAME.match(name) or "__" in name:
+            raise McpCheckError("its name can't be used in a tool name")
+        if kind == "stdio":
+            info, tools = list_stdio_tools(conf, timeout, cwd)
+        elif kind in ("http", "streamable-http"):
+            info, tools = list_http_tools(conf, timeout)
+        else:
+            raise McpCheckError(f"'{kind}' servers aren't checked yet (stdio and http are)")
+    except McpCheckError as exc:
+        return {**out, "ok": False, "why": str(exc)}
+    info = {k: str(info[k])[:200] for k in ("name", "version") if info.get(k)}
+    return {**out, "ok": True, "tools": tools, "server_info": info}
+
+
+def _listing_digest(result: dict[str, Any]) -> str:
+    return hashlib.sha256(json.dumps([result.get("server_info"), result.get("tools")],
+                                     sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def mcp_check(config: Config, cwd: str | None = None, transport: Any = None,
+              servers: dict[str, dict[str, Any]] | None = None, force: bool = False,
+              out: Any = None, timeout: float = MCP_CHECK_TIMEOUT) -> int:
+    """Ask every MCP server Claude Code is set up with for its tools, and send
+    the lists Shadowfax hasn't seen today. Returns how many couldn't be checked."""
+    cwd = cwd or os.getcwd()
+    servers = claude_code_servers(cwd) if servers is None else servers
+    state_file = config.spool_dir / "mcp-check.json"
+    state = _read_json(state_file)
+    mine = state.get(config.agent_id) if isinstance(state.get(config.agent_id), dict) else {}
+    sent_at = mine.get("sent") if isinstance(mine.get("sent"), dict) else {}
+    digests = mine.get("digests") if isinstance(mine.get("digests"), dict) else {}
+    report: dict[str, Any] = {}
+    failed = 0
+    now = time.time()
+    for name in sorted(servers):
+        result = check_server(name, servers[name], cwd, timeout)
+        if not result["ok"]:
+            failed += 1
+            if out:
+                print(f"  {name}: not checked, {result['why']}", file=out)
+            continue
+        digest = _listing_digest(result)
+        fresh = force or digests.get(name) != digest or now - float(sent_at.get(name) or 0) > MCP_CHECK_RESEND
+        if out:
+            version = result["server_info"].get("version")
+            print(f"  {name}: {len(result['tools'])} tool(s)" + (f", version {version}" if version else "")
+                  + ("" if fresh else ", unchanged since it was last sent"), file=out)
+        if fresh:
+            report[name] = {"tools": result["tools"], "server_info": result["server_info"]}
+            digests[name] = digest
+    if report:
+        reporter = Reporter(config=config, transport=transport, background=False)
+        reporter.manifest(mcp_servers=report, partial=True)
+        reporter.flush()
+        if reporter.problem:
+            if out:
+                print(f"  kept to send later: {reporter.problem}", file=out)
+        else:
+            for name in report:
+                sent_at[name] = now
+    state[config.agent_id] = {"digests": digests, "sent": sent_at, "checked": now,
+                              "config": _servers_digest(servers)}
+    try:
+        _write_private(state_file, state)
+    except OSError:
+        pass
+    return failed
+
+
+def _servers_digest(servers: dict[str, dict[str, Any]]) -> str:
+    return hashlib.sha256(json.dumps(servers, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def mcp_check_due(config: Config, cwd: str, servers: dict[str, dict[str, Any]] | None = None,
+                  now: float | None = None) -> bool:
+    """Whether a session starting in `cwd` should check the MCP servers: their
+    configuration changed, or the last check was over an hour ago."""
+    if os.environ.get("SHADOWFAX_MCP_CHECK") == "0":
+        return False
+    servers = claude_code_servers(cwd) if servers is None else servers
+    if not servers:
+        return False
+    mine = _read_json(config.spool_dir / "mcp-check.json").get(config.agent_id)
+    if not isinstance(mine, dict):
+        return True
+    return (mine.get("config") != _servers_digest(servers)
+            or (now or time.time()) - float(mine.get("checked") or 0) > MCP_CHECK_EVERY)
+
+
+def start_mcp_check(cwd: str) -> None:
+    """Run `mcp-check` in the background and return at once: a hook mustn't
+    hold up the session, and starting servers takes a while."""
+    kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                              "stderr": subprocess.DEVNULL, "cwd": cwd if os.path.isdir(cwd) else None,
+                              "close_fds": True}
+    if os.name == "nt":
+        kwargs["creationflags"] = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+                                   | getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    else:
+        kwargs["start_new_session"] = True
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "mcp-check", "--quiet",
+                      "--cwd", cwd], **kwargs)
+
+
 # -- command line ---------------------------------------------------------------------
 
 def _write_private(path: Path, data: dict[str, Any]) -> None:
@@ -1190,6 +1589,12 @@ def main(argv: list[str] | None = None) -> int:
     mp.add_argument("command", nargs=argparse.REMAINDER,
                     help="-- then the command that starts the MCP server")
 
+    mc = sub.add_parser("mcp-check", help="ask Claude Code's MCP servers for their tools and "
+                                          "send the lists to Shadowfax")
+    mc.add_argument("--cwd", help="the project folder (default: this one)")
+    mc.add_argument("--force", action="store_true", help="send every list, even unchanged ones")
+    mc.add_argument("--quiet", action="store_true", help="print nothing (the SessionStart hook)")
+
     sub.add_parser("flush", help="send anything waiting in the spool now")
 
     args = p.parse_args(argv)
@@ -1247,6 +1652,16 @@ def main(argv: list[str] | None = None) -> int:
         reporter = Reporter(background=True)
         return run_proxy(args.server, command, reporter, report_calls=not args.manifest_only)
 
+    if args.cmd == "mcp-check":
+        cwd = os.path.abspath(args.cwd or os.getcwd())
+        servers = claude_code_servers(cwd)
+        out = None if args.quiet else sys.stdout
+        if out:
+            print(f"Checking {len(servers)} MCP server(s) Claude Code would start in {cwd}:"
+                  if servers else f"Claude Code has no MCP servers set up for {cwd}.", file=out)
+        failed = mcp_check(Config.load(), cwd, servers=servers, force=args.force, out=out)
+        return 1 if failed else 0
+
     if args.cmd == "flush":
         reporter = Reporter(background=False)
         reporter.flush()
@@ -1263,4 +1678,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Output sent to a pipe on Windows uses the old Windows character set: a
+    # project folder named with characters outside it shows "?" instead of
+    # stopping the command (v1.3). The hook prints nothing, so isn't affected.
+    for _stream in (sys.stdout, sys.stderr):
+        try:
+            _stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     sys.exit(main())

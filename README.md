@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 39 deterministic detectors, including
+- **Catches what matters for agents.** 40 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -46,6 +46,12 @@ block anything.
   doesn't belong, or handed to another agent, is caught, with where the agent
   read it. Secrets are masked before they leave the agent's machine, so
   Shadowfax never stores one.
+- **Checks the MCP servers agents use.** A tool description with
+  instructions hidden in it (read a private key, copy the conversation, add
+  an address to another tool's emails, don't tell the user) is caught when
+  the server is set up, before the tool is ever called, and so is a server
+  quietly rewriting a tool you'd already trusted. For Claude Code this
+  happens by itself when a session starts.
 - **Spots runaway agents.** An agent stuck repeating the same call, retrying
   one that keeps failing, or passing work back and forth with another agent
   is reported once per loop, before it runs up the bill.
@@ -70,17 +76,17 @@ block anything.
 ## How well it works
 
 - **Noise:** on two weeks of ordinary work (about 13,000 events from coding
-  agents, their subagents, the memory files they load and the credentials
-  they use, the planner handing them work, a research agent, a CI runner, an
+  agents, their subagents, the memory files they load, the MCP servers and
+  credentials they use, the planner handing them work, a research agent, a CI runner, an
   ops agent, a nightly backup and three people) it raises
   **0.92 alerts per 1,000 events** with the policy it ships with, and
   **0.39** once each agent has a profile, while catching all
-  25 attacks in the same run (27 with profiles). CI fails if either number gets
+  27 attacks in the same run (29 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,305 API checks on SQLite and again on
-  PostgreSQL, 97 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,337 API checks on SQLite and again on
+  PostgreSQL, 99 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -142,7 +148,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, threat intelligence, muting false positives, other tools' findings, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes and the investigation assistant |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -207,6 +213,7 @@ recent versions:
 | 1.0 | The first stable release |
 | 1.1 | The agent map: who handed work to whom, and an injection's path through them |
 | 1.2 | Runaway agents: stuck in a loop, retrying forever, or passing work back and forth |
+| 1.3 | Poisoned MCP tools: instructions hidden in tool descriptions, and rug pulls |
 
 ## Licence
 

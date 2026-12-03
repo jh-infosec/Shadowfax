@@ -72,6 +72,8 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "prompt_injection": ["AML.T0051.001"],
     "injection_followed": ["AML.T0051.001", "AML.T0053"],
     "tool_definition_changed": ["AML.T0110"],
+    # v1.3: instructions for the model planted in a tool's definition.
+    "tool_poisoned": ["AML.T0110", "AML.T0051.001"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They

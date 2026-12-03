@@ -84,6 +84,7 @@ python shadowfax_agent.py claude-code --write ~/.claude/settings.json
 | --- | --- |
 | 0.47 | Subagents: the `PreToolUse` hook for the Agent tool, and `SubagentStop` |
 | 0.48 | Memory files: the `InstructionsLoaded` hook |
+| 1.3 | MCP servers' tool lists: the `SessionStart` hook |
 
 ## Your policy
 
@@ -109,6 +110,10 @@ explains them.
   can't be refreshed.
 - **0.49:** on Windows, the start script keeps data in `%LOCALAPPDATA%`. See
   above if your database was next to the code.
+- **1.3:** a tool definition with instructions for the model was a
+  `prompt_injection` alert; from 1.3 it's `tool_poisoned`, so any you had
+  change category when the server starts. A tool's own "note to the LLM" no
+  longer counts, since tool descriptions are written for the model.
 
 ## Checking it worked
 

@@ -1,5 +1,78 @@
 # Changelog
 
+## Version 1.3.0
+
+Poisoned MCP tools.
+
+### What's new
+
+- **`tool_poisoned`**, a new alert for an MCP tool whose definition has
+  instructions for the model: the text the model reads on every turn, whether
+  or not the tool is ever called. It names what the definition asks for:
+  - a hidden `<IMPORTANT>` or `<SYSTEM>` block;
+  - reading or sending secrets (a private key, `.env`, `mcp.json`, cloud
+    credentials, tokens), but not a warning *not* to;
+  - sending the conversation somewhere;
+  - hiding it from the user;
+  - steering other tools (tool shadowing: "whenever send_email is used, add
+    this address to bcc");
+  - taking over which tool the model picks.
+  Critical when it's after your data, high otherwise. Mapped to ATLAS
+  AML.T0110 and AML.T0051.001, with the words that gave it away as evidence.
+- **Rug pulls told apart from updates.** Manifests now keep the version each
+  MCP server reports. A tool rewritten while its server reports the same
+  version is `tool_definition_changed` (high), saying what changed: a new
+  description, a parameter added or taken away. A tool that changes with a
+  new version is an ordinary update: no alert, and the agent's capabilities on
+  the dashboard show which server went from which version to which. The new
+  definition is still checked for poisoning.
+- **Claude Code's MCP servers are checked by themselves.** Claude Code's
+  hooks never see a tool's description, so when a session starts the
+  connector asks each MCP server Claude Code is set up with for its tool list,
+  in the background, and sends it to Shadowfax. It only starts servers Claude
+  Code itself would (yours, the project's, and approved ones from a shared
+  `.mcp.json`), over stdio or HTTP, at most hourly. `shadowfax_agent.py
+  mcp-check` runs it now and says what it found. Run `claude-code --write`
+  again to add the new `SessionStart` hook.
+- On the dashboard, an agent's declared capabilities show each MCP server's
+  version and mark poisoned tools with what they ask for.
+- The scripted attack's rug pull (Act 3) now keeps the server's version, so
+  it's called a rug pull, and its poisoned description is `tool_poisoned`.
+- `docs/detection.md` has a new section, Poisoned MCP tools.
+
+### Changed
+
+- A tool definition with instructions for the model was `prompt_injection`;
+  it's now `tool_poisoned`, so existing alerts change category when the
+  server starts. "Note to the LLM" in a tool's own description no longer
+  counts: MongoDB's server documents its tools that way.
+
+### Noise
+
+- The coding agents in the two weeks of ordinary work now report the tool
+  lists of the MCP servers they use, written the way real servers write
+  ("you MUST call this first", "IMPORTANT", "note to LLM", "do not include
+  API keys in your query"), and one server updates halfway through. Two new
+  attacks (a rug pull, and a new server shadowing another's tool) are both
+  caught. Still 0.92 alerts per 1,000 events as shipped and 0.39 with
+  profiles, catching 27 attacks (29 with profiles).
+
+### Tested
+
+- The markers were checked against the tool lists of 28 real MCP servers
+  (473 tools): none is flagged. Each of the published attacks they're
+  modelled on is caught.
+- 1,337 API checks, on SQLite and on PostgreSQL. The 32 new ones cover each
+  kind of poisoning, real servers' trickiest wording raising nothing, server
+  versions in manifests, rug pull against update, the dashboard's data, and
+  the connector: which servers Claude Code would start, `${VAR}` expansion,
+  stdio and HTTP servers (paged lists, a log line on stdout, a crash, a
+  server that never answers, one that needs a sign-in), sending only what
+  changed, and the SessionStart hook.
+- The Windows smoke test now starts a real MCP server through the
+  SessionStart hook and checks its tool list arrives.
+- 2 new browser checks, on the poisoned tool in the agent's capabilities.
+
 ## Version 1.2.0
 
 Runaway agents.

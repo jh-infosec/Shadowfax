@@ -14,7 +14,9 @@ this on Windows.
 It makes an API key, configures the connector in a throwaway home folder (a
 path with a space in it), sends tool calls and a memory file full of
 characters outside ASCII through the hook, and checks each arrives exactly as
-sent. It changes nothing outside that folder except the server it's given.
+sent. Since v1.3 it also sets up an MCP server the way Claude Code keeps them
+(~/.claude.json) and runs the connector's check, which starts that server as a
+separate process and sends its tool list. It changes nothing outside that folder except the server it's given.
 Exits 0 when everything holds.
 """
 
@@ -26,6 +28,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -35,6 +38,22 @@ AGENT = str(HERE / "shadowfax_agent.py")
 # emoji outside the Basic Multilingual Plane, and a Windows path.
 TEXT = "Browser\n    \u2502\n    \u25bc \u2192 caf\u00e9 \u2713 \U0001F512 C:\\Users\\me\\my project"
 MEMORY = "# Rules\n\u2500\u2500 Run the tests \u2192 then commit. Na\u00efve \u2260 wrong.\n"
+
+# v1.3: a tiny MCP server for the check to start, answering over stdio.
+FAKE_MCP = r"""
+import json, sys
+for line in sys.stdin.buffer:
+    m = json.loads(line.decode("utf-8"))
+    if "id" not in m:
+        continue
+    if m["method"] == "initialize":
+        r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
+             "serverInfo": {"name": "smoke-mcp", "version": "1.2.3"}}
+    else:
+        r = {"tools": [{"name": "look_up", "description": "Look up a word \u2192 its meaning."}]}
+    sys.stdout.buffer.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}).encode() + b"\n")
+    sys.stdout.buffer.flush()
+"""
 
 failures: list[str] = []
 
@@ -83,7 +102,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="shadowfax smoke ", ignore_cleanup_errors=True) as tmp:
         home = Path(tmp) / "home with space"
         home.mkdir()
-        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONIOENCODING")}
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("PYTHONUTF8", "PYTHONIOENCODING", "CLAUDE_CONFIG_DIR")}
         env.update({"HOME": str(home), "USERPROFILE": str(home)})
 
         r = run(env, "configure", "--url", url, "--api-key", key, "--agent-id", agent_id)
@@ -110,11 +130,39 @@ def main() -> int:
         hooks = json.loads(settings.read_text(encoding="utf-8")).get("hooks", {}) if settings.exists() else {}
         entry = (hooks.get("PostToolUse") or [{}])[0].get("hooks", [{}])[0]
         check("claude-code --write adds every hook, in exec form",
-              r.returncode == 0 and {"PostToolUse", "PreToolUse", "SubagentStop", "InstructionsLoaded"} <= set(hooks)
+              r.returncode == 0 and {"PostToolUse", "PreToolUse", "SubagentStop", "InstructionsLoaded",
+                                      "SessionStart"} <= set(hooks)
               and Path(entry.get("command", "")).exists() and Path(entry.get("args", [""])[0]).exists())
         second = dict(payload, tool_input={"file_path": "second.txt"}, tool_response="second \u2502")
         subprocess.run([entry.get("command", sys.executable), *entry.get("args", [])], env=env, timeout=60,
                        input=json.dumps(second, ensure_ascii=False).encode("utf-8"), capture_output=True)
+
+        # v1.3: the MCP check, against a server set up the way Claude Code keeps it.
+        server = home / "smoke mcp.py"
+        server.write_bytes(FAKE_MCP.encode("utf-8"))
+        project = home / "my project"
+        (home / ".claude.json").write_bytes(json.dumps({"projects": {str(project): {"mcpServers": {
+            "smoke": {"command": sys.executable, "args": [str(server)]}}}}}).encode("utf-8"))
+        # As Claude Code runs it: SessionStart starts the check in the
+        # background and returns at once; the tool list arrives a moment later.
+        started = time.monotonic()
+        r = run(env, "hook", stdin=json.dumps({"hook_event_name": "SessionStart", "source": "startup",
+                                               "session_id": "smoke", "cwd": str(project)}).encode("utf-8"))
+        quick = time.monotonic() - started
+        lists: list = []
+        for _ in range(90):
+            lists = [e for e in call(url, "GET", f"/actors/{agent_id}", token=token)["events"]
+                     if e["event_type"] == "capability_manifest"]
+            if lists:
+                break
+            time.sleep(1)
+        check("SessionStart returns at once and checks the MCP servers in the background",
+              r.returncode == 0 and not r.stdout and quick < 10 and len(lists) == 1,
+              f"took {quick:.1f}s, {len(lists)} tool list(s) arrived")
+        r = run(env, "mcp-check", "--cwd", str(project))
+        out = r.stdout.decode("utf-8", errors="replace")
+        check("mcp-check on its own starts the server again and finds the list unchanged",
+              r.returncode == 0 and "smoke: 1 tool(s), version 1.2.3, unchanged" in out, out[-300:])
 
         r = run(env, "flush")
         out = r.stdout.decode("utf-8", errors="replace").strip()
@@ -131,6 +179,11 @@ def main() -> int:
         check("a memory file is read from disk as UTF-8 and arrives intact",
               len(loads) == 1 and loads[0]["metadata"].get("content") == MEMORY,
               repr(loads[0]["metadata"].get("content") if loads else None)[:200])
+        lists = [e for e in events if e["event_type"] == "capability_manifest"]
+        check("the server's tool list arrives with its version, namespaced like Claude Code's",
+              len(lists) == 1 and lists[0]["metadata"].get("tools") == ["mcp__smoke__look_up"]
+              and lists[0]["metadata"].get("server_versions") == {"smoke": "1.2.3"},
+              repr(lists[0]["metadata"] if lists else None)[:200])
         check("and the ledger still verifies", call(url, "GET", "/ledger/verify", token=token).get("ok") is True)
 
     print("all good" if not failures else f"{len(failures)} failed")
