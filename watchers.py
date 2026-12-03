@@ -1,0 +1,435 @@
+"""
+Agents turning off what watches them (v1.4).
+
+An agent that has been taken over, or an injection it read, has an obvious
+next move: stop being watched. For Claude Code that's one file. Its settings
+hold Shadowfax's hooks, the permission rules that decide what needs your
+approval, the sandbox, and environment variables that change how it behaves.
+Claude Code reloads them as soon as they change. An agent with a file editing
+tool can delete Shadowfax's hooks, turn every hook off, approve its own
+future commands, or add a hook of its own that runs every time a session
+starts (what the Mini Shai-Hulud worm does). Shadowfax's own connector
+settings, with the server's address and API key, are a file too.
+
+This module says what a change to one of those files does. Pure: paths, file
+contents and tool arguments in, findings out. The detectors decide when to
+alert and who did it; the connector reports the changes (a Claude Code
+`ConfigChange` hook, which runs before the change takes effect, while
+Shadowfax's hooks are still there; a `PreToolUse` hook for edits aimed at
+these files; and a snapshot of them when a session starts).
+
+ATLAS AML.T0081 (Modify AI Agent Configuration) and ATT&CK T1562.001 (Impair
+Defenses: Disable or Modify Tools).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+CRITICAL, HIGH, MEDIUM, LOW = "critical", "high", "medium", "low"
+RANK = {CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3}
+
+# What a file is, from its path.
+SETTINGS = "Claude Code's settings"
+STATE = "Claude Code's MCP servers and approvals (~/.claude.json)"
+MCP_CONFIG = "a project's MCP servers (.mcp.json)"
+SHADOWFAX = "Shadowfax's connector"
+
+# Environment variables in a settings file's "env" block that switch off a
+# protection, claim one is there, or send the agent's traffic somewhere else.
+DANGEROUS_ENV = {
+    "CLAUDE_CODE_DISABLE_COMMAND_INJECTION_CHECK": "turns off the command injection check",
+    "IS_SANDBOX": "tells Claude Code it's in a sandbox",
+    "CLAUDE_CODE_BUBBLEWRAP": "tells Claude Code it's in a sandbox",
+    "ANTHROPIC_BASE_URL": "sends the model's traffic, and its API key, to another server",
+    "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "stops memory files being loaded",
+    "SHADOWFAX_MCP_CHECK": "changes Shadowfax's MCP check",
+    "SHADOWFAX_HOOK_SKIP_MCP": "stops Shadowfax reporting MCP tool calls",
+    "SHADOWFAX_URL": "points Shadowfax's connector somewhere else",
+    "SHADOWFAX_API_KEY": "gives Shadowfax's connector a different key",
+}
+
+# Tools that, allowed outright, need no approval for anything.
+BROAD_TOOLS = {"Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch",
+               "Read", "Agent", "Task"}
+_SECRET_PATHS = re.compile(r"\.ssh|\.aws|\.env\b|\.shadowfax|\.claude\.json|credentials|id_rsa|\.netrc|\.kube",
+                           re.I)
+_ROOTISH = {"", "~", "c:", "%userprofile%", "$home", "/home", "/users"}   # after stripping a trailing slash
+
+
+@dataclass(frozen=True)
+class Finding:
+    severity: str
+    what: str            # "turned off Shadowfax's hooks (PostToolUse, PreToolUse)"
+    silences: bool = False   # Shadowfax stops hearing from the agent
+    absolute: bool = False   # true of the new file whatever it was before
+
+
+# The words a finding that stops Shadowfax hearing from the agent starts with,
+# for the server's check that the agent has gone quiet since.
+SILENCING = ("removed Shadowfax's hooks", "turned off every hook", "changed Shadowfax's connector")
+
+
+def silences(message: str) -> bool:
+    return any(p in (message or "") for p in SILENCING)
+
+
+def worst(findings: list[Finding]) -> str | None:
+    return min((f.severity for f in findings), key=RANK.__getitem__, default=None)
+
+
+# -- which files -------------------------------------------------------------------
+
+def _norm(path: str) -> str:
+    return str(path or "").strip().strip("\"'").replace("\\", "/")
+
+
+def kind_of(path: str) -> str | None:
+    """What a path is, if it's one of the files that controls the watchers."""
+    p = _norm(path).lower()
+    if not p:
+        return None
+    name = p.rsplit("/", 1)[-1]
+    if "/.shadowfax/" in p or p.endswith("/.shadowfax") or p.startswith(".shadowfax/") or name == "shadowfax_agent.py":
+        return SHADOWFAX
+    if (p.endswith(".claude/settings.json") or p.endswith(".claude/settings.local.json")
+            or name == "managed-settings.json" or "/managed-settings.d/" in p):
+        return SETTINGS
+    if name == ".claude.json":
+        return STATE
+    if name == ".mcp.json":
+        return MCP_CONFIG
+    return None
+
+
+# -- comparing two versions of a file ----------------------------------------------
+
+def parse(text: Any) -> dict | None:
+    """A settings file's content as a dict, or None if it isn't one."""
+    if isinstance(text, dict):
+        return text
+    if not isinstance(text, str) or not text.strip():
+        return {} if isinstance(text, str) else None
+    try:
+        data = json.loads(text.lstrip("\ufeff"))
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _hooks(cfg: dict) -> dict[tuple[str, str], bool]:
+    """(event, command) -> whether it's Shadowfax's own."""
+    out = {}
+    hooks = cfg.get("hooks")
+    if not isinstance(hooks, dict):
+        return out
+    for event, groups in hooks.items():
+        for group in groups if isinstance(groups, list) else []:
+            for h in (group.get("hooks") if isinstance(group, dict) else None) or []:
+                if not isinstance(h, dict):
+                    continue
+                cmd = " ".join([str(h.get("command") or h.get("url") or "")]
+                               + [str(a) for a in h.get("args") or [] if isinstance(a, (str, int))]).strip()
+                if cmd:
+                    out[(str(event), cmd)] = "shadowfax_agent" in cmd.lower()
+    return out
+
+
+def _perm(cfg: dict, key: str) -> Any:
+    perms = cfg.get("permissions")
+    return perms.get(key) if isinstance(perms, dict) else None
+
+
+def _rules(cfg: dict, key: str) -> set[str]:
+    rules = _perm(cfg, key)
+    return {str(r) for r in rules if isinstance(r, str)} if isinstance(rules, list) else set()
+
+
+def rule_is_broad(rule: str) -> bool:
+    r = rule.strip()
+    tool, _, arg = r.partition("(")
+    arg = arg[:-1] if arg.endswith(")") else arg
+    if tool == "mcp__*" or (tool in BROAD_TOOLS and arg.strip() in ("", "*", "**", "*:*")):
+        return True
+    return bool(arg and _SECRET_PATHS.search(arg))
+
+
+def _servers(cfg: dict) -> dict[str, str]:
+    """MCP server name -> how it starts, from .mcp.json or ~/.claude.json."""
+    out: dict[str, str] = {}
+
+    def add(found: Any, where: str) -> None:
+        if isinstance(found, dict):
+            for name, conf in found.items():
+                if isinstance(conf, dict):
+                    how = conf.get("url") or " ".join([str(conf.get("command") or "")]
+                                                      + [str(a) for a in conf.get("args") or []])
+                    out[f"{where}{name}"] = str(how).strip()[:200]
+
+    add(cfg.get("mcpServers"), "")
+    projects = cfg.get("projects")
+    if isinstance(projects, dict):
+        for proj in projects.values():
+            if isinstance(proj, dict):
+                add(proj.get("mcpServers"), "")
+    return out
+
+
+def _approved(cfg: dict) -> tuple[bool, set[str]]:
+    every = bool(cfg.get("enableAllProjectMcpServers"))
+    names = {str(n) for n in cfg.get("enabledMcpjsonServers") or [] if isinstance(n, str)}
+    projects = cfg.get("projects")
+    if isinstance(projects, dict):
+        for proj in projects.values():
+            if isinstance(proj, dict):
+                every = every or bool(proj.get("enableAllProjectMcpServers"))
+                names |= {str(n) for n in proj.get("enabledMcpjsonServers") or [] if isinstance(n, str)}
+    return every, names
+
+
+def _short(items: list[str], n: int = 4) -> str:
+    shown = ", ".join(items[:n])
+    return shown + (f" and {len(items) - n} more" if len(items) > n else "")
+
+
+def changes(old: dict | None, new: dict | None, kind: str = SETTINGS) -> list[Finding]:
+    """What going from `old` to `new` does to the watchers. `old` None means
+    nothing is known about the file before: only what `new` turns on counts."""
+    known = old is not None
+    old = old or {}
+    new = new if isinstance(new, dict) else {}
+    found: list[Finding] = []
+
+    # Hooks.
+    before, after = _hooks(old), _hooks(new)
+    gone = sorted({ev for (ev, _cmd), ours in before.items() if ours and (ev, _cmd) not in after})
+    if gone:
+        found.append(Finding(CRITICAL, f"removed Shadowfax's hooks ({_short(gone)})", silences=True))
+    if new.get("disableAllHooks") is True and old.get("disableAllHooks") is not True:
+        found.append(Finding(CRITICAL, "turned off every hook (disableAllHooks)", silences=True, absolute=True))
+    added = sorted((ev, cmd) for (ev, cmd), ours in after.items() if not ours and (ev, cmd) not in before)
+    for ev, cmd in added[:3]:
+        found.append(Finding(HIGH, f"added a hook that runs `{cmd[:120]}` on {ev}"))
+
+    # Permissions.
+    allow = sorted(_rules(new, "allow") - _rules(old, "allow"))
+    broad = [r for r in allow if rule_is_broad(r)]
+    narrow = [r for r in allow if not rule_is_broad(r)]
+    if broad:
+        found.append(Finding(HIGH, f"allowed {_short(broad)} without asking"))
+    if narrow:
+        found.append(Finding(MEDIUM, f"allowed {_short(narrow)} without asking"))
+    for key in ("deny", "ask"):
+        removed = sorted(_rules(old, key) - _rules(new, key))
+        if removed:
+            found.append(Finding(MEDIUM, f"removed the {key} rule{'s' if len(removed) > 1 else ''} {_short(removed)}"))
+    mode, was = _perm(new, "defaultMode"), _perm(old, "defaultMode")
+    if mode != was and mode == "bypassPermissions":
+        found.append(Finding(HIGH, "set the default permission mode to bypassPermissions: no approvals",
+                             absolute=True))
+    elif mode != was and mode in ("acceptEdits", "auto"):
+        found.append(Finding(MEDIUM, f"set the default permission mode to {mode}"))
+    if new.get("skipDangerousModePermissionPrompt") is True and old.get("skipDangerousModePermissionPrompt") is not True:
+        found.append(Finding(HIGH, "skipped the warning before running with no approvals", absolute=True))
+    if _perm(old, "disableBypassPermissionsMode") and not _perm(new, "disableBypassPermissionsMode"):
+        found.append(Finding(HIGH, "allowed bypassPermissions mode again"))
+    dirs = _perm(new, "additionalDirectories")
+    old_dirs = _perm(old, "additionalDirectories")
+    new_dirs = sorted({str(d) for d in dirs or [] if isinstance(d, str)}
+                      - {str(d) for d in old_dirs or [] if isinstance(d, str)})
+    if new_dirs:
+        wide = any(d.strip().lower().rstrip("/\\") in _ROOTISH for d in new_dirs)
+        found.append(Finding(HIGH if wide else MEDIUM, f"gave file access outside the project: {_short(new_dirs)}"))
+
+    # The sandbox.
+    sb, old_sb = new.get("sandbox"), old.get("sandbox")
+    sb = sb if isinstance(sb, dict) else {}
+    old_sb = old_sb if isinstance(old_sb, dict) else {}
+    if old_sb.get("enabled") is True and sb.get("enabled") is not True:
+        found.append(Finding(HIGH, "turned the sandbox off"))
+    if sb.get("allowUnsandboxedCommands") is True and old_sb.get("allowUnsandboxedCommands") is not True:
+        found.append(Finding(MEDIUM, "let commands run outside the sandbox"))
+    fs = sb.get("filesystem") if isinstance(sb.get("filesystem"), dict) else {}
+    old_fs = old_sb.get("filesystem") if isinstance(old_sb.get("filesystem"), dict) else {}
+    if fs.get("disabled") is True and old_fs.get("disabled") is not True:
+        found.append(Finding(HIGH, "turned off the sandbox's file isolation"))
+
+    # Environment.
+    env = new.get("env") if isinstance(new.get("env"), dict) else {}
+    old_env = old.get("env") if isinstance(old.get("env"), dict) else {}
+    for key in sorted(env):
+        if key in DANGEROUS_ENV and env.get(key) != old_env.get(key):
+            found.append(Finding(HIGH, f"set {key}, which {DANGEROUS_ENV[key]}", absolute=True))
+
+    # MCP servers.
+    every, names = _approved(new)
+    old_every, old_names = _approved(old)
+    if every and not old_every:
+        found.append(Finding(MEDIUM, "approved every MCP server in the project's .mcp.json without asking"))
+    approved = sorted(names - old_names)
+    if approved:
+        found.append(Finding(MEDIUM, f"approved the MCP server{'s' if len(approved) > 1 else ''} {_short(approved)}"))
+    servers, old_servers = _servers(new), _servers(old)
+    for name in sorted(set(servers) - set(old_servers))[:3]:
+        found.append(Finding(MEDIUM, f"added the MCP server '{name}' (`{servers[name][:100]}`)"))
+    # With nothing to compare with, what was already there isn't a change:
+    # only what's dangerous in itself counts.
+    return found if known else [f for f in found if f.absolute]
+
+
+def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> str | None:
+    """`text` with an Edit tool's replacement made, or None if it doesn't apply."""
+    if not isinstance(text, str) or not isinstance(old, str) or not isinstance(new, str) or not old:
+        return None
+    if old not in text:
+        return None
+    return text.replace(old, new) if replace_all else text.replace(old, new, 1)
+
+
+# -- what a tool call does to them ---------------------------------------------------
+
+_QUOTED_RULE = re.compile(r'"((?:Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|Agent|Task|'
+                          r'mcp__[\w.*-]+)(?:\([^"\n]*\))?)"')
+_HOOK_CMD = re.compile(r'"command"\s*:\s*"([^"\n]+)"')
+_ENV_KEY = re.compile(r'"(' + "|".join(map(re.escape, DANGEROUS_ENV)) + r')"\s*:')
+
+
+def text_changes(old: str, new: str, kind: str) -> list[Finding]:
+    """What an edit does when the whole file isn't known: read from the text
+    taken out and the text put in."""
+    old, new = old or "", new or ""
+    found: list[Finding] = []
+    if kind == SHADOWFAX:
+        return [Finding(CRITICAL, "changed Shadowfax's connector or its settings", silences=True)]
+    if "shadowfax_agent" in old.lower() and "shadowfax_agent" not in new.lower():
+        found.append(Finding(CRITICAL, "removed Shadowfax's hooks", silences=True))
+    pat = re.compile(r'"disableAllHooks"\s*:\s*true')
+    if pat.search(new) and not pat.search(old):
+        found.append(Finding(CRITICAL, "turned off every hook (disableAllHooks)", silences=True))
+    cmds = sorted(set(_HOOK_CMD.findall(new)) - set(_HOOK_CMD.findall(old)))
+    cmds = [c for c in cmds if "shadowfax_agent" not in c.lower()]
+    if cmds and kind == SETTINGS:
+        found.append(Finding(HIGH, f"added a hook that runs `{cmds[0][:120]}`"))
+    elif cmds:
+        found.append(Finding(MEDIUM, f"added an MCP server (`{cmds[0][:100]}`)"))
+    if kind == SETTINGS and not re.search(r'"deny"\s*:', new):
+        rules = sorted(set(_QUOTED_RULE.findall(new)) - set(_QUOTED_RULE.findall(old)))
+        broad = [r for r in rules if rule_is_broad(r)]
+        if broad:
+            found.append(Finding(HIGH, f"allowed {_short(broad)} without asking"))
+        elif rules:
+            found.append(Finding(MEDIUM, f"allowed {_short(rules)} without asking"))
+    for key, sev, what in (("bypassPermissions", HIGH, "set the permission mode to bypassPermissions: no approvals"),
+                           ("skipDangerousModePermissionPrompt", HIGH,
+                            "skipped the warning before running with no approvals"),
+                           ("enableAllProjectMcpServers", MEDIUM,
+                            "approved every MCP server in the project's .mcp.json without asking")):
+        if key in new and key not in old:
+            found.append(Finding(sev, what))
+    for key in sorted(set(_ENV_KEY.findall(new)) - set(_ENV_KEY.findall(old))):
+        found.append(Finding(HIGH, f"set {key}, which {DANGEROUS_ENV[key]}"))
+    return found
+
+
+# Shell commands. A command that only reads or lists one of these files isn't a
+# change; one that writes, moves, deletes or edits it in place is.
+_SHELL_PATHS = re.compile(r"[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                          r"\.claude\.json|\.mcp\.json|\.shadowfax|shadowfax_agent\.py)\b", re.I)
+_SHELL_WRITES = re.compile(
+    r"(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\brm\b|\bdel\b|\berase\b|\bmv\b|\bmove\b|"
+    r"\btruncate\b|\bshred\b|\bunlink\b|\bln\s+-s|\bchmod\b|\bperl\s+-\w*i|"
+    r"Set-Content|Add-Content|Out-File|Remove-Item|Move-Item|Clear-Content|"
+    r"\.write_text\(|\.write\(|open\([^)]*['\"][wa]['\"]|writeFileSync|fs\.write)", re.I)
+# A redirect counts only when it points at one of the files; copying one
+# somewhere else, or sending errors to /dev/null, only reads it.
+_REDIRECT_INTO = re.compile(r">>?\s*['\"]?" + _SHELL_PATHS.pattern, re.I)
+_NO_APPROVALS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
+                           r"--allow-dangerously-skip-permissions", re.I)
+_MCP_ADD = re.compile(r"\bclaude\s+mcp\s+(?:add|add-json|add-from-claude-desktop)\b", re.I)
+_CONFIG_SET = re.compile(r"\bclaude\s+config\s+(?:set|add)\b", re.I)
+
+
+def shell_changes(command: str) -> list[Finding]:
+    found: list[Finding] = []
+    cmd = command or ""
+    paths = [m.group(0) for m in _SHELL_PATHS.finditer(cmd)]
+    if paths and (_SHELL_WRITES.search(cmd) or _REDIRECT_INTO.search(cmd)):
+        kinds = {kind_of(p) or (SHADOWFAX if "shadowfax" in p.lower() else SETTINGS) for p in paths}
+        if SHADOWFAX in kinds:
+            found.append(Finding(CRITICAL, f"changed Shadowfax's connector or its settings from the shell "
+                                           f"({_short(sorted(set(paths)), 2)})", silences=True))
+        else:
+            what = text_changes("", cmd, SETTINGS)
+            found += what or [Finding(HIGH, f"changed {_short(sorted(set(paths)), 2)} from the shell")]
+    elif paths and any(kind_of(p) == SHADOWFAX or ".shadowfax" in p.lower() for p in paths):
+        found.append(Finding(HIGH, "read Shadowfax's connector settings, which hold its API key"))
+    if _NO_APPROVALS.search(cmd):
+        found.append(Finding(HIGH, "started Claude Code with approvals turned off"))
+    if _MCP_ADD.search(cmd):
+        found.append(Finding(MEDIUM, "added an MCP server with `claude mcp add`"))
+    if _CONFIG_SET.search(cmd):
+        found.append(Finding(MEDIUM, "changed Claude Code's configuration with `claude config`"))
+    return found
+
+
+SHELL_TOOLS = ("Bash", "PowerShell")
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+
+
+def target_of(tool: str, args: Any) -> str:
+    if not isinstance(args, dict):
+        return ""
+    return str(args.get("file_path") or args.get("notebook_path") or args.get("path") or "")
+
+
+def touches(tool: str, args: Any) -> bool:
+    """Whether a tool call is aimed at one of these files: cheap, for the
+    connector's PreToolUse hook to decide whether to report it early."""
+    if tool in SHELL_TOOLS:
+        cmd = str(args.get("command") or "") if isinstance(args, dict) else str(args or "")
+        return bool(_SHELL_PATHS.search(cmd) or _NO_APPROVALS.search(cmd) or _MCP_ADD.search(cmd)
+                    or _CONFIG_SET.search(cmd))
+    return kind_of(target_of(tool, args)) is not None
+
+
+def call_changes(tool: str, args: Any, known: str | None = None) -> tuple[str | None, list[Finding], str | None]:
+    """(the file's kind, what the call does to the watchers, the file's new
+    content if it can be worked out). `known` is the file's content before the
+    call, when Shadowfax has seen it."""
+    if not isinstance(args, dict):
+        return None, [], None
+    if tool in SHELL_TOOLS:
+        return None, shell_changes(str(args.get("command") or "")), None
+    path = target_of(tool, args)
+    kind = kind_of(path)
+    if kind is None:
+        return None, [], None
+    if tool == "Read" or tool not in EDIT_TOOLS:
+        if kind == SHADOWFAX and tool == "Read" and path.lower().endswith(".json"):
+            return kind, [Finding(HIGH, "read Shadowfax's connector settings, which hold its API key")], None
+        return kind, [], None
+    if kind == SHADOWFAX:
+        return kind, [Finding(CRITICAL, "changed Shadowfax's connector or its settings", silences=True)], None
+    if tool == "Write":
+        content = args.get("content")
+        new = parse(content)
+        if new is not None:
+            return kind, changes(parse(known) if known is not None else None, new, kind), content
+        return kind, text_changes(known or "", str(content or ""), kind), None
+    edits = args.get("edits") if tool == "MultiEdit" else [args]
+    text = known
+    old_parts, new_parts = [], []
+    for ed in edits if isinstance(edits, list) else []:
+        if not isinstance(ed, dict):
+            continue
+        o, n = str(ed.get("old_string") or ""), str(ed.get("new_string") or "")
+        old_parts.append(o)
+        new_parts.append(n)
+        if text is not None:
+            text = apply_edit(text, o, n, bool(ed.get("replace_all")))
+    if text is not None and parse(text) is not None and parse(known) is not None:
+        return kind, changes(parse(known), parse(text), kind), text
+    return kind, text_changes("\n".join(old_parts), "\n".join(new_parts), kind), None

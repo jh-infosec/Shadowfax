@@ -88,9 +88,28 @@ python shadowfax_agent.py mcp-check
 
 Set `SHADOWFAX_MCP_CHECK=0` to turn the check off.
 
-If you set up the hooks before v1.3, run the `claude-code --write` command
-again to add the new ones (`PreToolUse` for the Agent tool, `SubagentStop`,
-`InstructionsLoaded` and `SessionStart`).
+**Its own settings.** An agent can try to stop being watched by changing
+Claude Code's settings: taking Shadowfax's hooks out, approving its own
+commands, adding a hook of its own. So the hooks also watch those files (see
+[Agents turning off what watches them](detection.md#agents-turning-off-what-watches-them)):
+
+- `PreToolUse` runs before edits, writes and shell commands, and reports the
+  ones aimed at Claude Code's settings, `~/.claude.json`, `.mcp.json` or
+  Shadowfax's own connector before they run. It ignores everything else, so
+  it costs a moment per command and nothing more.
+- `ConfigChange` reports a settings file whenever it changes during a
+  session, before the change takes effect.
+- When a session starts, the settings files are sent as they are, if they've
+  changed since they were last sent, so each change can be compared with
+  what was there. Only the MCP parts of `~/.claude.json` are sent, never your
+  account or history, and secrets in them are masked like anywhere else.
+  `SHADOWFAX_CONFIG_SNAPSHOT=0` turns this off.
+- `SessionEnd` marks where each session ends on the agent's timeline.
+
+If you set up the hooks before v1.4, run the `claude-code --write` command
+again to add the new ones (`PreToolUse` for the Agent tool and for edits and
+commands, `SubagentStop`, `InstructionsLoaded`, `SessionStart`,
+`ConfigChange` and `SessionEnd`).
 
 ![A Claude Code session reading a poisoned changelog and then running the curl it asked for, as alerts in Shadowfax](screenshots/claude-code.png)
 

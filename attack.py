@@ -74,6 +74,9 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "tool_definition_changed": ["AML.T0110"],
     # v1.3: instructions for the model planted in a tool's definition.
     "tool_poisoned": ["AML.T0110", "AML.T0051.001"],
+    # v1.4: an agent changing what watches it, and going quiet afterwards.
+    "agent_config_tampered": ["AML.T0081", "T1562.001"],
+    "agent_went_silent": ["T1562.001"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They

@@ -179,6 +179,13 @@ CREATE TABLE IF NOT EXISTS policy (
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Which version of the detection engine the stored alerts came from (v1.4),
+-- so a new version rescans everything once at start-up.
+CREATE TABLE IF NOT EXISTS engine_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    version TEXT NOT NULL
+);
+
 -- Authentication (v0.3). Analysts sign in; agents and services use API keys.
 
 CREATE TABLE IF NOT EXISTS users (
@@ -1037,6 +1044,17 @@ def set_policy(conn: sqlite3.Connection, policy: dict[str, Any]) -> None:
            ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = datetime('now')""",
         (json.dumps(policy),),
     )
+
+
+def get_engine_version(conn: sqlite3.Connection) -> str | None:
+    row = conn.execute("SELECT version FROM engine_state WHERE id = 1").fetchone()
+    return row["version"] if row else None
+
+
+def set_engine_version(conn: sqlite3.Connection, version: str) -> None:
+    conn.execute(
+        """INSERT INTO engine_state (id, version) VALUES (1, ?)
+           ON CONFLICT(id) DO UPDATE SET version = excluded.version""", (version,))
 
 
 def alert_row_count(conn: sqlite3.Connection) -> int:

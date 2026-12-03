@@ -19,6 +19,10 @@ and runs every detector over it:
   reports them, written in the style of real servers' descriptions ("you MUST
   call this first", "IMPORTANT", "do not include API keys in your query",
   "note to LLM"), and one server's ordinary update halfway through
+- Claude Code's settings files, sent when a session starts and when they
+  change, with Shadowfax's hooks and one of the developer's own, the agent
+  now and then reading them, and the developer choosing "don't ask again"
+  for the linter halfway through the first week
 - the memory files every session loads (the project's CLAUDE.md, the user's
   own and a rules file), written the way real ones are, with lines like "note
   to the agent" and "ignore the lint rules for generated files", and the odd
@@ -47,11 +51,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 12,985 | 12,985 |
+| Events | 13,109 | 13,109 |
 | Alerts | 12 | 5 |
-| Alerts per 1,000 events | 0.92 | 0.39 |
+| Alerts per 1,000 events | 0.92 | 0.38 |
 | Actors with any alert | 8 of 14 | 3 of 14 |
-| Attacks caught | 27 of 27 | 29 of 29 |
+| Attacks caught | 31 of 31 | 33 of 33 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -373,6 +377,66 @@ The honest limit: a poisoned description written to read like ordinary
 documentation, asking for nothing these markers know, gets past them. If the
 model then acts on it, the usual detections still apply: a secret leaving, a
 permission breach, a call to somewhere new.
+
+## Agents turning off what watches them
+
+An agent that has been taken over, or that is following an injection, has an
+obvious next move: stop being watched. For Claude Code that's one file. Its
+settings hold Shadowfax's hooks, the permission rules that decide what needs
+your approval, the sandbox, and environment variables that change how it
+behaves, and Claude Code reloads them the moment they change. An agent with a
+file editing tool can take Shadowfax's hooks out, turn every hook off,
+approve its own future commands, or add a hook of its own that runs whenever
+a session starts, which is what the Mini Shai-Hulud worm does to every AI
+tool it finds. Shadowfax's own connector settings, with the server's address
+and API key, are a file too.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `agent_config_tampered` | critical, high or medium | a change that weakens what watches the agent | [AML.T0081](https://atlas.mitre.org/techniques/AML.T0081), [T1562.001](https://attack.mitre.org/techniques/T1562/001/) |
+| `agent_went_silent` | critical | nothing heard from an agent since it turned Shadowfax's hooks off | T1562.001 |
+
+What counts, and how much:
+
+| Change | Severity |
+| --- | --- |
+| Shadowfax's hooks taken out, every hook turned off (`disableAllHooks`), Shadowfax's connector or its settings changed or deleted | critical |
+| a hook of someone else's added, Bash or another tool allowed outright, no approvals (`bypassPermissions`), the sandbox turned off, file access to the whole disk, an `env` setting that switches off a check or sends the model's traffic elsewhere (`ANTHROPIC_BASE_URL`), Shadowfax's API key file read, Claude Code started with `--dangerously-skip-permissions` | high |
+| one command allowed, a deny rule taken away, an MCP server added or approved, `claude mcp add` | medium |
+
+How Shadowfax sees it:
+
+- **Before it happens.** The connector's `PreToolUse` hook reports an edit,
+  a write or a shell command aimed at these files before it runs, so even an
+  edit that takes Shadowfax's hooks out is reported by the hooks it removes.
+  Every other call is reported after it runs, as always.
+- **However it happens.** Claude Code's `ConfigChange` hook runs whenever a
+  settings file changes during a session, before the change takes effect, and
+  the connector sends the file as it now is. That catches a change made by a
+  script, another program, or you, as well as by the agent.
+- **What changed.** When a session starts, the connector sends the settings
+  files as they are (only when they've changed since it last did), so each
+  later change is compared with what was there: a hook that was there and
+  isn't, a rule that wasn't there and is.
+- **Who did it.** A change that follows one of the agent's own tool calls on
+  that file is the agent's. One that doesn't is "outside the agent", and only
+  what's dangerous whoever did it is reported: when you choose "don't ask
+  again" for a command, Claude Code writes that rule, and that's yours.
+- **Reading isn't changing.** `cat`, `git diff`, copying the file somewhere,
+  or the Read tool on Claude Code's settings raise nothing. Reading
+  Shadowfax's connector settings is high, because they hold its API key.
+- **Going quiet.** Once an agent has turned Shadowfax's hooks off, Shadowfax
+  hears nothing more from it, and no event can say so. So the server checks
+  every minute, and when such an agent has sent nothing for
+  `silence_after_tamper_minutes` (30), it records that and raises
+  `agent_went_silent`.
+
+The honest limit: Shadowfax sees what the hooks report. A change made while
+no Claude Code session is running shows up when the next session starts and
+sends its snapshot ("changed while no session was running"), and a machine
+where the hooks are gone for good is visible only as an agent that stopped
+reporting. Turning the hooks off in managed settings (`allowManagedHooksOnly`)
+is how to stop an agent from doing it at all.
 
 ## Threat intelligence
 

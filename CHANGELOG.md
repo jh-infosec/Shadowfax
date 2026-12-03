@@ -1,5 +1,68 @@
 # Changelog
 
+## Version 1.4.0
+
+Agents turning off what watches them.
+
+### What's new
+
+- **`agent_config_tampered`**, a new alert for a change that weakens what
+  watches an agent: Shadowfax's hooks taken out of Claude Code's settings,
+  every hook turned off, a hook of someone else's added (what the Mini
+  Shai-Hulud worm does), Bash or another tool allowed outright, approvals
+  turned off, the sandbox turned off, an `env` setting that switches off a
+  check or sends the model's traffic elsewhere, a deny rule taken away, an MCP
+  server added, or Shadowfax's own connector changed. Critical, high or
+  medium by what it does. Mapped to ATLAS AML.T0081 (Modify AI Agent
+  Configuration) and ATT&CK T1562.001.
+- **Seen before it takes effect.** Claude Code reloads its settings at once,
+  so an edit that takes Shadowfax's hooks out might never be reported after
+  it runs. The connector now reports an edit, write or command aimed at these
+  files before it runs (`PreToolUse`), and Claude Code's `ConfigChange` hook
+  reports any settings change, whoever made it, before it takes effect.
+- **Compared with what was there.** When a session starts, the connector
+  sends the settings files as they are, when they've changed since it last
+  did (only the MCP parts of `~/.claude.json`, never your account or
+  history). A change the agent didn't make is reported only when it's
+  dangerous whoever made it: a rule you approve with "don't ask again" isn't.
+- **`agent_went_silent`**: an agent that turned Shadowfax's hooks off and has
+  sent nothing for 30 minutes since (`silence_after_tamper_minutes`).
+- `SessionEnd` marks where each session ends on the timeline.
+- `docs/detection.md` has a new section, Agents turning off what watches
+  them. Run `claude-code --write` again to add the new hooks.
+
+### Fixed
+
+- After an upgrade that changed what the detectors find (like 1.3's
+  `tool_poisoned`), an agent's next event rescanned it, and the alerts the
+  new version saw differently counted as alerts that event had retired,
+  raising a false `history_rewritten`. A new version now rescans every agent
+  once when it first starts, so those changes are the upgrade's.
+
+### Noise
+
+- The coding agents' settings are now part of the two weeks of ordinary
+  work: sent when sessions start, read now and then, and changed once by the
+  developer choosing "don't ask again". None of it raises anything. Four new
+  attacks (hooks written out, a worm's hook, every command approved,
+  Shadowfax's connector pointed elsewhere) are all caught. 0.92 alerts per
+  1,000 events as shipped and 0.38 with profiles, catching 31 attacks (33
+  with profiles).
+
+### Tested
+
+- 1,371 API checks, on SQLite and on PostgreSQL. The 34 new ones cover each
+  kind of change, a rule on a secret path counting as broad, edits applied to what was known, reading against changing
+  from the shell, the connector's early check agreeing with the server's, a
+  change reported before it runs and not again after, a vague shell edit
+  followed by a worse change, your own approvals against a worm's hook,
+  changes between sessions, going quiet (and not, when the agent keeps
+  working), the upgrade rescan, and the connector's snapshot, which leaves
+  out your account and history.
+- 16 mutations to the new logic, each caught.
+- The Windows smoke test now sends a real `ConfigChange` for a settings file
+  with its hooks removed and checks Shadowfax says so.
+
 ## Version 1.3.0
 
 Poisoned MCP tools.

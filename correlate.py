@@ -59,6 +59,8 @@ _CATEGORY_PHRASE = {
     "secret_exposed": "a credential sent somewhere it doesn't belong",
     "agent_loop": "an agent stuck in a loop",
     "tool_poisoned": "a poisoned MCP tool",
+    "agent_config_tampered": "an agent changing what watches it",
+    "agent_went_silent": "an agent gone quiet after turning its hooks off",
 }
 
 

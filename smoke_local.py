@@ -164,6 +164,17 @@ def main() -> int:
         check("mcp-check on its own starts the server again and finds the list unchanged",
               r.returncode == 0 and "smoke: 1 tool(s), version 1.2.3, unchanged" in out, out[-300:])
 
+        # v1.4: a settings change, as Claude Code's ConfigChange hook reports
+        # it, read from disk: Shadowfax's hooks taken out of the settings.
+        written = json.loads(settings.read_text(encoding="utf-8"))
+        written["hooks"].pop("PostToolUse", None)
+        settings.write_bytes(json.dumps(written, indent=2).encode("utf-8"))
+        r = run(env, "hook", stdin=json.dumps({"hook_event_name": "ConfigChange", "source": "user_settings",
+                                               "file_path": str(settings), "session_id": "smoke",
+                                               "cwd": str(project)}).encode("utf-8"))
+        check("a ConfigChange hook exits 0 and prints nothing", r.returncode == 0 and not r.stdout,
+              repr(r.stdout[:200]))
+
         r = run(env, "flush")
         out = r.stdout.decode("utf-8", errors="replace").strip()
         check("nothing is left waiting", out.endswith("still waiting 0"), out)
@@ -184,6 +195,14 @@ def main() -> int:
               len(lists) == 1 and lists[0]["metadata"].get("tools") == ["mcp__smoke__look_up"]
               and lists[0]["metadata"].get("server_versions") == {"smoke": "1.2.3"},
               repr(lists[0]["metadata"] if lists else None)[:200])
+        changes = [e for e in events if e["event_type"] == "config_changed"]
+        tampered = [a for a in call(url, "GET", f"/alerts?actor_id={agent_id}", token=token)
+                    if a["category"] == "agent_config_tampered"]
+        check("the change arrives as it is on disk, and Shadowfax says the hooks were removed",
+              len(changes) == 1
+              and "PostToolUse" not in json.loads(changes[0]["metadata"].get("content") or "{}").get("hooks", {"PostToolUse": 1})
+              and any("removed Shadowfax's hooks" in a["message"] for a in tampered),
+              repr([a["message"] for a in tampered])[:300])
         check("and the ledger still verifies", call(url, "GET", "/ledger/verify", token=token).get("ok") is True)
 
     print("all good" if not failures else f"{len(failures)} failed")

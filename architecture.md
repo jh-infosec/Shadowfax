@@ -825,6 +825,45 @@ day, as one partial manifest, and keeps its state in the spool folder
 `mcp_check_due` (the servers' config changed, or an hour passed) and
 `start_mcp_check`, which starts `mcp-check --quiet` detached and returns.
 
+#### watchers.py
+
+Agents turning off what watches them (v1.4). Pure. `kind_of(path)` names the
+files that control the watchers (Claude Code's settings at each level and
+managed settings, `~/.claude.json`, `.mcp.json`, Shadowfax's `~/.shadowfax`
+and `shadowfax_agent.py`). `changes(old, new)` compares two parsed versions
+and returns `Finding(severity, what, silences, absolute)`: Shadowfax's hooks
+removed (any hook command containing `shadowfax_agent`), `disableAllHooks`,
+hooks added, allow rules added (broad when a tool is bare or `*`, or names a
+secret path), deny/ask rules removed, `defaultMode`, the bypass prompt and
+switch, `additionalDirectories`, the sandbox, `DANGEROUS_ENV` keys, MCP
+servers added or approved. With `old` None only `absolute` findings count.
+`call_changes(tool, args, known)` judges one tool call: an Edit or MultiEdit
+is applied to the known content (`apply_edit`) and compared, otherwise read
+from its own text (`text_changes`); a Write of JSON is compared whole; shell
+commands go to `shell_changes`, which needs a protected path and a writing
+verb or a redirect into it (reading, copying away, `2>/dev/null` don't
+count). `touches` is the cheap version the connector's `watched_call`
+mirrors (a test keeps them in step). `SILENCING` names the findings that cut
+Shadowfax off.
+
+In `detectors`: `config_snapshot` and `config_changed` update `config_known`
+(path lower-cased, forward slashes) and are judged against it; a change
+within two minutes of the agent's own call on that file (`config_calls`, or
+any shell call) is the agent's, and isn't reported again unless it turns out
+worse than the call's alert; anything else keeps only high and critical
+findings. `tool_call_attempt` (PreToolUse) and `tool_call` are judged once
+per `tool_use_id`. Attempts, snapshots, changes and `session_ended` stop
+there; no other detector sees them.
+
+`app._silence_sweep(conn, now)`, every minute on a thread: for each agent
+whose latest `agent_config_tampered` alert silences, with nothing from it
+more than two minutes after that alert and `silence_after_tamper_minutes`
+passed, it writes one `reporting_stopped` event (reserved), and the detector
+raises `agent_went_silent`. `app._engine_upgrade` (start-up) clears the scan
+cache and rescans every actor when `engine_state.version` isn't this
+version, so detector changes don't surface as `alerts_retired` on the next
+ingest.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
@@ -1740,7 +1779,7 @@ noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
 start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py      secret_scan.py
 agent_map.py            frontend/src/components/AgentMapDrawer.jsx
-tool_poison.py
+tool_poison.py          watchers.py
 bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md

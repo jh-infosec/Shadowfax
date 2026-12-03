@@ -458,5 +458,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       in a tool's definition, rug pulls told apart from updates by the
       server's version, and Claude Code's MCP servers checked when a session
       starts.
+- [x] Agents turning off what watches them (`v1.4.0`): `agent_config_tampered`
+      for changes to Claude Code's settings and Shadowfax's connector, seen
+      before they take effect, and `agent_went_silent` for an agent quiet
+      since; a new version rescans everything once when it starts.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).
