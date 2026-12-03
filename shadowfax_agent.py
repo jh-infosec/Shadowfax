@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -836,6 +836,7 @@ HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
 # command. watchers.py on the server says what a change to them does; this
 # only decides what to report early. test_api.py keeps the two in step.
 _WATCHED_FILES = re.compile(r"(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                            r"\.claude[/\\]plugins[/\\]|"
                             r"(?:^|[/\\])\.claude\.json|(?:^|[/\\])\.mcp\.json|\.shadowfax\b|shadowfax_agent\.py)",
                             re.I)
 _WATCHED_COMMANDS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
@@ -1130,9 +1131,14 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
                 reporter.flush()
                 if not reporter.problem:
                     mark_config_snapshot(config, cwd, snap)
-            # v1.3: check the MCP servers' tool lists, in the background.
-            if mcp_check_due(config, cwd):
+            # v1.3: check the MCP servers' tool lists, and (v1.5) the skills
+            # and plugins, in the background.
+            if mcp_check_due(config, cwd) or extensions_due(config, cwd):
                 start_mcp_check(cwd)
+            return 0
+        if payload.get("hook_event_name") == "ConfigChange" and payload.get("source") == "skills":
+            # v1.5: a skill changed during the session: look again now.
+            start_mcp_check(str(payload.get("cwd") or os.getcwd()))
             return 0
         events = hook_events(payload, config.agent_id, config.task,
                              skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
@@ -1680,6 +1686,178 @@ def mcp_check_due(config: Config, cwd: str, servers: dict[str, dict[str, Any]] |
             or (now or time.time()) - float(mine.get("checked") or 0) > MCP_CHECK_EVERY)
 
 
+# -- skills, commands, subagents and plugins (v1.5) -----------------------------------
+
+# Instructions Claude Code loads from files, and the plugins that bring them
+# (and hooks of their own). The connector lists them, with a fingerprint of
+# each, and sends the ones that changed, so Shadowfax can look inside them
+# (skill_scan.py) and notice an installed plugin rewritten in place.
+EXTENSION_READ_LIMIT = 12_000     # characters of each file sent
+EXTENSION_MAX = 400               # files listed at most
+
+
+def claude_dir(home: Path | None = None) -> Path:
+    base = os.environ.get("CLAUDE_CONFIG_DIR")
+    if base and home is None:
+        return Path(base).expanduser()
+    return (home or Path.home()) / ".claude"
+
+
+def _md_files(root: Path, pattern: str) -> list[Path]:
+    try:
+        return sorted(p for p in root.glob(pattern) if p.is_file())
+    except OSError:
+        return []
+
+
+def _plugin_parts(root: Path) -> list[tuple[str, Path]]:
+    parts = [("skill", p) for p in _md_files(root, "skills/*/SKILL.md")]
+    parts += [("command", p) for p in _md_files(root, "commands/**/*.md")]
+    parts += [("agent", p) for p in _md_files(root, "agents/**/*.md")]
+    hooks = root / "hooks" / "hooks.json"
+    if hooks.is_file():
+        parts.append(("hooks", hooks))
+    manifest = root / ".claude-plugin" / "plugin.json"
+    if manifest.is_file() and "hooks" in _read_json(manifest):
+        parts.append(("hooks", manifest))
+    return parts
+
+
+def _enabled_plugins(cwd: str, home: Path | None = None) -> dict[str, bool]:
+    enabled: dict[str, bool] = {}
+    for path in (claude_dir(home) / "settings.json", Path(cwd) / ".claude" / "settings.json",
+                 Path(cwd) / ".claude" / "settings.local.json"):
+        found = _read_json(path).get("enabledPlugins")
+        if isinstance(found, dict):
+            enabled.update({str(k): bool(v) for k, v in found.items()})
+    return enabled
+
+
+def extension_files(cwd: str, home: Path | None = None) -> list[dict[str, Any]]:
+    """Every skill, command, subagent and plugin hook file Claude Code would
+    load in `cwd`: yours, the project's, and those of the plugins installed
+    for you or for this project. Paths and facts only; see extension_events."""
+    base = claude_dir(home)
+    found: list[dict[str, Any]] = []
+    for scope, root in (("user", base), ("project", Path(cwd) / ".claude")):
+        for kind, path in [("skill", p) for p in _md_files(root, "skills/*/SKILL.md")] + \
+                [("command", p) for p in _md_files(root, "commands/**/*.md")] + \
+                [("agent", p) for p in _md_files(root, "agents/**/*.md")]:
+            found.append({"kind": kind, "scope": scope, "path": path})
+    installed = _read_json(base / "plugins" / "installed_plugins.json").get("plugins")
+    enabled = _enabled_plugins(cwd, home)
+    for plugin_id, entries in sorted(installed.items()) if isinstance(installed, dict) else []:
+        for entry in entries if isinstance(entries, list) else [entries]:
+            if not isinstance(entry, dict) or not entry.get("installPath"):
+                continue
+            if entry.get("scope") in ("project", "local") and not _same_dir(str(entry.get("projectPath") or ""), cwd):
+                continue
+            root = Path(str(entry["installPath"]))
+            version = entry.get("version") or _read_json(root / ".claude-plugin" / "plugin.json").get("version")
+            for kind, path in _plugin_parts(root):
+                found.append({"kind": kind, "scope": "plugin", "path": path, "plugin": str(plugin_id),
+                              "plugin_version": str(version) if version else None,
+                              "plugin_commit": entry.get("gitCommitSha"), "enabled": enabled.get(str(plugin_id))})
+    synced = base / "plugins" / "synced"
+    for manifest in _md_files(synced, "*/*/.claude-plugin/plugin.json") + _md_files(synced, "*/.claude-plugin/plugin.json"):
+        root = manifest.parent.parent
+        info = _read_json(manifest)
+        for kind, path in _plugin_parts(root):
+            found.append({"kind": kind, "scope": "synced", "path": path, "plugin": str(info.get("name") or root.name),
+                          "plugin_version": str(info["version"]) if info.get("version") else None})
+    return found[:EXTENSION_MAX]
+
+
+def _file_digest(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
+def extension_events(agent_id: str, files: list[dict[str, Any]], task: str | None = None,
+                     timestamp: str | None = None) -> list[dict[str, Any]]:
+    """One `extension_listed` event per file, with its text (the first
+    EXTENSION_READ_LIMIT characters) and a fingerprint of all of it."""
+    out = []
+    ts = timestamp or now_iso()
+    for f in files:
+        path: Path = f["path"]
+        fp = _file_digest(path)
+        if fp is None:
+            continue
+        name = path.parent.name if f["kind"] == "skill" else path.stem
+        meta = {k: v for k, v in f.items() if k != "path" and v is not None}
+        meta.update({"name": name, "path": str(path), "fingerprint": fp,
+                     "content": _read_config_text(path, EXTENSION_READ_LIMIT),
+                     "reported_by": f"shadowfax_agent/{VERSION}"})
+        out.append(make_event(agent_id, "extension_listed", str(path), meta, task, ts))
+    return out
+
+
+def _read_config_text(path: Path, limit: int) -> str:
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(limit * 4).decode("utf-8", errors="replace")[:limit]
+    except (OSError, ValueError):
+        return ""
+
+
+def _extensions_stat(files: list[dict[str, Any]]) -> str:
+    """A cheap fingerprint of the files as they are on disk (names, sizes and
+    times), for the session-start hook to tell whether anything changed."""
+    parts = []
+    for f in files:
+        try:
+            st = f["path"].stat()
+            parts.append(f"{f['path']}|{st.st_size}|{int(st.st_mtime)}|{f.get('plugin_version')}")
+        except OSError:
+            continue
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
+
+
+def extensions_due(config: Config, cwd: str, home: Path | None = None) -> bool:
+    if os.environ.get("SHADOWFAX_EXTENSION_CHECK") == "0":
+        return False
+    files = extension_files(cwd, home)
+    if not files:
+        return False
+    mine = _read_json(config.spool_dir / "extensions.json").get(config.agent_id)
+    return not isinstance(mine, dict) or mine.get("stat") != _extensions_stat(files)
+
+
+def extensions_check(config: Config, cwd: str, transport: Any = None, home: Path | None = None,
+                     force: bool = False, out: Any = None) -> int:
+    """Send the skills, commands, subagents and plugin hooks that changed since
+    they were last sent. Returns how many were sent."""
+    files = extension_files(cwd, home)
+    state_file = config.spool_dir / "extensions.json"
+    state = _read_json(state_file)
+    mine = state.get(config.agent_id) if isinstance(state.get(config.agent_id), dict) else {}
+    sent = mine.get("sent") if isinstance(mine.get("sent"), dict) else {}
+    fresh = [f for f in files if force or sent.get(str(f["path"])) != _file_digest(f["path"])]
+    events = extension_events(config.agent_id, fresh, config.task)
+    if out:
+        print(f"  skills, commands, subagents and plugin hooks: {len(files)}, {len(events)} sent", file=out)
+    if events:
+        reporter = Reporter(config=config, transport=transport, background=False)
+        for e in events:
+            reporter.send(e)
+        reporter.flush()
+        if reporter.problem:
+            if out:
+                print(f"  kept to send later: {reporter.problem}", file=out)
+        else:
+            for e in events:
+                sent[e["metadata"]["path"]] = e["metadata"]["fingerprint"]
+    state[config.agent_id] = {"sent": sent, "stat": _extensions_stat(files)}
+    try:
+        _write_private(state_file, state)
+    except OSError:
+        pass
+    return len(events)
+
+
 def start_mcp_check(cwd: str) -> None:
     """Run `mcp-check` in the background and return at once: a hook mustn't
     hold up the session, and starting servers takes a while."""
@@ -1755,8 +1933,8 @@ def main(argv: list[str] | None = None) -> int:
     mp.add_argument("command", nargs=argparse.REMAINDER,
                     help="-- then the command that starts the MCP server")
 
-    mc = sub.add_parser("mcp-check", help="ask Claude Code's MCP servers for their tools and "
-                                          "send the lists to Shadowfax")
+    mc = sub.add_parser("mcp-check", help="ask Claude Code's MCP servers for their tools, list its skills "
+                                          "and plugins, and send what changed to Shadowfax")
     mc.add_argument("--cwd", help="the project folder (default: this one)")
     mc.add_argument("--force", action="store_true", help="send every list, even unchanged ones")
     mc.add_argument("--quiet", action="store_true", help="print nothing (the SessionStart hook)")
@@ -1825,7 +2003,10 @@ def main(argv: list[str] | None = None) -> int:
         if out:
             print(f"Checking {len(servers)} MCP server(s) Claude Code would start in {cwd}:"
                   if servers else f"Claude Code has no MCP servers set up for {cwd}.", file=out)
-        failed = mcp_check(Config.load(), cwd, servers=servers, force=args.force, out=out)
+        config = Config.load()
+        failed = mcp_check(config, cwd, servers=servers, force=args.force, out=out) if servers else 0
+        # v1.5: and the skills, commands, subagents and plugins.
+        extensions_check(config, cwd, force=args.force, out=out)
         return 1 if failed else 0
 
     if args.cmd == "flush":

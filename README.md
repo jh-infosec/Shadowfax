@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 42 deterministic detectors, including
+- **Catches what matters for agents.** 45 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -52,6 +52,10 @@ block anything.
   the server is set up, before the tool is ever called, and so is a server
   quietly rewriting a tool you'd already trusted. For Claude Code this
   happens by itself when a session starts.
+- **Checks skills and plugins.** A skill, slash command or subagent with a
+  hidden comment, a secret sent somewhere, or an override in it, a plugin
+  hook that downloads and runs code, and an installed plugin rewritten on
+  disk without an update are all caught.
 - **Notices an agent turning off what watches it.** Taking Shadowfax's
   hooks out of Claude Code's settings, approving its own commands, adding a
   hook of its own (what the Mini Shai-Hulud worm does), or touching
@@ -84,13 +88,13 @@ block anything.
   agents, their subagents, the memory files they load, the MCP servers and
   credentials they use, the planner handing them work, a research agent, a CI runner, an
   ops agent, a nightly backup and three people) it raises
-  **0.92 alerts per 1,000 events** with the policy it ships with, and
+  **0.91 alerts per 1,000 events** with the policy it ships with, and
   **0.38** once each agent has a profile, while catching all
-  31 attacks in the same run (33 with profiles). CI fails if either number gets
+  35 attacks in the same run (37 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,371 API checks on SQLite and again on
+- **Tests:** every push runs 1,392 API checks on SQLite and again on
   PostgreSQL, 99 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -153,7 +157,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, threat intelligence, muting false positives, other tools' findings, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes and the investigation assistant |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -220,6 +224,7 @@ recent versions:
 | 1.2 | Runaway agents: stuck in a loop, retrying forever, or passing work back and forth |
 | 1.3 | Poisoned MCP tools: instructions hidden in tool descriptions, and rug pulls |
 | 1.4 | Agents turning off what watches them, and going quiet afterwards |
+| 1.5 | Poisoned skills, commands, subagents and plugins |
 
 ## Licence
 

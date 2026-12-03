@@ -88,6 +88,13 @@ python shadowfax_agent.py mcp-check
 
 Set `SHADOWFAX_MCP_CHECK=0` to turn the check off.
 
+**Skills and plugins.** The same background check lists your skills, slash
+commands and subagents, the project's, and those of the plugins you've
+installed, with each plugin's version, and sends the ones that changed, so
+Shadowfax can look for [poisoned ones](detection.md#poisoned-skills-and-plugins)
+and plugins rewritten in place. `mcp-check` shows what it found.
+`SHADOWFAX_EXTENSION_CHECK=0` turns this part off.
+
 **Its own settings.** An agent can try to stop being watched by changing
 Claude Code's settings: taking Shadowfax's hooks out, approving its own
 commands, adding a hook of its own. So the hooks also watch those files (see

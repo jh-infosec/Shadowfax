@@ -61,6 +61,9 @@ _CATEGORY_PHRASE = {
     "tool_poisoned": "a poisoned MCP tool",
     "agent_config_tampered": "an agent changing what watches it",
     "agent_went_silent": "an agent gone quiet after turning its hooks off",
+    "skill_poisoned": "a poisoned skill",
+    "plugin_hook_dangerous": "a plugin hook that runs something dangerous",
+    "plugin_rewritten": "an installed plugin rewritten in place",
 }
 
 

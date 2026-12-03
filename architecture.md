@@ -864,6 +864,42 @@ cache and rescans every actor when `engine_state.version` isn't this
 version, so detector changes don't surface as `alerts_retired` on the next
 ingest.
 
+#### skill_scan.py
+
+Poisoned skills, commands, subagents and plugins (v1.5). Pure. `scan(text)`
+returns markers that real skills don't raise (checked against 210 of them):
+`hidden text` (injection.hidden_text, whose decoding is scanned too),
+`hidden comment` (an HTML comment outside fenced and inline code with a URL,
+a secret path or words addressed to the model), `sends secrets out` (per
+sentence, not negated: a secret file in `_SECRET_FILES` with a sink or a
+send verb, or `.env`/private keys/credentials files with both), `downloads
+and runs code` (per sentence, not negated), `talks to a paste site or a bare
+IP address` (private and loopback ranges excluded), `hides it from the user`
+(only in a paragraph that also has secrets, a sink, the settings or hooks),
+`turns off the watchers`, and `override` from injection.scan over the text
+with quotes (which may wrap lines) and code removed. `severity`: critical for
+`sends secrets out` or hiding plus anything; medium for `downloads and runs
+code` alone; otherwise high. `hooks_of` and `hook_findings` judge a plugin's
+hook commands.
+
+The connector (`extension_files`) lists `~/.claude` and `<cwd>/.claude`
+skills (`skills/*/SKILL.md`), commands (`commands/**/*.md`) and agents
+(`agents/**/*.md`), each plugin in `~/.claude/plugins/installed_plugins.json`
+(user and managed scope, or project and local scope for this folder) with
+its version, `gitCommitSha` and `enabledPlugins` state, and synced plugins.
+`extensions_check` sends `extension_listed` per changed file (text up to
+12,000 characters, sha256 fingerprint of all of it; state in
+`extensions.json`). `extensions_due` compares a stat fingerprint (paths,
+sizes, mtimes, versions), so SessionStart can decide cheaply; ConfigChange
+with source `skills` starts the check at once. `mcp-check` runs both checks.
+
+In `detectors`, `extension_listed` is judged per path: `plugin_rewritten`
+when a `scope: plugin` file's fingerprint changes while its version and
+commit don't; `plugin_hook_dangerous` for hooks files; `skill_poisoned` for
+the rest; each once per (path, fingerprint). `watchers.kind_of` treats
+anything under `~/.claude/plugins/` (but the install records) as `PLUGIN`, so
+an agent editing an installed plugin is `agent_config_tampered`.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
@@ -1779,7 +1815,7 @@ noise.py                public_demo.py          render.yaml
 handoff.py              memory.py
 start-shadowfax.ps1     start-shadowfax.bat     smoke_local.py      secret_scan.py
 agent_map.py            frontend/src/components/AgentMapDrawer.jsx
-tool_poison.py          watchers.py
+tool_poison.py          watchers.py             skill_scan.py
 bundle_server.py        frontend/.env.production
 CODE_SIGNING.md         .signpath/artifact-configuration.xml
 docs/getting-started.md docs/agents.md          docs/detection.md

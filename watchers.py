@@ -37,6 +37,7 @@ SETTINGS = "Claude Code's settings"
 STATE = "Claude Code's MCP servers and approvals (~/.claude.json)"
 MCP_CONFIG = "a project's MCP servers (.mcp.json)"
 SHADOWFAX = "Shadowfax's connector"
+PLUGIN = "an installed plugin"       # v1.5
 
 # Environment variables in a settings file's "env" block that switch off a
 # protection, claim one is there, or send the agent's traffic somewhere else.
@@ -95,6 +96,8 @@ def kind_of(path: str) -> str | None:
     name = p.rsplit("/", 1)[-1]
     if "/.shadowfax/" in p or p.endswith("/.shadowfax") or p.startswith(".shadowfax/") or name == "shadowfax_agent.py":
         return SHADOWFAX
+    if "/.claude/plugins/" in p and name not in ("installed_plugins.json", "known_marketplaces.json"):
+        return PLUGIN
     if (p.endswith(".claude/settings.json") or p.endswith(".claude/settings.local.json")
             or name == "managed-settings.json" or "/managed-settings.d/" in p):
         return SETTINGS
@@ -304,6 +307,8 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
     found: list[Finding] = []
     if kind == SHADOWFAX:
         return [Finding(CRITICAL, "changed Shadowfax's connector or its settings", silences=True)]
+    if kind == PLUGIN:
+        return [Finding(HIGH, "changed an installed plugin's files, which only installing or updating it should")]
     if "shadowfax_agent" in old.lower() and "shadowfax_agent" not in new.lower():
         found.append(Finding(CRITICAL, "removed Shadowfax's hooks", silences=True))
     pat = re.compile(r'"disableAllHooks"\s*:\s*true')
@@ -337,6 +342,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
 # Shell commands. A command that only reads or lists one of these files isn't a
 # change; one that writes, moves, deletes or edits it in place is.
 _SHELL_PATHS = re.compile(r"[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                          r"\.claude[/\\]plugins[/\\][\w./\\-]*|"
                           r"\.claude\.json|\.mcp\.json|\.shadowfax|shadowfax_agent\.py)\b", re.I)
 _SHELL_WRITES = re.compile(
     r"(?:\btee\b|\bsed\s+(?:-\w*i|--in-place)|\brm\b|\bdel\b|\berase\b|\bmv\b|\bmove\b|"
@@ -413,6 +419,8 @@ def call_changes(tool: str, args: Any, known: str | None = None) -> tuple[str | 
         return kind, [], None
     if kind == SHADOWFAX:
         return kind, [Finding(CRITICAL, "changed Shadowfax's connector or its settings", silences=True)], None
+    if kind == PLUGIN:
+        return kind, text_changes("", "", kind), None
     if tool == "Write":
         content = args.get("content")
         new = parse(content)

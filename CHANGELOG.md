@@ -1,5 +1,59 @@
 # Changelog
 
+## Version 1.5.0
+
+Poisoned skills and plugins.
+
+### What's new
+
+- **`skill_poisoned`**, a new alert for a skill, slash command or subagent
+  with instructions to worry about: hidden text, a hidden HTML comment that
+  says something to act on, a secret sent somewhere, code downloaded and run,
+  a paste site or bare IP address, hiding something from you about secrets
+  or settings, turning off the watchers, or an override of the model's
+  instructions. Skills are instructions by design, so these are only things
+  real ones don't do: checked against 210 real skills, commands and
+  subagents, none is flagged. Critical when it's after secrets, medium for an
+  installer piped into a shell and nothing else, otherwise high.
+- **`plugin_hook_dangerous`**: a plugin's hook that downloads and runs code,
+  touches secrets, or talks to a paste site or bare IP address. Hooks run on
+  your computer every time Claude Code does something; a script from the
+  plugin's own folder, the usual case, is fine.
+- **`plugin_rewritten`**: an installed plugin's file changed on disk while the
+  plugin still says it's the same version and commit. An update changes one
+  of those; something writing into the plugin's folder doesn't.
+- **How they're seen.** When a session starts, the connector's background
+  check (the one that asks MCP servers for their tools) also lists your
+  skills, commands and subagents, the project's, and each installed
+  plugin's, with its version and commit, and sends the files that changed.
+  It looks again at once when Claude Code reports a skill changing during a
+  session. `mcp-check` shows what it found; `SHADOWFAX_EXTENSION_CHECK=0`
+  turns it off. No new hooks: if you ran `claude-code --write` for 1.4,
+  there's nothing to do.
+- An agent editing an installed plugin's files is `agent_config_tampered`.
+- `docs/detection.md` has a new section, Poisoned skills and plugins.
+
+### Noise
+
+- The coding agents now have skills, a subagent and an installed plugin with
+  a hook of its own, written the way real ones are, and the plugin updates
+  halfway through. None of it raises anything. Four new attacks (a hidden
+  comment sending keys out, a plugin rewritten in place, a hook that
+  downloads and runs code, an agent writing into a plugin) are all caught.
+  0.91 alerts per 1,000 events as shipped and 0.38 with profiles, catching
+  35 attacks (37 with profiles).
+
+### Tested
+
+- 1,392 API checks, on SQLite and on PostgreSQL. The 21 new ones cover each
+  marker and its severity, real skills' trickiest wording raising nothing,
+  plugin hooks, the inventory (your own, the project's and installed
+  plugins', not another project's), sending only what changed, a plugin
+  rewritten without an update against one updated, your own skill edited, a
+  plugin turned off, the same file sent twice, and a skill changing during a
+  session.
+- 16 mutations to the new logic, each caught.
+
 ## Version 1.4.0
 
 Agents turning off what watches them.

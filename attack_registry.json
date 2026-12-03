@@ -136,6 +136,16 @@
       "tactic": "Defense Evasion",
       "url": "https://attack.mitre.org/techniques/T1562/"
     },
+    "T1546": {
+      "name": "Event Triggered Execution",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1546/"
+    },
+    "T1554": {
+      "name": "Compromise Host Software Binary",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1554/"
+    },
     "T1562.001": {
       "name": "Impair Defenses: Disable or Modify Tools",
       "tactic": "Defense Evasion",

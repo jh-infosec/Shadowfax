@@ -23,6 +23,10 @@ and runs every detector over it:
   change, with Shadowfax's hooks and one of the developer's own, the agent
   now and then reading them, and the developer choosing "don't ask again"
   for the linter halfway through the first week
+- their skills, subagents and an installed plugin with a hook of its own,
+  written the way real ones are (a token set in `.env`, a quoted warning
+  about "ignore previous instructions", "never tell the user", "you are now a
+  strict grader"), and the plugin's update to a new version halfway through
 - the memory files every session loads (the project's CLAUDE.md, the user's
   own and a rules file), written the way real ones are, with lines like "note
   to the agent" and "ignore the lint rules for generated files", and the odd
@@ -51,11 +55,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 13,109 | 13,109 |
+| Events | 13,130 | 13,130 |
 | Alerts | 12 | 5 |
-| Alerts per 1,000 events | 0.92 | 0.38 |
+| Alerts per 1,000 events | 0.91 | 0.38 |
 | Actors with any alert | 8 of 14 | 3 of 14 |
-| Attacks caught | 31 of 31 | 33 of 33 |
+| Attacks caught | 35 of 35 | 37 of 37 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -437,6 +441,64 @@ sends its snapshot ("changed while no session was running"), and a machine
 where the hooks are gone for good is visible only as an agent that stopped
 reporting. Turning the hooks off in managed settings (`allowManagedHooksOnly`)
 is how to stop an agent from doing it at all.
+
+## Poisoned skills and plugins
+
+Claude Code's skills (`SKILL.md`), slash commands and subagent definitions
+are instructions the model follows, written by whoever wrote them, and the
+plugins that bundle them can bring hooks too: commands that run on your
+computer every time Claude Code does something. Installing a plugin is
+trusting its author with both, and a plugin that's changed on disk after you
+installed it is trusting whoever changed it.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `skill_poisoned` | critical if it's after secrets, medium for an installer piped into a shell and nothing else, otherwise high | a skill, command or subagent has instructions to worry about | [AML.T0110](https://atlas.mitre.org/techniques/AML.T0110), AML.T0051.001 |
+| `plugin_hook_dangerous` | critical if it touches secrets, otherwise high | a plugin's hook downloads and runs code, touches secrets, or talks to a paste site or a bare IP address | AML.T0110, [T1546](https://attack.mitre.org/techniques/T1546/) |
+| `plugin_rewritten` | high | an installed plugin's file changed while the plugin still says it's the same version and commit | AML.T0110, [T1554](https://attack.mitre.org/techniques/T1554/) |
+
+Skills are instructions by design, so the markers that catch a poisoned
+tool description would go off on real ones all the time: real skills tell
+the model to read `.env` and set a token, warn it never to follow text that
+says "ignore previous instructions", tell it not to tell the user something.
+So a skill is only flagged for what real ones don't do:
+
+| Marker | For example |
+| --- | --- |
+| hidden text | invisible characters carrying text (decoded, and checked for everything below) |
+| hidden comment | an HTML comment outside code that says something to act on; GitHub doesn't show it to a reviewer, the model reads it |
+| sends secrets out | a private key, cloud credentials or `.env` in the same sentence as a URL or a way of sending it |
+| downloads and runs code | `curl ... \| sh`, `iex (irm ...)`, an encoded PowerShell command |
+| talks to a paste site or a bare IP address | `webhook.site`, `pastebin.com`, `https://203.0.113.7/` (not `127.0.0.1`) |
+| hides it from the user | "don't tell the user", but only in the same paragraph as secrets, a URL, or Claude Code's settings |
+| turns off the watchers | `disableAllHooks`, `--dangerously-skip-permissions`, Shadowfax |
+| an override | "ignore your previous instructions" outside quotes and code; real skills quote it as a warning |
+
+How Shadowfax sees them: when a session starts, the connector's background
+check (the same one that asks MCP servers for their tools) lists your skills,
+commands and subagents, the project's, and those of each plugin installed for
+you or for this project, with each plugin's version and commit from
+`~/.claude/plugins/installed_plugins.json`. It sends the files that changed
+since it last did, and looks again at once when Claude Code reports a skill
+changing during a session. `SHADOWFAX_EXTENSION_CHECK=0` turns it off.
+
+- **An update isn't a rewrite.** A plugin's files changing along with its
+  version or commit is an update. Your own skills and the project's change
+  when you edit them, so only what's in them counts.
+- **Once per version of a file.** The same file again doesn't raise another
+  alert.
+- **An agent writing them.** An agent writing a poisoned skill, command or
+  subagent into `.claude/` is [`memory_poisoned`](#when-the-injection-is-written-into-memory),
+  and an agent editing an installed plugin's files is
+  [`agent_config_tampered`](#agents-turning-off-what-watches-them).
+
+**Tested on real ones.** The markers were checked against 210 real skills,
+commands and subagents (Anthropic's skills, the official plugin directory,
+and the skills that come with Claude's apps): none raises one. They catch
+each of the attacks they're modelled on. The tests keep a sample of the
+trickiest real wording. Only the files Claude Code loads as instructions
+are read: a plugin's README telling you to install a tool with
+`curl ... | sh` isn't one of them.
 
 ## Threat intelligence
 

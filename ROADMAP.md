@@ -462,5 +462,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       for changes to Claude Code's settings and Shadowfax's connector, seen
       before they take effect, and `agent_went_silent` for an agent quiet
       since; a new version rescans everything once when it starts.
+- [x] Poisoned skills and plugins (`v1.5.0`): `skill_poisoned`,
+      `plugin_hook_dangerous` and `plugin_rewritten`, from an inventory of
+      skills, commands, subagents and installed plugins taken in the
+      background when a session starts.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).
