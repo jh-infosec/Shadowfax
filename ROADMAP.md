@@ -466,5 +466,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       `plugin_hook_dangerous` and `plugin_rewritten`, from an inventory of
       skills, commands, subagents and installed plugins taken in the
       background when a session starts.
+- [x] Showing it (`v1.6.0`): an agent's Claude Code settings and its skills
+      and plugins on its page, a scripted-attack act for both, and fresh
+      screenshots and demo GIF.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

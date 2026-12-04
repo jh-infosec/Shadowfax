@@ -331,6 +331,31 @@ def main(argv: list[str] | None = None) -> int:
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 
+        # v1.6: the scripted attack's Act 5 agent, with Claude Code's settings
+        # and its skills and plugins on its page.
+        page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.click()
+        page.wait_for_selector(".drawer .ext-panel", timeout=10000)
+        page.locator(".drawer .settings-panel").scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        drawer = page.locator(".drawer").bounding_box()
+        top = page.locator(".drawer .settings-panel").bounding_box()
+        end = page.locator(".drawer .tl-item").nth(1).bounding_box()
+        page.screenshot(path=str(OUT / "agent-defences.png"), clip={
+            "x": drawer["x"], "y": max(drawer["y"], top["y"] - 4), "width": drawer["width"],
+            "height": min(end["y"] + end["height"] + 12, VIEWPORT["height"]) - max(drawer["y"], top["y"] - 4)})
+        shots.append("agent-defences.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # v1.3: Act 3's rug pull, on the research agent's capabilities.
+        page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.click()
+        page.wait_for_selector(".drawer .caps-poisoned", timeout=10000)
+        page.locator(".drawer .caps-panel").first.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        save(page.locator(".drawer .caps-panel").first, "poisoned-mcp-tool")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
         page.get_by_role("button", name="Subjects", exact=True).click()
         page.wait_for_selector(".subjects-table", timeout=10000)
         page.locator(".subjects-table tr", has_text="build-runner-7").click()

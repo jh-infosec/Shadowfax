@@ -2,11 +2,13 @@ import React from "react";
 import { SEVERITY_COLOUR, SEVERITY_ORDER } from "../constants.js";
 import PermissionsPanel from "./PermissionsPanel.jsx";
 import CapabilitiesPanel from "./CapabilitiesPanel.jsx";
+import SettingsPanel from "./SettingsPanel.jsx";
+import ExtensionsPanel from "./ExtensionsPanel.jsx";
 import SubjectReport from "./SubjectReport.jsx";
 
 export default function ActorDrawer({ detail, onClose, onDraftProfile, onSelectActor }) {
   if (!detail) return null;
-  const { actor_id, events, alerts, risk, permissions, manifest, subject_report } = detail;
+  const { actor_id, events, alerts, risk, permissions, manifest, subject_report, settings, extensions } = detail;
 
   const flaggedByEvent = {};
   alerts.forEach((a) => {
@@ -48,6 +50,8 @@ export default function ActorDrawer({ detail, onClose, onDraftProfile, onSelectA
           </button>
         )}
         <CapabilitiesPanel manifest={manifest} />
+        <SettingsPanel settings={settings} />
+        <ExtensionsPanel extensions={extensions} />
         <SubjectReport report={subject_report} />
 
         <div className="timeline-title">Full activity timeline</div>

@@ -22,6 +22,19 @@ outside the profile), and its timeline with the breaches marked.
 
 ![Agent drawer with declared permissions, capability manifest and timeline](screenshots/agent-permissions.png)
 
+**What an agent's Claude Code is set up with** (v1.6): its settings as last
+reported, with Shadowfax's hooks in place, and its skills and plugins, the
+plugin with its version and the poisoned skill marked with why. This is the
+scripted attack's Act 5 agent, which then went to take those hooks out.
+
+![An agent's page showing Claude Code's settings with Shadowfax's hooks in place, and a plugin's skill flagged for a hidden comment that sends secrets out and turns off the watchers](screenshots/agent-defences.png)
+
+**An MCP server's tool rewritten under the same name and version,** on the
+agent's declared capabilities: the server's version, and the tool marked with
+what its new description asks for.
+
+![Declared capabilities showing the web server at version 1.0.0 and its search tool marked as poisoned because it asks for secrets](screenshots/poisoned-mcp-tool.png)
+
 **A profile drafted from what the agent actually did,** along with what it would
 have flagged in that agent's history.
 

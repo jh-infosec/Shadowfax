@@ -900,6 +900,17 @@ the rest; each once per (path, fingerprint). `watchers.kind_of` treats
 anything under `~/.claude/plugins/` (but the install records) as `PLUGIN`, so
 an agent editing an installed plugin is `agent_config_tampered`.
 
+#### The agent's page (v1.6)
+
+`GET /actors/{id}` also returns `settings` (`watchers.describe`: each watched
+file as last seen in a `config_snapshot` or `config_changed`, with its
+Shadowfax hooks, other hooks, `disableAllHooks`, approval mode, allow rules
+and the broad ones, deny count, sandbox, dangerous `env` keys and MCP
+servers) and `extensions` (`skill_scan.describe`: the latest
+`extension_listed` per path, rescanned, grouped into yours, the project's and
+per plugin with version and enabled state). `SettingsPanel.jsx` and
+`ExtensionsPanel.jsx` show them under the declared capabilities.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
@@ -1852,6 +1863,8 @@ frontend/src/components/IncidentsDrawer.jsx
 frontend/src/components/Explanation.jsx
 frontend/src/components/ExplanationModal.jsx
 frontend/src/components/NLSearch.jsx
+frontend/src/components/SettingsPanel.jsx
+frontend/src/components/ExtensionsPanel.jsx
 frontend/src/components/DigestDrawer.jsx
 frontend/src/components/LedgerBadge.jsx
 frontend/src/components/LockoutsDrawer.jsx

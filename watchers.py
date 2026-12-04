@@ -441,3 +441,41 @@ def call_changes(tool: str, args: Any, known: str | None = None) -> tuple[str | 
     if text is not None and parse(text) is not None and parse(known) is not None:
         return kind, changes(parse(known), parse(text), kind), text
     return kind, text_changes("\n".join(old_parts), "\n".join(new_parts), kind), None
+
+
+# -- for the dashboard (v1.6) ----------------------------------------------------------
+
+def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Each watched file as it was last seen (a session's snapshot or a
+    reported change), summed up for the agent's page. None if none was."""
+    latest: dict[str, tuple[dict[str, Any], str, str]] = {}
+    for e in events:
+        meta = e.get("metadata") or {}
+        if e.get("event_type") == "config_snapshot" and isinstance(meta.get("files"), dict):
+            for path, info in meta["files"].items():
+                if isinstance(info, dict) and isinstance(info.get("content"), str):
+                    latest[str(path)] = (e, info["content"], "when a session started")
+        elif e.get("event_type") == "config_changed" and isinstance(meta.get("content"), str):
+            latest[str(meta.get("file_path") or e.get("target"))] = (e, meta["content"], "changed during a session")
+    if not latest:
+        return None
+    files = []
+    for path, (e, text, how) in sorted(latest.items()):
+        cfg = parse(text) or {}
+        hooks = _hooks(cfg)
+        allow = sorted(_rules(cfg, "allow"))
+        env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+        sandbox = cfg.get("sandbox") if isinstance(cfg.get("sandbox"), dict) else {}
+        files.append({
+            "path": path, "kind": kind_of(path) or SETTINGS, "as_of": e["timestamp"], "how": how,
+            "shadowfax_hooks": sorted({ev for (ev, _c), ours in hooks.items() if ours}),
+            "other_hooks": sorted(f"{ev}: {cmd[:100]}" for (ev, cmd), ours in hooks.items() if not ours)[:6],
+            "hooks_off": cfg.get("disableAllHooks") is True,
+            "mode": _perm(cfg, "defaultMode"),
+            "allow": allow[:12], "allow_count": len(allow), "broad": [r for r in allow if rule_is_broad(r)],
+            "deny_count": len(_rules(cfg, "deny")),
+            "sandbox": sandbox.get("enabled") if "enabled" in sandbox else None,
+            "env_flags": sorted(k for k in env if k in DANGEROUS_ENV),
+            "mcp_servers": sorted(_servers(cfg))[:12],
+        })
+    return {"files": files}

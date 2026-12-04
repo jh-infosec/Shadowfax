@@ -574,6 +574,16 @@ table.alert-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .caps-poisoned { font-size: 12px; color: var(--crit); margin-bottom: 8px; }
 .caps-poisoned ul { margin: 4px 0 0 18px; padding: 0; }
 .perm-chip.poisoned { color: var(--crit); border-color: var(--crit); font-weight: 600; }
+/* Claude Code's settings, skills and plugins on the agent's page (v1.6) */
+.settings-file { padding: 8px 0; border-top: 1px solid var(--border); }
+.settings-file:first-of-type { border-top: none; padding-top: 2px; }
+.settings-head { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.settings-path { font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
+.settings-asof { font-size: 11px; color: var(--muted); }
+.settings-hooks { font-size: 11.5px; color: var(--high); margin-top: 6px; overflow-wrap: anywhere; }
+.settings-hooks code { font-family: var(--mono); margin-left: 6px; color: var(--text); }
+.ext-group { margin-top: 8px; }
+.ext-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
 
 /* Password change (v0.19) */
 .password-screen { position: fixed; inset: 0; background: var(--bg, #0b0e15); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }

@@ -4,9 +4,9 @@
 
 > A security operations platform for monitoring autonomous AI agents.
 
-![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, and the separate alerts come together as one kill chain](docs/demo.gif)
+![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, and the separate alerts come together as one kill chain](docs/demo.gif)
 
-*The scripted attack playing out on the live dashboard (36 seconds, sped up).*
+*The scripted attack playing out on the live dashboard (43 seconds, sped up).*
 
 ## Why I built this
 
@@ -94,8 +94,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,392 API checks on SQLite and again on
-  PostgreSQL, 99 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,398 API checks on SQLite and again on
+  PostgreSQL, 101 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -148,6 +148,12 @@ technique.
 it reached exfiltration.
 
 ![Incident drawer showing a completed kill chain from reconnaissance to exfiltration](docs/screenshots/incident-kill-chain.png)
+
+**An agent that went after its watchers.** A plugin's skill hid an
+instruction in an HTML comment, and the agent went to take Shadowfax's hooks
+out of its settings. Its page shows both, with the settings as they were.
+
+![An agent's page showing Claude Code's settings with Shadowfax's hooks in place, and a plugin's skill flagged for a hidden comment that sends secrets out and turns off the watchers](docs/screenshots/agent-defences.png)
 
 There's more in [the tour](docs/tour.md).
 
@@ -225,6 +231,7 @@ recent versions:
 | 1.3 | Poisoned MCP tools: instructions hidden in tool descriptions, and rug pulls |
 | 1.4 | Agents turning off what watches them, and going quiet afterwards |
 | 1.5 | Poisoned skills, commands, subagents and plugins |
+| 1.6 | The agent's settings, skills and plugins on its page, a new act in the scripted attack, fresh screenshots |
 
 ## Licence
 

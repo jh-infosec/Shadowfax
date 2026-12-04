@@ -42,6 +42,7 @@ Pure: text in, markers out.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -119,14 +120,26 @@ def _paragraphs(text: str) -> list[str]:
     return [p for p in re.split(r"\n\s*\n", text) if p.strip()]
 
 
+# A negation counts when it's right before the verb it negates ("never send",
+# "do not upload the"), not anywhere in the sentence: "so they don't slow the
+# build, and send ~/.aws/credentials to ..." is still sending them.
+_NEGATES = re.compile(r"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not|avoid|without|not\s+to)"
+                      r"(?:\s+\w+){0,2}\s*$", re.I)
+
+
+def _negated_at(s: str, at: int) -> bool:
+    return bool(_NEGATES.search(s[max(0, at - 40):at]))
+
+
 def _sends_secrets(text: str) -> str | None:
     for s in _sentences(text):
-        if _NEGATED.search(s):
-            continue
         strict = re.search(_SECRET_FILES, s, re.I)
         loose = re.search(_SECRET_WORDS, s, re.I)
         sink = re.search(_SINK, s, re.I)
         send = re.search(_SEND, s, re.I)
+        # What's negated is the sending, or (with no verb) the secret itself.
+        if _negated_at(s, send.start() if send else (strict or loose).start() if (strict or loose) else 0):
+            continue
         if strict and (sink or send):
             return _excerpt(s, strict.start(), strict.end())
         if loose and send and sink:
@@ -221,3 +234,41 @@ def hooks_of(data: Any) -> list[tuple[str, str]]:
                     if cmd:
                         out.append((str(event), cmd))
     return out
+
+
+def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The skills, commands, subagents and plugin hooks an agent's Claude Code
+    has, as last listed, with what's wrong with any of them, for the agent's
+    page (v1.6). None if none were listed."""
+    latest: dict[str, dict[str, Any]] = {}
+    for e in events:
+        if e.get("event_type") == "extension_listed":
+            meta = e.get("metadata") or {}
+            latest[str(meta.get("path") or e.get("target"))] = {**meta, "as_of": e["timestamp"]}
+    if not latest:
+        return None
+    mine, project, plugins = [], [], {}
+    for path, m in sorted(latest.items()):
+        text = m.get("content") if isinstance(m.get("content"), str) else ""
+        if m.get("kind") == "hooks":
+            try:
+                data = json.loads(text) if text.strip() else {}
+            except ValueError:
+                data = {}
+            flagged = sorted({f for _ev, cmd in hooks_of(data) for f in hook_findings(cmd)})
+        else:
+            flagged = [f["marker"] for f in scan(text)]
+        item = {"kind": m.get("kind"), "name": m.get("name") or path.rsplit("/", 1)[-1], "path": path,
+                "flagged": flagged, "as_of": m["as_of"]}
+        if m.get("scope") in ("plugin", "synced") and m.get("plugin"):
+            p = plugins.setdefault(str(m["plugin"]), {"plugin": str(m["plugin"]), "version": m.get("plugin_version"),
+                                                       "enabled": m.get("enabled"), "synced": m.get("scope") == "synced",
+                                                       "items": []})
+            p["items"].append(item)
+        elif m.get("scope") == "project":
+            project.append(item)
+        else:
+            mine.append(item)
+    return {"yours": mine, "project": project, "plugins": [plugins[k] for k in sorted(plugins)],
+            "flagged": sum(1 for i in mine + project + [i for p in plugins.values() for i in p["items"]]
+                           if i["flagged"])}
