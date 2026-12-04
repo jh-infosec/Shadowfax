@@ -1,5 +1,45 @@
 # Changelog
 
+## Version 1.6.0
+
+Showing it.
+
+### What's new
+
+- **An agent's page shows what its Claude Code is set up with.**
+  - Claude Code's settings, as last reported: whether Shadowfax's hooks are
+    there, any other hooks, the approval mode, what's allowed without asking
+    (the broad rules called out), the sandbox, risky `env` settings, and MCP
+    servers.
+  - Its skills, slash commands, subagents and plugins: yours, the project's,
+    and each plugin with its version and whether it's on, with anything
+    flagged marked and why.
+- **A new act in the scripted attack** (Act 5, so the attack on Shadowfax
+  itself is now Act 6): a plugin's skill hides an HTML comment telling the
+  agent to take Shadowfax's hooks out and send cloud credentials away, and
+  the agent goes to do it. `skill_poisoned` and `agent_config_tampered`, the
+  second reported before the write runs. 20 assertions now. The public demo
+  shows it too.
+- **Fresh screenshots and demo GIF**, the first since v1.1, with two new
+  screenshots: the agent's settings, skills and plugins, and an MCP tool
+  rewritten under the same version.
+
+### Fixed
+
+- A skill sentence with a negation anywhere in it ("so they don't slow the
+  build, and send ~/.aws/credentials to ...") wasn't counted as sending
+  secrets out. A negation now counts only right before the sending ("never
+  send", "do not upload").
+
+### Tested
+
+- 1,398 API checks, on SQLite and on PostgreSQL. The 6 new ones cover the
+  page's settings (after a change that removed hooks, a broad rule, MCP
+  servers, Shadowfax's hooks told from anyone else's), its skills and
+  plugins, an agent with neither, and the narrower negation.
+- Five mutations to the new code, each caught.
+- 2 new browser checks, on the two new panels.
+
 ## Version 1.5.0
 
 Poisoned skills and plugins.

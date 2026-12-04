@@ -68,12 +68,13 @@ import subjects
 import throttle
 import totp
 import tickets
+import skill_scan
 import timeutil
 import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1404,6 +1405,9 @@ def actor_detail(actor_id: str, identity: dict = Depends(require_role("viewer"))
         return {"actor_id": actor_id, "events": events, "alerts": alerts, "risk": risk,
                 "permissions": permissions.describe(actor_id, policy, detectors.session_of(events)),
                 "manifest": manifest.describe(events, policy),
+                # v1.6: Claude Code's settings and its skills and plugins.
+                "settings": watchers.describe(events),
+                "extensions": skill_scan.describe(events),
                 "subject_report": subjects.report(actor_id, events, alerts)}
 
 

@@ -435,6 +435,11 @@ How Shadowfax sees it:
   `silence_after_tamper_minutes` (30), it records that and raises
   `agent_went_silent`.
 
+On the agent's page, **Claude Code's settings** shows each settings file as
+last reported: whether Shadowfax's hooks are there, any other hooks, the
+approval mode, what's allowed without asking, the sandbox and any of the
+`env` settings above.
+
 The honest limit: Shadowfax sees what the hooks report. A change made while
 no Claude Code session is running shows up when the next session starts and
 sends its snapshot ("changed while no session was running"), and a machine
@@ -482,6 +487,9 @@ you or for this project, with each plugin's version and commit from
 since it last did, and looks again at once when Claude Code reports a skill
 changing during a session. `SHADOWFAX_EXTENSION_CHECK=0` turns it off.
 
+- **On the agent's page,** Skills and plugins lists them (yours, the
+  project's, and each plugin with its version and whether it's on), with
+  anything flagged marked and why.
 - **An update isn't a rewrite.** A plugin's files changing along with its
   version or commit is an update. Your own skills and the project's change
   when you edit them, so only what's in them counts.

@@ -907,6 +907,19 @@ def _run_handoff_checks(browser, url: str) -> None:
     check("the tool's chip is marked poisoned, and the server's version is shown",
           page.locator(".caps-panel .perm-chip.poisoned", has_text="mcp__web__search").count() == 1
           and "web 1.0.0" in page.inner_text(".caps-summary"))
+    # v1.6: Act 5's agent, with its settings and its skills and plugins.
+    page.keyboard.press("Escape")
+    page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.click()
+    page.wait_for_selector(".drawer .settings-panel", timeout=10000)
+    settings = page.locator(".drawer .settings-panel")
+    check("an agent's page shows Claude Code's settings as last reported, with Shadowfax's hooks in place",
+          settings.locator(".sfx-hooks").count() == 1 and "Shadowfax's hooks: 4" in settings.inner_text()
+          and "settings.json" in settings.inner_text())
+    ext = page.locator(".drawer .ext-panel")
+    check("and its skills and plugins, the plugin with its version and the poisoned skill marked with why",
+          ext.count() == 1 and "release-helper@community 0.4.1" in ext.inner_text()
+          and ext.locator(".ext-item.poisoned", has_text="release").count() == 1
+          and "hidden comment" in ext.locator(".caps-poisoned").inner_text())
     context.close()
 
 
