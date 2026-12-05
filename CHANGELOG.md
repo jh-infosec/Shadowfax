@@ -1,5 +1,49 @@
 # Changelog
 
+## Version 1.8.0
+
+Agents abusing business logic.
+
+### What's new
+
+- **`object_probing`**, a new alert for an agent walking through object ids
+  nobody gave it: `/orders/7801`, `/7802`, `/7803`, or an MCP tool's
+  `customer_id` one after another. Shadowfax remembers every id the agent
+  was given, in anything it read or was handed, so paging through a list or
+  opening the orders a ticket names is fine. Five in a row, or five with
+  three refused, within ten minutes. High when the API answered, medium when
+  it refused every one. Mapped to ATT&CK T1213.
+- **`value_tampered`**, for an agent sending back a value the same API told
+  it, changed in its own favour: a lower price in a cart, a refund bigger
+  than the order, a bigger discount or balance, its role raised to admin, an
+  order marked paid. A negative quantity or price counts on its own. Mapped
+  to ATT&CK T1565.002. 48 detectors now.
+- **A new act in the scripted attack** (Act 6, so the attack on Shadowfax is
+  Act 7): a shopping agent walks through other customers' orders and adds
+  ducks to its cart at 50 cents each. 23 assertions now.
+- **The roadmap** has what's next: an agent weakening the checks so its work
+  passes, and an assistant that argues against each alert.
+
+### Fixed
+
+- The scripted attack printed an alert once for each event of a step that
+  returned it; each is printed once now.
+
+### Tested
+
+- 1,446 API checks, on SQLite and on PostgreSQL. The new ones cover reading
+  ids from URLs and arguments, values from JSON, Python dicts and form data,
+  each way a value is judged, a walk answered and one refused, and what
+  isn't either: ids from a ticket or the API's own list, a local server, ids
+  hours apart, code and test fixtures, docs full of example URLs, a value
+  another site showed, half a refund. One request changing two values gives
+  two alerts, each with its own id.
+- The noise run has a support agent on a shop's MCP server and API, and the
+  coding agents trying their own API on localhost: no alert from either. Five
+  new attacks, all caught.
+- 21 mutations to the new code, each caught.
+- A fresh demo GIF with the new act.
+
 ## Version 1.7.0
 
 Data hidden in replies.

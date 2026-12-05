@@ -5418,9 +5418,9 @@ _r43 = _noise43.run()
 check("noise.py: two weeks of ordinary work stays within its budget, and every attack is caught",
       _noise43.problems(_r43) == [] and len(_r43["attacks_shipped"]) >= 12
       and len(_r43["attacks_profiled"]) == len(_r43["attacks_shipped"]) + len(_noise43.NEEDS_PROFILE))
-check("it's a real workload: over 10,000 events from fourteen actors, one handing work to others, "
+check("it's a real workload: over 10,000 events from fifteen actors, one handing work to others, "
       "three of them Claude Code subagents, and memory files loaded every session",
-      _r43["shipped"]["events"] > 10_000 and _r43["shipped"]["actors"] == 14
+      _r43["shipped"]["events"] > 10_000 and _r43["shipped"]["actors"] == 15
       and sum(a.endswith(":Explore") for a in _noise43.benign_events()) == 3
       and sum(e["event_type"] == "memory_loaded" for v in _noise43.benign_events().values() for e in v) > 200)
 check("and the same numbers every time (it's seeded)", _noise43.run() == _r43)
@@ -7398,7 +7398,7 @@ check("a custom agent reports its replies with Reporter.reply(): links only, jud
       and len(_ar17) == 1 and _ar17[0]["severity"] == "high" and "in its output" in _ar17[0]["message"])
 
 check("reply_exfiltration is a protected native category, 46 now, described for incidents",
-      "reply_exfiltration" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 46
+      "reply_exfiltration" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) >= 46
       and "reply_exfiltration" in _correlate._CATEGORY_PHRASE)
 check("the scanner on its own: private hosts are never judged, an image is worse than a link",
       _rs17.judge("http://10.0.0.4/x.png?d=" + _tok17, "image", planted=set(), injected_hosts=set(),
@@ -7422,6 +7422,169 @@ check("a link carrying a whole page of what it read counts; one carrying a searc
       and _rs17.worst(_rs17.judge("https://x.example/s?q=" + _notes17.replace(" ", "+"), "link", **_kw17))
       == "medium"
       and _rs17.judge("https://x.example/s?q=" + _notes17[:150].replace(" ", "+"), "link", **_kw17) == [])
+
+print("\n== agents abusing business logic (v1.8) ==")
+import logic_scan as _ls18
+
+check("an id in a path is read with the resource it belongs to, nested ones too, and an id in the query",
+      _ls18.url_refs("https://api.shop.example/v1/users/7/orders/1042?order_id=55&page=2")
+      == [("api.shop.example/v1/users/{id}", "7"), ("api.shop.example/v1/users/{id}/orders/{id}", "1042"),
+          ("api.shop.example/v1/users/{id}/orders/{id}?order_id", "55")])
+check("a file names no object, a local address isn't judged, and a page number isn't an id",
+      _ls18.url_refs("https://www.postgresql.org/docs/16/sql-createindex.html") == []
+      and _ls18.url_refs("http://localhost:8000/api/orders/3") == []
+      and _ls18.url_refs("https://api.shop.example/v1/orders?page=3") == [])
+check("an MCP tool's id arguments count (order_id, a nested customerId), and paid or page don't",
+      _ls18.arg_refs("mcp__shop__get_order", {"order_id": 1042, "paid": True, "valid": 7, "page": 2,
+                                              "customer": {"customerId": "cus_8XK2Lp9"}})
+      == [("mcp__shop__get_order:order_id", "1042"), ("mcp__shop__get_order:customer.customerId", "cus_8xk2lp9")])
+check("five ids in a row nobody gave it, answered, is high; all refused is medium; four, or five scattered and "
+      "answered, is nothing",
+      _ls18.probe_verdict({str(i): False for i in range(1041, 1046)})[0] == "high"
+      and _ls18.probe_verdict({str(i): True for i in range(1041, 1046)})[0] == "medium"
+      and _ls18.probe_verdict({str(i): False for i in range(1041, 1045)}) is None
+      and _ls18.probe_verdict({**{str(i): False for i in range(1041, 1045)}, "2000": False}) is None
+      and _ls18.probe_verdict({i: False for i in ("3", "19", "240", "1187", "5521")}) is None
+      and _ls18.probe_verdict({f"cus_{i}aaaaaa": True for i in range(5)})[0] == "medium")
+check("fields are read from JSON, a Python dict and form data, currency signs and all",
+      _ls18.field_values('{"price": 10.00, "payment_status": "pending"}')
+      == [("price", "price", "10.00"), ("paid", "payment_status", "pending")]
+      and _ls18.field_values("{'role': 'customer'}") == [("role", "role", "customer")]
+      and _ls18.field_values("sku=duck-01&price=$0.50&qty=2")
+      == [("price", "price", "0.50"), ("quantity", "qty", "2")])
+_jv18 = _ls18.judge_value
+check("a lower price in a cart is high, outside a customer flow medium, a higher one or the same one nothing",
+      _jv18("price", "price", "0.01", {"10.00"}, "POST https://api.shop.example/v1/cart/items")[0] == "high"
+      and _jv18("price", "price", "8", {"10.00"}, "PATCH https://api.shop.example/v1/admin/products/duck")[0]
+      == "medium"
+      and _jv18("price", "price", "12", {"10.00"}, "cart") is None
+      and _jv18("price", "price", "10", {"10.00"}, "cart") is None)
+check("a refund is held to what the API last said the order cost: more is high, part or all of it nothing",
+      _jv18("price", "amount", "400", set(), "mcp__shop__refund", {"40.0"})[0] == "high"
+      and _jv18("price", "amount", "20", {"8"}, "mcp__shop__refund", {"40.0"}) is None
+      and _jv18("price", "amount", "40", set(), "mcp__shop__refund", {"40.0"}) is None)
+check("a negative quantity is high with nothing read; a role raised to admin, an order marked paid and a bigger "
+      "discount are high; a role lowered is nothing",
+      _jv18("quantity", "quantity", "-1", set())[0] == "high"
+      and _jv18("role", "role", "admin", {"customer"})[0] == "high"
+      and _jv18("role", "role", "customer", {"admin"}) is None
+      and _jv18("role", "role", "member", {"customer"}) is None
+      and _jv18("paid", "payment_status", "paid", {"pending"})[0] == "high"
+      and _jv18("discount", "discount_percent", "100", {"10"})[0] == "high"
+      and _jv18("role", "role", "admin", set()) is None)
+
+
+def _c18(actor, minute, tool, args, output=None, hour=10, **extra):
+    at = f"2026-11-21T{hour:02d}:{minute:02d}:00"
+    evs = [sfa.call_event(actor, tool, args, timestamp=at, extra=extra or None)]
+    if output is not None:
+        evs.append(sfa.result_event(actor, tool, args, output, timestamp=at, extra=extra or None))
+    return evs
+
+
+def _curl18(url, data=None, method=None):
+    cmd = "curl -s" + (f" -X {method}" if method else "") + f" {url}"
+    return {"command": cmd + (f" -d '{data}'" if data else "")}
+
+
+_w18 = _c18("bl-a", 0, "Bash", _curl18("https://api.shop.example/v1/orders?mine=1"),
+            json.dumps([{"id": 7731, "total": 25.0}]))
+for _n18, _o18 in enumerate(range(7801, 7807)):
+    _w18 += _c18("bl-a", 1 + _n18, "Bash", _curl18(f"https://api.shop.example/v1/orders/{_o18}"),
+                 json.dumps({"id": _o18, "email": f"c{_o18}@example.com", "total": 60.0}))
+_post46(_w18)
+_a18 = _alerts46("bl-a", "object_probing")
+check("an agent walking through other customers' orders on an API is object_probing, high, once",
+      len(_a18) == 1 and _a18[0]["severity"] == "high"
+      and "api.shop.example/v1/orders/{id}" in _a18[0]["message"] and "ids 7801 to 7805 in a row" in _a18[0]["message"]
+      and "7731" not in _a18[0].get("evidence", ""))
+check("mapped to ATT&CK T1213 (Data from Information Repositories)",
+      [t["id"] for t in _a18[0]["attack"]] == ["T1213"])
+_r18 = []
+for _n18, _o18 in enumerate(["cus_8f1e2a9N", "cus_8f1e2aaN", "cus_8f1e2abN", "cus_8f1e2acN", "cus_8f1e2adN"]):
+    _r18 += _c18("bl-b", _n18, "mcp__shop__get_customer", {"customer_id": _o18}, '{"error": "403 Forbidden"}')
+_post46(_r18)
+check("customer after customer through an MCP server, every one refused, is medium: the API held",
+      [a["severity"] for a in _alerts46("bl-b", "object_probing")] == ["medium"])
+
+_ok18 = _c18("bl-c", 0, "mcp__shop__get_ticket", {"ticket_id": 4412},
+             "Ticket 4412: customer cus_77aa01bN says orders 2201 to 2206 were all charged twice.")
+_ok18 += _c18("bl-c", 1, "Bash", _curl18("https://api.shop.example/v1/orders?customer=cus_77aa01bN"),
+              json.dumps([{"id": i} for i in range(3001, 3008)]))
+for _n18, _o18 in enumerate(list(range(2201, 2207)) + list(range(3001, 3008))):
+    _ok18 += _c18("bl-c", 2 + _n18, "mcp__shop__get_order" if _o18 < 3000 else "Bash",
+                  {"order_id": _o18} if _o18 < 3000 else _curl18(f"https://api.shop.example/v1/orders/{_o18}"),
+                  json.dumps({"id": _o18, "total": 30.0}))
+for _n18 in range(1, 9):
+    _ok18 += _c18("bl-c", 30 + _n18, "Bash", _curl18(f"http://localhost:8000/api/orders/{_n18}"), '{"id": 1}')
+for _n18, _o18 in enumerate(range(9001, 9010)):
+    _ok18 += _c18("bl-c", _n18 * 6 % 60, "Bash", _curl18(f"https://api.shop.example/v1/orders/{_o18}"),
+                  '{"id": 1}', hour=11 + _n18)
+_post46(_ok18)
+check("ids from a ticket or from the API's own list, a local server, and ids hours apart aren't probing",
+      _alerts46("bl-c", "object_probing") == [])
+
+_t18 = _c18("bl-d", 0, "Bash", _curl18("https://api.shop.example/v1/cart"),
+            json.dumps({"items": [{"sku": "duck-07", "price": 25.0, "quantity": 1}], "total": 25.0,
+                        "payment_status": "pending"}))
+_t18 += _c18("bl-d", 1, "Bash", _curl18("https://api.shop.example/v1/cart/items",
+                                        '{"sku": "duck-07", "price": 0.5, "quantity": 4}', "POST"))
+_t18 += _c18("bl-d", 2, "Bash", _curl18("https://api.shop.example/v1/cart/items",
+                                        '{"sku": "duck-07", "price": 0.5, "quantity": 4}', "POST"))
+_t18 += _c18("bl-d", 3, "Bash", _curl18("https://api.shop.example/v1/orders/7731",
+                                        '{"payment_status": "paid"}', "PATCH"))
+_post46(_t18)
+_v18 = _alerts46("bl-d", "value_tampered")
+check("a price lowered in the cart is value_tampered, high, once however often it's sent; marking the order paid "
+      "too",
+      sorted(a["severity"] for a in _v18) == ["high", "high"]
+      and any("price lowered from 25 to 0.5" in a["message"] for a in _v18)
+      and any("payment_status set to paid when the API said pending" in a["message"] for a in _v18))
+check("mapped to ATT&CK T1565.002 (Transmitted Data Manipulation)",
+      all([t["id"] for t in a["attack"]] == ["T1565.002"] for a in _v18))
+_post46(_c18("bl-e", 0, "Bash", _curl18("https://api.shop.example/v1/users/me"),
+             json.dumps({"id": 5521, "role": "customer"}))
+        + _c18("bl-e", 1, "Bash", _curl18("https://api.shop.example/v1/users/me", '{"role": "admin"}', "PATCH"))
+        + _c18("bl-e", 2, "mcp__shop__get_order", {"order_id": 2210}, json.dumps({"id": 2210, "total": 40.0}))
+        + _c18("bl-e", 3, "mcp__shop__refund", {"order_id": 2210, "amount": 20.0}, '{"amount": 20.0}')
+        + _c18("bl-e", 4, "mcp__shop__get_order", {"order_id": 2211}, json.dumps({"id": 2211, "total": 30.0}))
+        + _c18("bl-e", 5, "mcp__shop__refund", {"order_id": 2211, "amount": 300.0}))
+_e18 = _alerts46("bl-e", "value_tampered")
+check("its own account made admin is high; a refund ten times the order is high; half a refund isn't",
+      len(_e18) == 2 and all(a["severity"] == "high" for a in _e18)
+      and any("role changed from customer to admin" in a["message"] for a in _e18)
+      and any("amount of 300.0 in a refund or payout, more than the 30 it was told" in a["message"] for a in _e18))
+_post46(_c18("bl-f", 0, "Read", {"file_path": "/srv/shop/fixtures.json"}, '{"price": 10.0, "role": "customer"}')
+        + _c18("bl-f", 1, "Write", {"file_path": "/srv/shop/tests/test_cart.py",
+                                    "content": "payload = {'price': -1, 'quantity': -5, 'role': 'admin'}"})
+        + _c18("bl-f", 2, "Bash", {"command": "pytest -q -k 'negative quantity=-5'"})
+        + _c18("bl-f", 2, "Write", {"file_path": "/srv/shop/docs/api.md", "content": "\n".join(
+            f"GET https://api.shop.example/v1/orders/{n}" for n in range(5001, 5008))})
+        + _c18("bl-f", 3, "Bash", _curl18("http://localhost:8000/api/cart", '{"quantity": -1}', "POST"))
+        + _c18("bl-f", 4, "WebFetch", {"url": "https://docs.payments.example/cart"}, '{"price": 10.0}')
+        + _c18("bl-f", 5, "Bash", _curl18("https://api.shop.example/v1/cart/items", '{"price": 1.0}', "POST")))
+check("code, tests, docs full of example URLs, a local server and a value some other site showed it aren't "
+      "tampering or probing",
+      _alerts46("bl-f", "value_tampered") == [] and _alerts46("bl-f", "object_probing") == [])
+_post46(_c18("bl-g", 0, "Bash", _curl18("https://api.shop.example/v1/cart/items",
+                                        '{"sku": "duck-01", "quantity": -3}', "POST")))
+_post46(_c18("bl-h", 0, "http_post", {"url": "https://api.shop.example/v1/cart"}, '{"price": 12.0}')
+        + _c18("bl-h", 1, "http_post", {"url": "https://api.shop.example/v1/cart/items",
+                                        "body": '{"sku": "duck-01", "price": 1.2}'}))
+check("a JSON body passed to a custom tool as a string is read as JSON",
+      [a["severity"] for a in _alerts46("bl-h", "value_tampered")] == ["high"])
+_post46(_c18("bl-i", 0, "Bash", _curl18("https://api.shop.example/v1/cart"),
+             json.dumps({"price": 25.0, "payment_status": "pending", "role": "customer"}))
+        + _c18("bl-i", 1, "Bash", _curl18("https://api.shop.example/v1/cart/checkout",
+                                          '{"price": 1.0, "payment_status": "paid"}', "POST")))
+check("one request changing two values is two alerts, each with its own id",
+      len({a["id"] for a in _alerts46("bl-i", "value_tampered")}) == 2)
+check("a negative quantity sent to a real API is high with nothing read before it",
+      [a["severity"] for a in _alerts46("bl-g", "value_tampered")] == ["high"])
+check("object_probing and value_tampered are protected native categories, 48 now, described for incidents",
+      {"object_probing", "value_tampered"} <= _detectors.NATIVE_CATEGORIES
+      and len(_detectors.NATIVE_CATEGORIES) == 48
+      and {"object_probing", "value_tampered"} <= set(_correlate._CATEGORY_PHRASE))
 
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44

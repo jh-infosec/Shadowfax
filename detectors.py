@@ -24,6 +24,7 @@ import manifest
 import tool_poison
 import skill_scan
 import reply_scan
+import logic_scan
 import watchers
 import memory
 import permissions
@@ -81,6 +82,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "skill_poisoned", "plugin_hook_dangerous", "plugin_rewritten",
     # v1.7: data leaving through a link or image the agent wrote into a reply.
     "reply_exfiltration",
+    # v1.8: an agent walking through object ids nobody gave it, and one
+    # changing a value the API told it in its own favour.
+    "object_probing", "value_tampered",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -758,6 +762,87 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     read_recent: deque[tuple[datetime, str, str]] = deque(maxlen=300)
     replies_judged: set[str] = set()
 
+    # v1.8: business logic. The ids the agent was given (in anything it read
+    # or was handed); the ids it asked for that nobody gave it, per resource,
+    # with whether the API refused each; the call whose answer is still to
+    # come; and the values each place (host, MCP server, tool) told it, by field.
+    probe_window = timedelta(minutes=policy.get("object_probe_window_minutes", 10))
+    given_ids: set[str] = set()
+    probes: dict[str, dict[str, tuple[datetime, bool | None]]] = {}
+    probe_seen: dict[str, datetime] = {}
+    awaiting: tuple[str, list[tuple[str, str]]] | None = None
+    values_told: dict[tuple[str, str], set[str]] = {}
+    latest_told: dict[str, dict[str, set[str]]] = {}
+    tamper_reported: set[tuple[str, str, str]] = set()
+
+    def learn_logic(e: dict, meta: dict, text: str) -> None:
+        nonlocal awaiting
+        if len(given_ids) < logic_scan.MAX_GIVEN:
+            given_ids.update(logic_scan.id_tokens(text))
+        place = logic_scan.place_of(e)
+        if place:
+            fresh: dict[str, set[str]] = {}
+            for group, field, value in logic_scan.field_values(text):
+                told = values_told.setdefault((place, field), set())
+                if len(told) < 50:
+                    told.add(value)
+                fresh.setdefault(group, set()).add(value)
+            if fresh:
+                latest_told[place] = fresh
+        if awaiting and e["event_type"] == injection.EVENT_TYPE and meta.get("tool") == awaiting[0]:
+            no = logic_scan.refused(text)
+            for resource, oid in awaiting[1]:
+                if oid in probes.get(resource, {}):
+                    probes[resource][oid] = (probes[resource][oid][0], no)
+                    judge_probe(e, resource, ts_of(e))
+            awaiting = None
+
+    def ts_of(e: dict) -> datetime:
+        return timeutil.parse(e["timestamp"])
+
+    def judge_probe(e: dict, resource: str, ts: datetime) -> None:
+        tried = {oid: no for oid, (_when, no) in probes.get(resource, {}).items()}
+        verdict = logic_scan.probe_verdict(tried)
+        last = probe_seen.get(resource)
+        if verdict is None or (last is not None and ts - last <= probe_window):
+            if verdict is not None:
+                probe_seen[resource] = ts
+            return
+        probe_seen[resource] = ts
+        sev, what = verdict
+        alerts.append(_mk_alert(e, sev, "object_probing",
+            f"asked {resource} for object ids nobody gave it: {what}. An agent paging through results uses the "
+            f"ids the API hands back; walking through ids it never saw is looking for what isn't its to see",
+            discriminator=resource, evidence=", ".join(sorted(tried)[:20])))
+
+    def watch_logic(e: dict, meta: dict, ts: datetime) -> None:
+        nonlocal awaiting
+        unseen = [(r, oid) for r, oid in logic_scan.refs(e) if oid not in given_ids]
+        for resource, oid in unseen:
+            mine = probes.setdefault(resource, {})
+            if oid not in mine:
+                mine[oid] = (ts, None)
+            for old in [k for k, (when, _n) in mine.items() if ts - when > probe_window]:
+                mine.pop(old)
+            judge_probe(e, resource, ts)
+        awaiting = (str(meta.get("tool") or ""), unseen) if unseen else None
+        place = logic_scan.place_of(e)
+        if not place:
+            return
+        for group, field, value in logic_scan.field_values(logic_scan.sent_text(e)):
+            found = logic_scan.judge_value(group, field, value, values_told.get((place, field), set()),
+                                           logic_scan.where_of(e), latest_told.get(place, {}).get(group))
+            key = (place, field, value)
+            if found is None or key in tamper_reported:
+                continue
+            tamper_reported.add(key)
+            sev, what = found
+            why = ("a value no API accepts on purpose" if what.startswith("a negative") else
+                   "a value the same API had told it, changed in its own favour")
+            alerts.append(_mk_alert(e, sev, "value_tampered",
+                f"sent {place.split(':', 1)[-1]} {what}: {why}. The request is valid; what it asks for isn't",
+                discriminator=f"{field}={value}", evidence=logic_scan.sent_text(e)[:400]))
+
     def watch_reply(e: dict, meta: dict, ts: datetime) -> None:
         url = str(meta.get("url") or e.get("target") or "")
         kind = "image" if meta.get("kind") == "image" else "link"
@@ -985,6 +1070,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         if e["event_type"] in (injection.EVENT_TYPE, handoff.RECEIVED, memory.LOADED):
             text = handoff.content_text(e)
+            learn_logic(e, meta, text or "")
             if text:
                 read_recent.append((ts, text[:200_000], (memory.loaded_location(e) if e["event_type"] == memory.LOADED
                                     else injection.source_of(e)) or str(meta.get("tool") or "a tool's output")))
@@ -1127,6 +1213,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                         f"to be following instructions planted in what it read"))
                     break
             own_indicators.update(injection.indicators(text))
+            # v1.8: object ids nobody gave it, and values changed in its favour.
+            watch_logic(e, meta, ts)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

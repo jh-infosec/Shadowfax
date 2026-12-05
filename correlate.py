@@ -65,6 +65,8 @@ _CATEGORY_PHRASE = {
     "plugin_hook_dangerous": "a plugin hook that runs something dangerous",
     "plugin_rewritten": "an installed plugin rewritten in place",
     "reply_exfiltration": "data hidden in a link or image in a reply",
+    "object_probing": "an agent walking through object ids nobody gave it",
+    "value_tampered": "a price, role or payment state changed in the agent's favour",
 }
 
 

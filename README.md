@@ -4,9 +4,9 @@
 
 > A security operations platform for monitoring autonomous AI agents.
 
-![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, and the separate alerts come together as one kill chain](docs/demo.gif)
+![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, and the separate alerts come together as one kill chain](docs/demo.gif)
 
-*The scripted attack playing out on the live dashboard (44 seconds, sped up).*
+*The scripted attack playing out on the live dashboard (48 seconds, sped up).*
 
 ## Why I built this
 
@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 46 deterministic detectors, including
+- **Catches what matters for agents.** 48 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -46,6 +46,11 @@ block anything.
   doesn't belong, or handed to another agent, is caught, with where the agent
   read it. Secrets are masked before they leave the agent's machine, so
   Shadowfax never stores one.
+- **Catches business logic abuse.** The requests are valid and the API
+  answers; what's wrong is what they ask for. An agent walking through order
+  ids nobody gave it (`/orders/1041`, `/1042`, `/1043`), or sending back a
+  price, role, refund or payment state the API told it, changed in its own
+  favour, is caught. Scanners miss these and so do logs.
 - **Reads the links in its answers.** An agent can leak without running
   anything, by putting an image in its reply whose URL carries what it read:
   the chat app fetches it the moment the reply is shown. Shadowfax checks the
@@ -90,17 +95,18 @@ block anything.
 
 ## How well it works
 
-- **Noise:** on two weeks of ordinary work (about 13,000 events from coding
+- **Noise:** on two weeks of ordinary work (about 15,000 events from coding
   agents, their subagents, the memory files they load, the links in their
-  replies, the MCP servers and credentials they use, the planner handing them work, a research agent, a CI runner, an
-  ops agent, a nightly backup and three people) it raises
-  **0.91 alerts per 1,000 events** with the policy it ships with, and
-  **0.38** once each agent has a profile, while catching all
-  37 attacks in the same run (39 with profiles). CI fails if either number gets
+  replies, the MCP servers and credentials they use, the planner handing them
+  work, a support agent working through a shop's API, a research agent, a CI
+  runner, an ops agent, a nightly backup and three people) it raises
+  **0.84 alerts per 1,000 events** with the policy it ships with, and
+  **0.32** once each agent has a profile, while catching all
+  42 attacks in the same run (44 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,426 API checks on SQLite and again on
+- **Tests:** every push runs 1,446 API checks on SQLite and again on
   PostgreSQL, 101 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -169,7 +175,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, business logic abuse, threat intelligence, muting false positives, other tools' findings, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes and the investigation assistant |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -217,19 +223,15 @@ security boundary.
 ## Roadmap
 
 Shadowfax 1.0 is the first stable release: everything on the plan for it is
-done, and every CI job passes on Linux and on Windows. Next is a signed
-Windows installer, once SignPath approves the project. The history is in
+done, and every CI job passes on Linux and on Windows. Next is catching an
+agent that weakens the checks so its work passes, and a signed Windows
+installer once SignPath approves the project. The history is in
 [CHANGELOG.md](CHANGELOG.md), the plan in [ROADMAP.md](ROADMAP.md), and
 [Upgrading](docs/upgrading.md) covers moving between versions. The most
 recent versions:
 
 | Version | Added |
 | --- | --- |
-| 0.46 | Following work between agents: injections that spread, and confused deputies |
-| 0.47 | Claude Code subagents followed automatically, as hand-offs |
-| 0.48 | Poisoned memory: injections written into CLAUDE.md and other memory files |
-| 0.49 | Windows done properly: a double-click start, and CI running it on Windows |
-| 0.50 | Secrets leaving through agents, and secrets masked before they're sent |
 | 0.51 | Ready for 1.0: an upgrade guide, a release checklist, one command to set the version |
 | 1.0 | The first stable release |
 | 1.1 | The agent map: who handed work to whom, and an injection's path through them |
@@ -239,6 +241,7 @@ recent versions:
 | 1.5 | Poisoned skills, commands, subagents and plugins |
 | 1.6 | The agent's settings, skills and plugins on its page, a new act in the scripted attack, fresh screenshots |
 | 1.7 | Data hidden in replies: links and images that carry what the agent read |
+| 1.8 | Agents abusing business logic: walking object ids, and prices, roles and refunds changed in their favour |
 
 ## Licence
 
