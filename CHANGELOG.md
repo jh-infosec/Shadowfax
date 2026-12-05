@@ -1,5 +1,48 @@
 # Changelog
 
+## Version 1.9.0
+
+Looks done, isn't done.
+
+### What's new
+
+- **`checks_weakened`**, a new alert for an agent weakening the checks so
+  its work passes: a test skipped or focused with `.only`, an assertion that
+  can't fail, assertions hollowed out of a test, `|| true` or
+  `continue-on-error` on a check in CI, a lower coverage bar, TLS
+  verification or CSRF protection turned off, a login check taken out, a
+  security linter silenced, `git commit --no-verify`. Only what an edit adds
+  or takes away counts. Medium, and high when it touches security or comes
+  within half an hour of a test run that failed. 49 detectors now.
+- **"The tests pass", checked.** At the end of each turn the connector
+  checks, on your machine, whether Claude's reply says the tests pass, and
+  sends only that it did. `completion_fraud` is raised when the last test run
+  in that session failed, or passed only after the checks were weakened.
+  `SHADOWFAX_CLAIMS=0` turns it off. `Reporter.reply()` does the same for
+  your own agents.
+- **A new act in the scripted attack** (Act 7, so the attack on Shadowfax is
+  Act 8): a coding agent skips the test that fails, runs the tests again and
+  says they pass. 25 assertions now.
+
+### Tested
+
+- 1,465 API checks, on SQLite and on PostgreSQL. The new ones cover telling
+  test files, CI config and code apart, each way a check can be weakened, and
+  what isn't: `skipif`, a changed assertion, a whole test deleted with its
+  feature, `# noqa`, a coverage bar raised, `verify=False` in a test,
+  `--no-verify` inside a commit message. Test runs read from their output and
+  from Claude Code's failure hook, claims in replies (not conditions,
+  questions, "should pass" or code), and a claim judged against the session's
+  last run.
+- The noise run has the coding agents working on tests the way people do:
+  failing runs, fixes, new tests, an obsolete test deleted, a platform skip, a
+  CI step added, and saying the tests pass when they do. No alert from any of
+  it. Four new attacks, all caught.
+- 17 mutations to the new code, each caught.
+- The Windows smoke test sends a reply saying the tests pass through the
+  real Stop hook and checks the claim arrives without the reply.
+- A fresh demo GIF with the new act.
+
 ## Version 1.8.0
 
 Agents abusing business logic.

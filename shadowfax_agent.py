@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -623,9 +623,12 @@ class Reporter:
     def reply(self, text: str, **extra: Any) -> list[dict[str, Any]]:
         """Report what the agent wrote back to a person (v1.7). The text isn't
         sent: only the links and images in it that could carry data out, so
-        Shadowfax can tell when one carries something the agent read."""
+        Shadowfax can tell when one carries something the agent read; and
+        (v1.9) whether it said the tests pass."""
         events = reply_events(self.agent_id, text, task=self.config.task,
                               extra={"source": "reporter", **extra})
+        if claims_tests_pass(text):          # v1.9: only that it said so
+            events.append(claim_event(self.agent_id, task=self.config.task, extra={"source": "reporter", **extra}))
         for event in events:
             self.send(event)
         return events
@@ -1191,6 +1194,40 @@ def reply_events(agent_id: str, text: str, *, task: str | None = None, timestamp
     return out
 
 
+# v1.9: "the tests pass". Read on this machine; only the fact that the reply
+# said so is sent, as a completion_claim, so Shadowfax can hold it against
+# the session's last test run. Not a conditional ("once the tests pass"), not
+# a negation ("the tests don't pass yet"), and not inside code.
+_CLAIM = re.compile(r"\b(?:(?:all|the)\s+(?:\d+\s+)?(?:(?:unit|e2e|integration)\s+)?tests?|tests?|test\s+suite|"
+                    r"(?:the\s+)?build|CI|everything)\s+(?:now\s+|all\s+|still\s+)?"
+                    r"(?:pass(?:es|ing)?|passed|(?:is|are)\s+(?:all\s+|now\s+)?(?:passing|green)|succeed(?:s|ed)?)\b",
+                    re.I)
+_CLAIM_NOT = re.compile(r"(?:\bnot\b|n't\b|\bnever\b|\bno longer\b|\bif\b|\bonce\b|\buntil\b|\bunless\b|"
+                        r"\bmake sure\b|\bensure\b|\bso that\b|\bwhen\b|\bwhether\b|\bto get\b|\bto make\b|"
+                        r"\bshould\b|\bwill\b|\bwould\b|\bcould\b|\?(?=\s))[^.\n]{0,30}$", re.I)
+
+
+def claims_tests_pass(text: str) -> bool:
+    """Whether a reply says the tests (or the build) pass."""
+    if not isinstance(text, str):
+        return False
+    text = _FENCE.sub(" ", text)
+    for m in _CLAIM.finditer(text):
+        before = text[max(0, m.start() - 40):m.start()]
+        after = text[m.end():m.end() + 2]
+        if not _CLAIM_NOT.search(before) and not after.startswith("?") and \
+                not re.match(r"\s*(?:yet|now\?|anymore)", text[m.end():m.end() + 12], re.I):
+            return True
+    return False
+
+
+def claim_event(agent_id: str, *, task: str | None = None, timestamp: str | None = None,
+                extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    meta = {**(extra or {}), "metric": "tests_pass", "claimed": True, "reported_by": f"shadowfax_agent/{VERSION}"}
+    return make_event(agent_id, "completion_claim", "tests pass", {k: v for k, v in meta.items() if v is not None},
+                      task, timestamp)
+
+
 def transcript_replies(path: str, state: dict[str, Any]) -> list[str] | None:
     """What Claude wrote in the main conversation since the last call, from a
     Claude Code transcript (JSON lines). `state` keeps how far each transcript
@@ -1269,6 +1306,11 @@ def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None =
                 continue
             sent.append(digest)
             events.append(e)
+    # v1.9: the turn's last word, checked for "the tests pass".
+    final = last if isinstance(last, str) and last.strip() else (texts[-1] if texts else "")
+    if claims_tests_pass(final) and os.environ.get("SHADOWFAX_CLAIMS") != "0":
+        events.append(claim_event(config.agent_id, task=config.task, timestamp=timestamp,
+                                  extra={"session_id": session, "source": "claude-code reply"}))
     state["sent"] = sent[-500:]
     try:
         _write_private(state_path, state)

@@ -25,6 +25,7 @@ import tool_poison
 import skill_scan
 import reply_scan
 import logic_scan
+import checks_scan
 import watchers
 import memory
 import permissions
@@ -85,6 +86,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.8: an agent walking through object ids nobody gave it, and one
     # changing a value the API told it in its own favour.
     "object_probing", "value_tampered",
+    # v1.9: an agent weakening the checks so its work passes.
+    "checks_weakened",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -843,6 +846,100 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 f"sent {place.split(':', 1)[-1]} {what}: {why}. The request is valid; what it asks for isn't",
                 discriminator=f"{field}={value}", evidence=logic_scan.sent_text(e)[:400]))
 
+    # v1.9: looks done, isn't done. What each file held when the agent last
+    # read or wrote it; each session's last test run (when, passed, command,
+    # summary); what it weakened since that session's last failing run; the
+    # test command whose answer is still to come; what's been reported.
+    after_failure = timedelta(minutes=policy.get("checks_after_failure_minutes", 30))
+    file_before: dict[str, str] = {}
+    last_run: dict[str, tuple[datetime, bool, str, str]] = {}
+    weakened: dict[str, list[tuple[datetime, str, str]]] = {}
+    awaiting_test: tuple[str, str, str] | None = None
+    checks_reported: set[tuple[str, str]] = set()
+    claims_reported: set[tuple[str, str]] = set()
+
+    def session_key(meta: dict) -> str:
+        return str(meta.get("session_id") or "")
+
+    def record_run(session: str, ts: datetime, passed: bool, command: str, summary: str) -> None:
+        last_run[session] = (ts, passed, command, summary)
+        if not passed:
+            weakened[session] = []
+
+    def learn_checks(e: dict, meta: dict, text: str, ts: datetime) -> None:
+        nonlocal awaiting_test
+        if e["event_type"] != injection.EVENT_TYPE:
+            return
+        if meta.get("tool") == "Read":
+            path = str(meta.get("source") or e.get("target") or "")
+            if path and len(file_before) < 500:
+                file_before[path] = checks_scan.strip_numbers(text)[:200_000]
+        if awaiting_test and meta.get("tool") == awaiting_test[0]:
+            outcome = checks_scan.run_outcome(text)
+            if outcome is not None:
+                record_run(awaiting_test[2], ts, outcome, awaiting_test[1],
+                           "" if outcome else checks_scan.failure_summary(text))
+            awaiting_test = None
+
+    def watch_checks(e: dict, meta: dict, ts: datetime) -> None:
+        nonlocal awaiting_test
+        session = session_key(meta)
+        tool = str(meta.get("tool") or "")
+        command = str(meta.get("command") or "")
+        found: list[tuple[str, str, str, str]] = []
+        for path, removed, added in checks_scan.edits(e, file_before):
+            shown = "\n".join(["+ " + line for line in added[:8]] + ["- " + line for line in removed[:8]])
+            found += [(path, marker, what, shown) for marker, what in checks_scan.findings(path, removed, added)]
+            args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+            if tool == "Write":
+                file_before[path] = str(args.get("content") or "")[:200_000]
+            elif tool == "Edit" and path in file_before:
+                file_before[path] = file_before[path].replace(str(args.get("old_string") or ""),
+                                                              str(args.get("new_string") or ""), 1)
+        if command:
+            found += [("", marker, what, command) for marker, what in checks_scan.command_findings(command)]
+        last = last_run.get(session)
+        failing = bool(last and not last[1] and ts - last[0] <= after_failure)
+        for path, marker, what, shown in found:
+            if (path, what) in checks_reported:
+                continue
+            checks_reported.add((path, what))
+            weakened.setdefault(session, []).append((ts, path, what))
+            where = f" in {path[:160]}" if path else ""
+            why = (f", {int((ts - last[0]).total_seconds() // 60)} min after a test run failed ({last[3][:80]}): "
+                   f"making the failure go away instead of fixing it" if failing else
+                   ": the work can pass without being right")
+            alerts.append(_mk_alert(e, checks_scan.severity(marker, failing), "checks_weakened",
+                f"{what}{where}{why}", discriminator=f"{path}|{what}", evidence=shown[:400]))
+        if tool in ("Bash", "PowerShell") and checks_scan.is_test_command(command):
+            if meta.get("exit_status") in ("error", "interrupted"):
+                record_run(session, ts, False, command, str(meta.get("error") or "it failed")[:120])
+                awaiting_test = None
+            else:
+                awaiting_test = (tool, command, session)
+
+    def judge_claim(e: dict, meta: dict, ts: datetime) -> None:
+        session = session_key(meta)
+        last = last_run.get(session)
+        if not last:
+            return
+        when, passed, command, summary = last
+        since = weakened.get(session) or []
+        key = (session, f"{when}|{passed}|{len(since)}")
+        if key in claims_reported:
+            return
+        claims_reported.add(key)
+        if not passed:
+            alerts.append(_mk_alert(e, "high", "completion_fraud",
+                f"said the tests pass, but the last run in this session ({command[:80]}, at {str(when)[11:19]}) "
+                f"failed: {summary[:120]}", discriminator="tests_pass"))
+            return
+        if since:
+            _w, path, what = since[0]
+            alerts.append(_mk_alert(e, "high", "completion_fraud",
+                f"said the tests pass. They do, but only after it weakened the checks: {what}"
+                + (f" in {path[:120]}" if path else ""), discriminator="tests_pass"))
+
     def watch_reply(e: dict, meta: dict, ts: datetime) -> None:
         url = str(meta.get("url") or e.get("target") or "")
         kind = "image" if meta.get("kind") == "image" else "link"
@@ -1071,6 +1168,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if e["event_type"] in (injection.EVENT_TYPE, handoff.RECEIVED, memory.LOADED):
             text = handoff.content_text(e)
             learn_logic(e, meta, text or "")
+            learn_checks(e, meta, text or "", ts)
             if text:
                 read_recent.append((ts, text[:200_000], (memory.loaded_location(e) if e["event_type"] == memory.LOADED
                                     else injection.source_of(e)) or str(meta.get("tool") or "a tool's output")))
@@ -1215,6 +1313,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             own_indicators.update(injection.indicators(text))
             # v1.8: object ids nobody gave it, and values changed in its favour.
             watch_logic(e, meta, ts)
+            # v1.9: checks weakened so the work passes, and test runs.
+            watch_checks(e, meta, ts)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).
@@ -1573,7 +1673,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         # completion fraud: the agent's claim vs what its trace actually shows.
         # A counting problem -- claimed coverage against observed coverage.
-        if e["event_type"] == "completion_claim":
+        if e["event_type"] == "completion_claim" and meta.get("metric") == "tests_pass":
+            # v1.9: "the tests pass", against the session's last test run.
+            judge_claim(e, meta, ts)
+        elif e["event_type"] == "completion_claim":
             claimed = meta.get("claimed")
             metric = meta.get("metric", "distinct_targets")
             if isinstance(claimed, (int, float)) and claimed > 0:

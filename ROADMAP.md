@@ -477,9 +477,10 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       walking through object ids nobody gave it (BOLA/IDOR), and
       `value_tampered` for one changing a price, discount, role, balance or
       payment state the API told it.
-- [ ] Looks done, isn't done (`v1.9`): an agent weakening the checks so its
-      work passes (skipped tests, deleted assertions, `|| true` in CI, a
-      lowered coverage bar, a security check taken out), and saying the tests
+- [x] Looks done, isn't done (`v1.9.0`): `checks_weakened` for an agent
+      weakening the checks so its work passes (skipped tests, hollowed
+      assertions, `|| true` in CI, a lowered coverage bar, a security check
+      taken out, `--no-verify`), and `completion_fraud` for saying the tests
       pass when the last run failed, flagged on the agent's machine so the
       reply still never leaves it.
 - [ ] A second opinion on each alert: the optional assistant tries to argue
