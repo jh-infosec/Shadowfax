@@ -240,13 +240,16 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     chained = page.locator(".drawer").get_by_text("chain", exact=False)
     check("an incident is flagged as a kill chain", chained.count() > 0)
 
-    # Click the chained incident and confirm the stages render.
+    # Click Act 1's chained incident and confirm the stages render. Since
+    # v1.7 the research agent's incident is a chain too (it ends with data
+    # hidden in a reply), so the row is picked by actor, not by being first.
     rows_in_drawer = page.locator(".drawer li, .incident-row, .drawer tr")
-    for i in range(min(rows_in_drawer.count(), 12)):
-        row = rows_in_drawer.nth(i)
-        if "chain" in (row.inner_text() or "").lower():
-            row.click()
-            break
+    rows = [rows_in_drawer.nth(i) for i in range(min(rows_in_drawer.count(), 12))]
+    texts = [(r.inner_text() or "").lower() for r in rows]
+    pick = next((r for r, t in zip(rows, texts) if "chain" in t and "demo-agent-1" in t),
+                next((r for r, t in zip(rows, texts) if "chain" in t), None))
+    if pick is not None:
+        pick.click()
     page.wait_for_timeout(1200)
     detail = page.inner_text(".drawer")
     check("the kill chain's tactics are on screen",

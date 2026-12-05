@@ -1,5 +1,57 @@
 # Changelog
 
+## Version 1.7.0
+
+Data hidden in replies.
+
+### What's new
+
+- **`reply_exfiltration`**, a new alert for a link or image in an agent's
+  reply that looks like data leaving. An agent can leak without running
+  anything: an image whose URL carries what it read is fetched by the chat
+  app the moment the reply is shown, with nobody clicking. Shadowfax asks of
+  each link and image:
+  - does it carry a secret, going anywhere but the service it belongs to?
+  - did an injection plant it, or does it go back to the site whose content
+    carried one, with something added?
+  - does it carry something the agent read in the last hour (decoded, and
+    base64 decoded), to a host it never used?
+  - for an image, does it carry a long encoded value nobody can place?
+
+  Critical for an image carrying a secret or going where an injection said,
+  a step lower for a link. Mapped to MITRE ATLAS AML.T0077 (LLM Response
+  Rendering) and AML.T0057 (LLM Data Leakage). 46 detectors now.
+- **The links in Claude Code's replies, and nothing else.** A new `Stop` hook
+  reads what Claude wrote each turn from the session's transcript, on the
+  agent's machine, and sends only the links and images that could carry
+  something. The reply is never sent. Run `claude-code --write` again to add
+  it. `SHADOWFAX_REPLY_LINKS=0` turns it off.
+- **`Reporter.reply(text)`** does the same for your own agents.
+- **The scripted attack** has a new step in Act 3: the agent that followed
+  the poisoned page ends its summary with an image carrying credentials to
+  the address the page named. 21 assertions now.
+
+### Tested
+
+- 1,426 API checks, on SQLite and on PostgreSQL. The new ones cover
+  finding links in markdown, references, HTML and bare URLs (not in code, not
+  local), reading the transcript from where the last turn stopped (not the
+  person's text, not subagents', not a half-written line), the hook end to
+  end, each way a link is judged, and the everyday links that aren't: badges
+  and docs repeated from what was read, pull requests, searches (one for an
+  error just seen), the local server, a value read more than an hour before.
+- The noise run now has the links coding agents put in their replies: no
+  alert from them. Two new attacks, both caught: an injected page getting an
+  agent to put a token in an image, and a customer's email in an image to a
+  host the agent never used.
+- 23 mutations to the new code, each caught.
+- The research agent's incident in the scripted attack is a kill chain now
+  (it ends with data leaving through its reply), so the browser check for
+  the kill chain opens Act 1's incident by name instead of the first one.
+- A fresh demo GIF with the new step.
+- The Windows smoke test runs the `Stop` hook on a transcript with
+  characters outside ASCII in its name and text.
+
 ## Version 1.6.0
 
 Showing it.

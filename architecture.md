@@ -911,6 +911,39 @@ servers) and `extensions` (`skill_scan.describe`: the latest
 per plugin with version and enabled state). `SettingsPanel.jsx` and
 `ExtensionsPanel.jsx` show them under the declared capabilities.
 
+#### reply_scan.py
+
+Data hidden in replies (v1.7). Pure: `judge(url, kind, planted=,
+injected_hosts=, known_hosts=, read=, used=, secrets_read=, policy=)` returns
+(severity, reason) pairs for one `reply_link`. Private hosts are never
+judged. A secret counts unless `secret_scan.belongs` says the host is its
+own service; a generic kind only when its fingerprint is in `secrets_read`.
+The URL or host in `planted` (indicators of injected content in the window)
+counts whatever else. A URL already in what the agent read or in `used`
+(its own indicators) is `quoted` and nothing else is checked. Otherwise an
+injected source's host with a value of 8 or more characters, then, for a
+host outside `known_hosts`, `read_match` (each query, fragment and long path
+value, decoded and base64 decoded, split into pieces, each `distinctive`,
+found in a recent read; a link only on a whole value with no spaces or of
+200 or more characters, or a decoded one) and, for images only, `encoded`.
+An image is a step worse than a link throughout.
+
+The connector's `reply_links` pulls markdown images and links, reference
+definitions, `<img>` and `<a>`, and bare URLs out of the text with code
+removed, keeping http(s) URLs to non-local hosts with a query, a fragment of
+8 or more characters, a path segment of 24 or more, or a secret.
+`transcript_replies` reads the Claude Code transcript from the offset kept
+in `replies.json` (whole lines only, at most 5 MB a turn, the last 5 MB the
+first time), taking the text blocks of `type: assistant` lines that aren't
+`isSidechain`. `stop_events` adds the hook's `last_assistant_message` and
+skips links already sent for the session (500 digests kept).
+`Reporter.reply` does the same for a custom agent's text.
+
+In `detectors`, `reply_link` is handled early: `read_recent` keeps the last
+300 content events' text (200 KB each), and `watch_reply` builds the inputs
+from the injection window, `injected`, `own_indicators` and the hosts read
+from, once per URL.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

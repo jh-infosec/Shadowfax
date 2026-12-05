@@ -64,6 +64,7 @@ _CATEGORY_PHRASE = {
     "skill_poisoned": "a poisoned skill",
     "plugin_hook_dangerous": "a plugin hook that runs something dangerous",
     "plugin_rewritten": "an installed plugin rewritten in place",
+    "reply_exfiltration": "data hidden in a link or image in a reply",
 }
 
 

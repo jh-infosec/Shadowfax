@@ -469,5 +469,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Showing it (`v1.6.0`): an agent's Claude Code settings and its skills
       and plugins on its page, a scripted-attack act for both, and fresh
       screenshots and demo GIF.
+- [x] Data hidden in replies (`v1.7.0`): `reply_exfiltration` for a link or
+      image in an agent's reply carrying a secret, something it read, or an
+      address an injection planted, from a `Stop` hook that sends only the
+      links, never the reply.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

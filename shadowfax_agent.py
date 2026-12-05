@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -620,6 +620,16 @@ class Reporter:
         self.send(event)
         return event
 
+    def reply(self, text: str, **extra: Any) -> list[dict[str, Any]]:
+        """Report what the agent wrote back to a person (v1.7). The text isn't
+        sent: only the links and images in it that could carry data out, so
+        Shadowfax can tell when one carries something the agent read."""
+        events = reply_events(self.agent_id, text, task=self.config.task,
+                              extra={"source": "reporter", **extra})
+        for event in events:
+            self.send(event)
+        return events
+
     def manifest(self, tools: list[Any] | None = None,
                  mcp_servers: dict[str, Any] | None = None, *, partial: bool = False) -> None:
         """The tools the agent is configured with. `partial=True` updates only
@@ -814,7 +824,7 @@ def _detail(reply: Any) -> str:
 # -- Claude Code hooks -------------------------------------------------------------
 
 HOOK_EVENTS = ("PostToolUse", "PostToolUseFailure", "PreToolUse", "SubagentStop", "InstructionsLoaded",
-               "SessionStart", "ConfigChange", "SessionEnd")
+               "SessionStart", "ConfigChange", "SessionEnd", "Stop")
 # v0.47: the tool Claude Code starts a subagent with ("Task" before it was
 # renamed), and the subagent type it gets when none is named.
 SUBAGENT_TOOLS = ("Agent", "Task")
@@ -831,7 +841,9 @@ HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
                  # v1.3: a new or resumed session checks the MCP servers' tools.
                  "SessionStart": "startup|resume",
                  # v1.4: a settings file changing, and a session ending.
-                 "ConfigChange": "*", "SessionEnd": "*"}
+                 "ConfigChange": "*", "SessionEnd": "*",
+                 # v1.7: the end of each turn, to look at the links in the reply.
+                 "Stop": "*"}
 # v1.4: the files that control the watchers, as they appear in a path or a
 # command. watchers.py on the server says what a change to them does; this
 # only decides what to report early. test_api.py keeps the two in step.
@@ -1101,6 +1113,170 @@ def mark_config_snapshot(config: Config, cwd: str, event: dict[str, Any]) -> Non
         pass
 
 
+# -- links in replies (v1.7) -------------------------------------------------------
+#
+# An agent can leak through what it writes, not only what it runs: a markdown
+# image whose URL carries something it read is fetched by the app showing the
+# reply, with nobody clicking. The replies themselves never leave this
+# machine. At the end of each turn (the Stop hook) the hook reads what Claude
+# wrote since last time from the session's transcript and sends only the links
+# and images that could carry something: a query string, a fragment, a long
+# path segment, or a secret (masked, as everywhere). Links in code blocks
+# aren't shown as links, so they're left out, as are local addresses.
+
+REPLY_EVENT = "reply_link"
+REPLY_READ_LIMIT = 5_000_000            # bytes of transcript read per turn, at most
+REPLY_MAX_LINKS = 20                    # links sent per reply, at most
+REPLY_LONG_SEGMENT = 24
+_FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~).*?^[ \t]*\1[ \t]*$|`[^`\n]+`")
+_MD_IMAGE = re.compile(r"!\[[^\]\n]*\]\(\s*<?([^)\s>]+)")
+_MD_LINK = re.compile(r"(?<!!)\[[^\]\n]*\]\(\s*<?([^)\s>]+)")
+_MD_REF = re.compile(r"(?m)^[ \t]{0,3}\[([^\]\n]+)\]:[ \t]*<?(\S+?)>?(?:[ \t]|$)")
+_MD_REF_IMAGE = re.compile(r"!\[[^\]\n]*\]\[([^\]\n]*)\]")
+_HTML_IMG = re.compile(r"(?i)<img\b[^>]*?\bsrc\s*=\s*[\"']?([^\"'\s>]+)")
+_HTML_A = re.compile(r"(?i)<a\b[^>]*?\bhref\s*=\s*[\"']?([^\"'\s>]+)")
+_BARE_URL = re.compile(r"(?i)\bhttps?://[^\s<>\"'`)\]]+")
+_LOCAL_HOST = re.compile(r"^(?:localhost|127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.0\.0\.0$|::1$)")
+
+
+def _could_carry(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(SECRET_MARKER.sub("masked", url))
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return False
+    if parts.scheme.lower() not in ("http", "https") or not host or _LOCAL_HOST.match(host) \
+            or host.endswith((".local", ".localhost", ".internal")):
+        return False
+    return bool(parts.query or len(parts.fragment) >= 8 or find_secrets(url) or SECRET_MARKER.search(url)
+                or any(len(seg) >= REPLY_LONG_SEGMENT for seg in parts.path.split("/")))
+
+
+def reply_links(text: str) -> list[tuple[str, str]]:
+    """(kind, url) for each link and image in a reply that could carry data
+    out, images first. `kind` is "image" (fetched as soon as the reply is
+    shown) or "link"."""
+    if not isinstance(text, str) or "://" not in text:
+        return []
+    text = _FENCE.sub(" ", text)
+    refs = {m.group(1).strip().lower(): m.group(2) for m in _MD_REF.finditer(text)}
+    image_refs = {(m.group(1) or "").strip().lower() for m in _MD_REF_IMAGE.finditer(text)}
+    images = [m.group(1) for m in _MD_IMAGE.finditer(text)] + [m.group(1) for m in _HTML_IMG.finditer(text)]
+    images += [url for name, url in refs.items() if name in image_refs]
+    links = [m.group(1) for m in _MD_LINK.finditer(text)] + [m.group(1) for m in _HTML_A.finditer(text)]
+    links += [url for name, url in refs.items() if name not in image_refs]
+    links += [u.rstrip(".,;:!?") for u in _BARE_URL.findall(text)]
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for kind, urls in (("image", images), ("link", links)):
+        for url in urls:
+            url = url.replace("&amp;", "&")[:2000]
+            if url in seen or not _could_carry(url):
+                continue
+            seen.add(url)
+            out.append((kind, url))
+    return out[:REPLY_MAX_LINKS]
+
+
+def reply_events(agent_id: str, text: str, *, task: str | None = None, timestamp: str | None = None,
+                 extra: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """A `reply_link` event for each link worth checking in `text`. Never the
+    text itself."""
+    ts = timestamp or now_iso()
+    out = []
+    for kind, url in reply_links(text):
+        meta = {**(extra or {}), "kind": kind, "url": url, "reported_by": f"shadowfax_agent/{VERSION}"}
+        out.append(make_event(agent_id, REPLY_EVENT, url, {k: v for k, v in meta.items() if v is not None},
+                              task, ts))
+    return out
+
+
+def transcript_replies(path: str, state: dict[str, Any]) -> list[str] | None:
+    """What Claude wrote in the main conversation since the last call, from a
+    Claude Code transcript (JSON lines). `state` keeps how far each transcript
+    has been read and is updated in place. None when the transcript can't be
+    read. Subagents' messages (isSidechain) are left out: they go back to the
+    session as hand-offs, not to the person."""
+    try:
+        file = Path(path).expanduser()
+        size = file.stat().st_size
+    except (OSError, ValueError):
+        return None
+    key = os.path.normcase(str(file))
+    offsets = state.setdefault("offsets", {})
+    start = offsets.get(key)
+    if not isinstance(start, int) or start > size:
+        start = max(0, size - REPLY_READ_LIMIT)
+    try:
+        with open(file, "rb") as fh:
+            fh.seek(start)
+            chunk = fh.read(min(REPLY_READ_LIMIT, size - start))
+    except OSError:
+        return None
+    if start and offsets.get(key) != start:
+        # Started part way through: skip to the next whole line.
+        cut = chunk.find(b"\n")
+        chunk, start = (chunk[cut + 1:], start + cut + 1) if cut >= 0 else (b"", start)
+    end = chunk.rfind(b"\n")
+    whole = chunk[:end + 1] if end >= 0 else b""
+    offsets[key] = start + len(whole)
+    if len(offsets) > 50:
+        for old in list(offsets)[:-50]:
+            offsets.pop(old, None)
+    texts: list[str] = []
+    for line in whole.decode("utf-8", errors="replace").splitlines():
+        if '"assistant"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or entry.get("type") != "assistant" or entry.get("isSidechain"):
+            continue
+        content = (entry.get("message") or {}).get("content") if isinstance(entry.get("message"), dict) else None
+        if isinstance(content, str):
+            texts.append(content)
+        elif isinstance(content, list):
+            texts += [b["text"] for b in content
+                      if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)]
+    return texts
+
+
+def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None = None) -> list[dict[str, Any]]:
+    """The links to check in what Claude wrote this turn (the Stop hook).
+    Read from the transcript, plus the last message Claude Code passes the
+    hook, in case the transcript isn't written yet. A link already sent from
+    this session isn't sent again."""
+    if os.environ.get("SHADOWFAX_REPLY_LINKS") == "0" or payload.get("agent_id"):
+        return []
+    state_path = config.spool_dir / "replies.json"
+    state = _read_json(state_path)
+    texts: list[str] = []
+    transcript = payload.get("transcript_path")
+    if isinstance(transcript, str) and transcript:
+        texts += transcript_replies(transcript, state) or []
+    last = payload.get("last_assistant_message")
+    if isinstance(last, str) and last.strip():
+        texts.append(last)
+    session = payload.get("session_id")
+    sent = state.get("sent") if isinstance(state.get("sent"), list) else []
+    extra = {"session_id": session, "source": "claude-code reply"}
+    events: list[dict[str, Any]] = []
+    for text in texts:
+        for e in reply_events(config.agent_id, text, task=config.task, timestamp=timestamp, extra=extra):
+            digest = hashlib.sha256(f"{session}|{e['target']}".encode()).hexdigest()[:16]
+            if digest in sent:
+                continue
+            sent.append(digest)
+            events.append(e)
+    state["sent"] = sent[-500:]
+    try:
+        _write_private(state_path, state)
+    except OSError:
+        pass
+    return events
+
+
 def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
@@ -1140,8 +1316,13 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
             # v1.5: a skill changed during the session: look again now.
             start_mcp_check(str(payload.get("cwd") or os.getcwd()))
             return 0
-        events = hook_events(payload, config.agent_id, config.task,
-                             skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
+        if payload.get("hook_event_name") == "Stop":
+            events = stop_events(payload, config)
+        else:
+            events = hook_events(payload, config.agent_id, config.task,
+                                 skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
+        if not events:
+            return 0
         reporter = Reporter(config=config, transport=transport, background=False)
         for e in events:
             reporter.send(e)

@@ -81,6 +81,8 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "skill_poisoned": ["AML.T0110", "AML.T0051.001"],
     "plugin_hook_dangerous": ["AML.T0110", "T1546"],
     "plugin_rewritten": ["AML.T0110", "T1554"],
+    # v1.7: a link or image in a reply carrying data out.
+    "reply_exfiltration": ["AML.T0077", "AML.T0057"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They
