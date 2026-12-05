@@ -976,6 +976,34 @@ In `detectors`, `learn_logic` runs on every content event: ids into
 the injection checks. Alerts carry the resource, or the field and value, as
 their discriminator, so one call can raise more than one.
 
+#### checks_scan.py
+
+Looks done, isn't done (v1.9). Pure. `file_kind(path)` is test, ci (CI and
+project config), code, or None for docs. `edits(event, before)` gives
+(path, removed, added) lines for Edit, MultiEdit, Write and NotebookEdit,
+as a multiset diff (`diff`), a Write compared with `before[path]`.
+`findings(path, removed, added)` checks what was added and not already there:
+skips and `.only` in tests, trivial assertions, assertions hollowed out (gone,
+none added, no test header among the removed lines), `|| true` on a line with
+a check word, continue-on-error, no-fail flags and a lower coverage threshold
+in CI and config, `_SECURITY_OFF` patterns in code (and a silenced security
+linter anywhere), and an `_AUTH` line removed from code. `command_findings`
+finds `--no-verify` outside quoted text. `is_test_command` and `run_outcome`
+read test runs; `failure_summary` names the failure.
+
+In `detectors`, `learn_checks` keeps what Read returned per path (line
+numbers stripped) and settles the awaited test run from its output;
+`watch_checks` runs on every tool call after `watch_logic`, keeps `before`
+current for Write and Edit, reports each (path, what) once, high when
+`checks_scan.severity` says so or the session's last run failed within
+`checks_after_failure_minutes`, and records test runs (a call with
+`exit_status` error is a failed run). `last_run` and `weakened` are per
+session id; a failed run clears `weakened`. `judge_claim` handles
+`completion_claim` with `metric: tests_pass`, once per (session, last run,
+weakenings). The connector's `claims_tests_pass` (`_CLAIM` minus
+`_CLAIM_NOT` in the 40 characters before, code removed) runs on the turn's
+last message in `stop_events` and in `Reporter.reply`.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

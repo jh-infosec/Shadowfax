@@ -194,7 +194,8 @@ Shadowfax checks them the same way as Claude Code's.
 - **It sends what the tools did, not what you asked.** Your prompts and the
   model's replies are not reported. From a reply, only the links and images
   that could carry data are sent (v1.7), so Shadowfax can tell when one
-  carries something the agent read.
+  carries something the agent read, and (v1.9) whether it said the tests
+  pass, so that can be held against the last test run.
 - **Secrets are masked before they're sent.** API keys, tokens, private keys
   and passwords in URLs are replaced with their kind and a fingerprint, so
   they never leave your machine. Shadowfax compares fingerprints to catch

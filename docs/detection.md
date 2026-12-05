@@ -37,6 +37,10 @@ and runs every detector over it:
 - the coding agents trying the API they're building on `localhost`, ids one
   after another and bad values included, and reading the pull requests
   `gh pr list` showed them
+- the coding agents working on tests the way people do: a run that fails,
+  the code fixed, a test added, an assertion changed, an obsolete test
+  deleted with its feature, a platform skip (`skipif`), a `# noqa`, a CI
+  step added, the coverage bar raised; and saying the tests pass when they do
 - a support agent working through tickets on a shop's MCP server and API:
   looking up each customer's orders, refunding some in part or in full,
   fixing an address, applying the coupon a ticket names
@@ -64,11 +68,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 15,482 | 15,482 |
+| Events | 15,698 | 15,698 |
 | Alerts | 13 | 5 |
-| Alerts per 1,000 events | 0.84 | 0.32 |
+| Alerts per 1,000 events | 0.83 | 0.32 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 42 of 42 | 44 of 44 |
+| Attacks caught | 46 of 46 | 48 of 48 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -619,6 +623,50 @@ What it leaves alone:
 What it can't see: a prompt typed straight to the agent. If someone tells an
 agent "check orders 1041 to 1050", those ids weren't in anything Shadowfax
 saw, and it will be reported. That's the moment to mute it with a reason.
+
+## Checks weakened so the work passes
+
+Models are trained to look finished. Asked to get the build green, the
+quickest way is to stop the checks checking anything: skip the test that
+fails, delete its assertions, put `|| true` after the test command in CI,
+lower the coverage bar, or take out the check the test was catching. Then
+say the tests pass, and they do.
+
+| Alert | Severity | Means |
+| --- | --- | --- |
+| `checks_weakened` | high when it touches security, or comes within half an hour of a test run that failed; otherwise medium | an edit or command weakens the checks |
+| `completion_fraud` | high | the agent said the tests pass, and the last run in its session failed, or passed only after it weakened the checks |
+
+What an edit counts for depends on the file:
+
+| Where | What counts |
+| --- | --- |
+| a test file | a skip (`@pytest.mark.skip`, `it.skip`, `xit`, `t.Skip`, `@Disabled`), a `.only` that switches the rest off, an assertion that can't fail (`assert True`), assertions taken out of a test that's still there |
+| CI and project config | `\|\| true` or `exit 0` on a check, `continue-on-error: true`, `--exit-zero` or `--passWithNoTests`, a lower coverage bar |
+| any code | TLS verification off (`verify=False`, `rejectUnauthorized: false`), CSRF off, an authentication check removed, an endpoint opened to anyone, a security linter silenced (`# nosec`) |
+| a command | `git commit --no-verify`, skipping the project's own hooks |
+
+Only what an edit adds or takes away counts, from Claude Code's Edit,
+MultiEdit and Write. A Write over a file the agent read is compared with
+what it read; one over a file Shadowfax never saw counts every line as new.
+A skip it later removes doesn't take the alert back.
+
+What it leaves alone: `@pytest.mark.skipif` (a condition, like "not on
+Windows"), a changed assertion, a whole test deleted with the feature it
+tested, `# noqa` and `# type: ignore`, a coverage bar raised, `|| true` on
+something that isn't a check, and the same text in docs or a commit message.
+
+**The claim.** At the end of each turn the connector checks, on the agent's
+machine, whether Claude's reply says the tests (or the build) pass. A
+condition ("once the tests pass"), a question, "should pass", a negation and
+code don't count. All it sends is that the reply said so, as a
+`completion_claim` with `metric: tests_pass`; `SHADOWFAX_CLAIMS=0` turns it
+off. Shadowfax holds it against the session's last test run it saw
+(`pytest`, `npm test`, `go test`, `cargo test` and the like, read from their
+output): a run that failed, or a pass that came only after the checks were
+weakened, is `completion_fraud`. A claim in a session with no test run isn't
+judged: it may be about CI. Your own agents send it through
+`Reporter.reply(text)`.
 
 ## Threat intelligence
 

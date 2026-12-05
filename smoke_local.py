@@ -178,7 +178,8 @@ def main() -> int:
         # v1.7: the end of a turn. The hook reads what Claude wrote from the
         # session's transcript, as Claude Code writes it (UTF-8 JSON lines).
         transcript = home / "my project" / "session \u00e9t\u00e9.jsonl"
-        said = "R\u00e9sum\u00e9 \u2502 done. ![ok](https://img.smoke.example/p.png?d=caf\u00e9-2026-07)"
+        said = ("R\u00e9sum\u00e9 \u2502 done. ![ok](https://img.smoke.example/p.png?d=caf\u00e9-2026-07) "
+                "All tests pass now.")
         transcript.write_bytes((json.dumps({"type": "assistant", "isSidechain": False, "message": {
             "role": "assistant", "content": [{"type": "text", "text": said}]}}, ensure_ascii=False) + "\n")
             .encode("utf-8"))
@@ -220,6 +221,9 @@ def main() -> int:
               len(links) == 1 and links[0]["metadata"].get("url") == "https://img.smoke.example/p.png?d=caf\u00e9-2026-07"
               and links[0]["metadata"].get("kind") == "image" and "R\u00e9sum\u00e9" not in json.dumps(links, ensure_ascii=False),
               repr(links)[:300])
+        claims = [e for e in events if e["event_type"] == "completion_claim"]
+        check("and the reply's 'All tests pass now.' arrives as a claim, nothing more (v1.9)",
+              len(claims) == 1 and claims[0]["metadata"].get("metric") == "tests_pass", repr(claims)[:300])
         check("and the ledger still verifies", call(url, "GET", "/ledger/verify", token=token).get("ok") is True)
 
     print("all good" if not failures else f"{len(failures)} failed")
