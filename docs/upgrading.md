@@ -86,6 +86,7 @@ python shadowfax_agent.py claude-code --write ~/.claude/settings.json
 | 0.48 | Memory files: the `InstructionsLoaded` hook |
 | 1.3 | MCP servers' tool lists: the `SessionStart` hook |
 | 1.4 | Agents changing their own settings: `PreToolUse` for edits and commands, `ConfigChange`, `SessionEnd` |
+| 1.7 | Links and images in replies: the `Stop` hook |
 
 ## Your policy
 

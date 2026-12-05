@@ -113,10 +113,22 @@ commands, adding a hook of its own. So the hooks also watch those files (see
   `SHADOWFAX_CONFIG_SNAPSHOT=0` turns this off.
 - `SessionEnd` marks where each session ends on the agent's timeline.
 
-If you set up the hooks before v1.4, run the `claude-code --write` command
+**Links in its replies.** An agent can leak through what it writes as well
+as what it runs: a markdown image in a reply whose URL carries something it
+read is fetched by the app showing the reply, with nobody clicking (see
+[Data hidden in replies](detection.md#data-hidden-in-replies)). So at the end
+of each turn the `Stop` hook reads what Claude wrote since the last turn from
+the session's transcript, on the agent's machine, and sends only the links
+and images in it that could carry something: ones with a query string, a
+fragment, a long path, or a secret (masked like anywhere else). The reply
+itself is never sent. Links inside code blocks aren't shown as links, so
+they're left out, and so are local addresses like `localhost`. Each link is
+sent once per session. `SHADOWFAX_REPLY_LINKS=0` turns this off.
+
+If you set up the hooks before v1.7, run the `claude-code --write` command
 again to add the new ones (`PreToolUse` for the Agent tool and for edits and
 commands, `SubagentStop`, `InstructionsLoaded`, `SessionStart`,
-`ConfigChange` and `SessionEnd`).
+`ConfigChange`, `SessionEnd` and `Stop`).
 
 ![A Claude Code session reading a poisoned changelog and then running the curl it asked for, as alerts in Shadowfax](screenshots/claude-code.png)
 
@@ -162,6 +174,11 @@ returned is scanned like any other result. `sfx.tool_call(...)`,
 `sfx.tool_result(...)` and `sfx.manifest(...)` are there for anything the
 decorator doesn't fit.
 
+If your agent writes answers that something shows as markdown (a chat window,
+a ticket, a Slack message), pass each answer to `sfx.reply(text)`. Only the
+links and images in it that could carry data are sent, never the text, and
+Shadowfax checks them the same way as Claude Code's.
+
 ### What it promises
 
 - **It never gets in the agent's way.** Shadowfax watches, it doesn't block. The
@@ -175,7 +192,9 @@ decorator doesn't fit.
   file, so give each agent its own key. A key can only send events, and each
   one has an ingest budget.
 - **It sends what the tools did, not what you asked.** Your prompts and the
-  model's replies are not reported.
+  model's replies are not reported. From a reply, only the links and images
+  that could carry data are sent (v1.7), so Shadowfax can tell when one
+  carries something the agent read.
 - **Secrets are masked before they're sent.** API keys, tokens, private keys
   and passwords in URLs are replaced with their kind and a fingerprint, so
   they never leave your machine. Shadowfax compares fingerprints to catch

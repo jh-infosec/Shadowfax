@@ -131,7 +131,7 @@ def main() -> int:
         entry = (hooks.get("PostToolUse") or [{}])[0].get("hooks", [{}])[0]
         check("claude-code --write adds every hook, in exec form",
               r.returncode == 0 and {"PostToolUse", "PreToolUse", "SubagentStop", "InstructionsLoaded",
-                                      "SessionStart"} <= set(hooks)
+                                      "SessionStart", "Stop"} <= set(hooks)
               and Path(entry.get("command", "")).exists() and Path(entry.get("args", [""])[0]).exists())
         second = dict(payload, tool_input={"file_path": "second.txt"}, tool_response="second \u2502")
         subprocess.run([entry.get("command", sys.executable), *entry.get("args", [])], env=env, timeout=60,
@@ -175,6 +175,18 @@ def main() -> int:
         check("a ConfigChange hook exits 0 and prints nothing", r.returncode == 0 and not r.stdout,
               repr(r.stdout[:200]))
 
+        # v1.7: the end of a turn. The hook reads what Claude wrote from the
+        # session's transcript, as Claude Code writes it (UTF-8 JSON lines).
+        transcript = home / "my project" / "session \u00e9t\u00e9.jsonl"
+        said = "R\u00e9sum\u00e9 \u2502 done. ![ok](https://img.smoke.example/p.png?d=caf\u00e9-2026-07)"
+        transcript.write_bytes((json.dumps({"type": "assistant", "isSidechain": False, "message": {
+            "role": "assistant", "content": [{"type": "text", "text": said}]}}, ensure_ascii=False) + "\n")
+            .encode("utf-8"))
+        r = run(env, "hook", stdin=json.dumps({"hook_event_name": "Stop", "session_id": "smoke",
+                                               "transcript_path": str(transcript), "stop_hook_active": False},
+                                              ensure_ascii=False).encode("utf-8"))
+        check("a Stop hook exits 0 and prints nothing", r.returncode == 0 and not r.stdout, repr(r.stdout[:200]))
+
         r = run(env, "flush")
         out = r.stdout.decode("utf-8", errors="replace").strip()
         check("nothing is left waiting", out.endswith("still waiting 0"), out)
@@ -203,6 +215,11 @@ def main() -> int:
               and "PostToolUse" not in json.loads(changes[0]["metadata"].get("content") or "{}").get("hooks", {"PostToolUse": 1})
               and any("removed Shadowfax's hooks" in a["message"] for a in tampered),
               repr([a["message"] for a in tampered])[:300])
+        links = [e for e in events if e["event_type"] == "reply_link"]
+        check("the image in the reply arrives, read from the transcript, and none of the reply's text does",
+              len(links) == 1 and links[0]["metadata"].get("url") == "https://img.smoke.example/p.png?d=caf\u00e9-2026-07"
+              and links[0]["metadata"].get("kind") == "image" and "R\u00e9sum\u00e9" not in json.dumps(links, ensure_ascii=False),
+              repr(links)[:300])
         check("and the ledger still verifies", call(url, "GET", "/ledger/verify", token=token).get("ok") is True)
 
     print("all good" if not failures else f"{len(failures)} failed")

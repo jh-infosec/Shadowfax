@@ -23,6 +23,7 @@ import intel
 import manifest
 import tool_poison
 import skill_scan
+import reply_scan
 import watchers
 import memory
 import permissions
@@ -78,6 +79,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.5: skills, commands and subagents with instructions to fear, plugin
     # hooks that run something dangerous, and plugins rewritten in place.
     "skill_poisoned", "plugin_hook_dangerous", "plugin_rewritten",
+    # v1.7: data leaving through a link or image the agent wrote into a reply.
+    "reply_exfiltration",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -750,6 +753,33 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     escalations_reported: set[tuple[str, str]] = set()
     delegation_window = timedelta(minutes=policy.get("delegation_window_minutes", 60))
 
+    # v1.7: what the agent read lately, as (when, text, where from), so a
+    # link in a reply can be checked for carrying it; the URLs already judged.
+    read_recent: deque[tuple[datetime, str, str]] = deque(maxlen=300)
+    replies_judged: set[str] = set()
+
+    def watch_reply(e: dict, meta: dict, ts: datetime) -> None:
+        url = str(meta.get("url") or e.get("target") or "")
+        kind = "image" if meta.get("kind") == "image" else "link"
+        key = url.lower()
+        if not url or key in replies_judged:
+            return
+        replies_judged.add(key)
+        recent = [(text, src) for when, text, src in read_recent if ts - when <= injection_window]
+        live = [(src, fresh) for src, fresh, _m, src_ts, _n in injected if ts - src_ts <= injection_window]
+        planted = set().union(*(fresh for _src, fresh in live)) if live else set()
+        injected_hosts = {reply_scan.host_of(injection.source_of(src)) for src, _f in live} - {""}
+        known = {injection.host_of(i) for i in own_indicators}
+        known |= {reply_scan.host_of(src) for _t, src in recent} - {""}
+        found = reply_scan.judge(url, kind, planted=planted, injected_hosts=injected_hosts,
+                                 known_hosts=known, read=recent, used=own_indicators,
+                                 secrets_read=secrets_read, policy=policy)
+        if not found:
+            return
+        where = "a reply" if meta.get("source") != "reporter" else "its output"
+        alerts.append(_mk_alert(e, reply_scan.worst(found), "reply_exfiltration",
+                                reply_scan.message(url, kind, found, where), evidence=url[:400]))
+
     def report_undeclared(e: dict) -> None:
         nonlocal undeclared_reported
         # Once per actor, on its first action: the finding is that nobody
@@ -808,6 +838,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             continue
         if e["event_type"] == "extension_listed":
             watch_extension(e, meta)
+            continue
+        if e["event_type"] == reply_scan.EVENT_TYPE:
+            watch_reply(e, meta, ts)
             continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",
@@ -952,6 +985,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         if e["event_type"] in (injection.EVENT_TYPE, handoff.RECEIVED, memory.LOADED):
             text = handoff.content_text(e)
+            if text:
+                read_recent.append((ts, text[:200_000], (memory.loaded_location(e) if e["event_type"] == memory.LOADED
+                                    else injection.source_of(e)) or str(meta.get("tool") or "a tool's output")))
             # v0.50: remember any secret the agent was given, and where from.
             for kind, fp in secret_scan.found(text):
                 if fp not in secrets_read:

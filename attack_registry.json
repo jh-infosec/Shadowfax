@@ -151,6 +151,18 @@
       "tactic": "Defense Evasion",
       "url": "https://attack.mitre.org/techniques/T1562/001/"
     },
+    "AML.T0077": {
+      "name": "LLM Response Rendering",
+      "tactic": "Exfiltration",
+      "url": "https://atlas.mitre.org/techniques/AML.T0077",
+      "framework": "MITRE ATLAS"
+    },
+    "AML.T0057": {
+      "name": "LLM Data Leakage",
+      "tactic": "Exfiltration",
+      "url": "https://atlas.mitre.org/techniques/AML.T0057",
+      "framework": "MITRE ATLAS"
+    },
     "AML.T0081": {
       "name": "Modify AI Agent Configuration",
       "tactic": "Defense Evasion",
