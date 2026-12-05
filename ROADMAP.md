@@ -473,5 +473,17 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       image in an agent's reply carrying a secret, something it read, or an
       address an injection planted, from a `Stop` hook that sends only the
       links, never the reply.
+- [x] Agents abusing business logic (`v1.8.0`): `object_probing` for an agent
+      walking through object ids nobody gave it (BOLA/IDOR), and
+      `value_tampered` for one changing a price, discount, role, balance or
+      payment state the API told it.
+- [ ] Looks done, isn't done (`v1.9`): an agent weakening the checks so its
+      work passes (skipped tests, deleted assertions, `|| true` in CI, a
+      lowered coverage bar, a security check taken out), and saying the tests
+      pass when the last run failed, flagged on the agent's machine so the
+      reply still never leaves it.
+- [ ] A second opinion on each alert: the optional assistant tries to argue
+      the alert is harmless from its evidence, shown beside it. Advice only;
+      the detectors stay deterministic and nothing is muted for you.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

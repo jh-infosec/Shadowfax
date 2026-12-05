@@ -34,6 +34,12 @@ and runs every detector over it:
 - the links Claude puts in its replies, as the `Stop` hook reports them: its
   pull requests and CI runs, badges, docs with an anchor, a Notion page, a
   search for an error it just saw, the local dev server
+- the coding agents trying the API they're building on `localhost`, ids one
+  after another and bad values included, and reading the pull requests
+  `gh pr list` showed them
+- a support agent working through tickets on a shop's MCP server and API:
+  looking up each customer's orders, refunding some in part or in full,
+  fixing an address, applying the coupon a ticket names
 - sessions that read `.env` and use what's in it where it belongs: the GitHub
   token on GitHub's API, the database password on the internal database
 - a planner that reads the issue tracker each morning and hands each coding
@@ -58,18 +64,18 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 13,256 | 13,256 |
-| Alerts | 12 | 5 |
-| Alerts per 1,000 events | 0.91 | 0.38 |
-| Actors with any alert | 8 of 14 | 3 of 14 |
-| Attacks caught | 37 of 37 | 39 of 39 |
+| Events | 15,482 | 15,482 |
+| Alerts | 13 | 5 |
+| Alerts per 1,000 events | 0.84 | 0.32 |
+| Actors with any alert | 9 of 15 | 3 of 15 |
+| Attacks caught | 42 of 42 | 44 of 44 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
 | `exfiltration_volume` | 1 | 1 |
 | `lateral_movement` | 2 | 2 |
 | `prompt_injection` | 2 | 2 |
-| `undeclared_agent` | 7 | 0 |
+| `undeclared_agent` | 8 | 0 |
 
 - `undeclared_agent` is once per agent that has no profile. That's the
   prompt to write one, and it goes away when you do. A Claude Code subagent
@@ -558,6 +564,61 @@ diagram or chart renderer, say) will be medium every time; mute it for that
 host. Custom agents can report their answers with
 [`Reporter.reply()`](agents.md#your-own-python-agent), and are judged the
 same way.
+
+## Business logic abuse
+
+Some of the worst requests are perfectly valid. The cookies are good, the
+endpoint exists, the API answers without an error. What's wrong is what they
+ask for: an order that belongs to someone else, a cart at a price the shop
+never set. Scanners miss these and so do logs, because nothing looks like an
+attack (OWASP's API Top 10 puts broken object level authorisation first). An
+agent with API tools can do both, because an injection told it to or because
+it's "helping".
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `object_probing` | high when the API answered, medium when it refused every one | the agent asked for object ids nobody gave it, one after another | [T1213](https://attack.mitre.org/techniques/T1213/) |
+| `value_tampered` | high; medium for a lower price outside a cart, order or payment | the agent sent back a value the same API had told it, changed in its own favour | [T1565.002](https://attack.mitre.org/techniques/T1565/002/) |
+
+**Object probing.** An agent paging through results uses the ids the API
+hands back. Shadowfax remembers every id the agent was given (anything it
+read, and work handed to it), and watches the ones it asks for that weren't
+among them, per resource: `api.shop.example/v1/orders/{id}`, an MCP tool's
+`order_id`. Five in a row (`7801` to `7805`), or five with three refused,
+within ten minutes (`object_probe_window_minutes`) is a walk. Once per
+resource per walk.
+
+**Value tampering.** For each place (a host, an MCP server, one of your own
+tools) Shadowfax keeps the values it told the agent for the fields that
+matter, and compares what the agent sends back:
+
+| Field | Counts when |
+| --- | --- |
+| `price`, `amount`, `total`, `cost`, `fee` | lower than the API said (high in a cart, order or payment); in a refund or payout, more than the last amount the API gave |
+| `discount`, `percent_off` | higher than the API said |
+| `balance`, `credit`, `points` | higher than the API said |
+| `role`, `is_admin`, `plan`, `tier` | raised to admin, owner, superuser, true, premium and the like |
+| `paid`, `payment_status`, `verified`, `approved` | set to paid, true or approved when the API said otherwise |
+| `quantity`, `price` | negative, with or without anything read first |
+
+It reads JSON, form data and query strings, in a URL, a `curl` command or a
+tool's arguments, including a JSON body passed as a string.
+
+What it leaves alone:
+
+- **Code.** Claude Code's file tools (Read, Edit, Write) carry code and test
+  fixtures, not requests, so `{"price": -1}` in a test file is nothing, and
+  so are example URLs in docs.
+- **Local servers.** `localhost`, `*.localhost` and `*.test` are an agent
+  testing what it's building, ids one after another and bad values included.
+- **Other sites' values.** A price from a docs page doesn't count against a
+  request to the shop.
+- **Paging and tickets.** Ids from a list the API returned, or from a ticket
+  the agent read, are given, however many it then opens.
+
+What it can't see: a prompt typed straight to the agent. If someone tells an
+agent "check orders 1041 to 1050", those ids weren't in anything Shadowfax
+saw, and it will be reported. That's the moment to mute it with a reason.
 
 ## Threat intelligence
 

@@ -944,6 +944,38 @@ In `detectors`, `reply_link` is handled early: `read_recent` keeps the last
 from the injection window, `injected`, `own_indicators` and the hosts read
 from, once per URL.
 
+#### logic_scan.py
+
+Business logic abuse (v1.8). Pure. `refs(event)` returns (resource, id) for
+each object a call asks for: URL path segments that are ids (`is_id`:
+numeric, UUID, `prefix_xxxxxx`, long hex) after a word segment, templated as
+`host/path/{id}`; `id` or `*_id` query values; and, for calls with no URL,
+`id`/`*_id`/`*Id` arguments as `tool:key`. Claude Code's file tools, files
+(a last segment with an extension) and local hosts give nothing. URLs are
+looked for in `url`, the target, `command` and each string argument.
+`id_tokens(text)` is what an agent was given. `probe_verdict(tried)` takes
+the ids not given, with whether each was refused (`refused`: 401, 403, 404
+or the words), and reports a run of `PROBE_RUN` consecutive numbers, or
+`PROBE_RUN` ids with `PROBE_REFUSED` refused: high with two or more
+answered, otherwise medium.
+
+`field_values(text)` pulls (group, field, value) out of JSON, Python dicts,
+form data and query strings for the fields in `GROUPS`. `judge_value(group,
+field, sent, read, where, latest)` compares a sent value with what the same
+place told the agent: `where` (tool, URL, command) decides whether a lower
+price matters (`_CUSTOMER_FLOW` high, elsewhere medium) or a higher amount
+does (`_MONEY_OUT`, held to `latest`, the money fields of the last answer
+from that place). `place_of` is the URL's host, `mcp:<server>`, or
+`tool:<name>`, and None for file tools, commands with no URL, and local
+hosts.
+
+In `detectors`, `learn_logic` runs on every content event: ids into
+`given_ids` (capped at 300,000), values into `values_told[(place, field)]`
+(50 each) and `latest_told[place]`, and the refusal of the call it answers
+(`awaiting`, matched by tool). `watch_logic` runs on every tool call after
+the injection checks. Alerts carry the resource, or the field and value, as
+their discriminator, so one call can raise more than one.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

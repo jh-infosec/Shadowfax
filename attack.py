@@ -83,6 +83,11 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "plugin_rewritten": ["AML.T0110", "T1554"],
     # v1.7: a link or image in a reply carrying data out.
     "reply_exfiltration": ["AML.T0077", "AML.T0057"],
+    # v1.8: business logic. Walking object ids is collecting what isn't the
+    # agent's (OWASP API1, BOLA); a changed price or role is data manipulated
+    # in transit.
+    "object_probing": ["T1213"],
+    "value_tampered": ["T1565.002"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They
