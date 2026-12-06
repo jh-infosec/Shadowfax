@@ -31,6 +31,7 @@ Usage:
     python cli.py alerts --severity critical --json
     python cli.py incidents --json
     python cli.py explain incident <id>
+    python cli.py second-opinion <alert id>            # the case that it's harmless
     python cli.py search "critical destructive actions by ai agents"
     python cli.py check --severity critical      # exit 1 if any match
     python cli.py permissions recon-agent-3 --tool nc   # exit 1 if outside
@@ -482,6 +483,15 @@ def cmd_explain(client: Client, args, out) -> int:
     return EXIT_OK
 
 
+def cmd_second_opinion(client: Client, args, out) -> int:
+    """The case that one alert is harmless (v1.10). Read-only."""
+    result = client.call("GET", f"/alerts/{args.alert_id}/second-opinion")
+    emit(out, result, args.json,
+         lambda o, v: print(f"[{v.get('source')}] case for harmless: {v.get('strength')}\n"
+                            f"{v.get('narrative', '')}", file=o))
+    return EXIT_OK
+
+
 def cmd_notes(client: Client, args, out) -> int:
     """An alert's or incident's case notes (v0.35); with --add, write one.
     Notes are append-only, so there is no edit or delete here either."""
@@ -902,6 +912,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("kind", choices=["alert", "incident"])
     sp.add_argument("target_id")
 
+    sp = sub.add_parser("second-opinion", help="the case that an alert is harmless, and what's against it")
+    sp.add_argument("alert_id")
+
     sp = sub.add_parser("notes", help="an alert's or incident's case notes; --add to write one")
     sp.add_argument("kind", choices=["alert", "incident"])
     sp.add_argument("target_id")
@@ -970,7 +983,7 @@ def build_parser() -> argparse.ArgumentParser:
 COMMANDS = {
     "status": cmd_status, "login": cmd_login, "ingest": cmd_ingest,
     "alerts": cmd_alerts, "check": cmd_check, "incidents": cmd_incidents,
-    "explain": cmd_explain, "notes": cmd_notes, "search": cmd_search, "actors": cmd_actors,
+    "explain": cmd_explain, "second-opinion": cmd_second_opinion, "notes": cmd_notes, "search": cmd_search, "actors": cmd_actors,
     "digest": cmd_digest, "verify": cmd_verify, "lockouts": cmd_lockouts, "subjects": cmd_subjects,
     "forwarding": cmd_forwarding,
     "export": cmd_export, "permissions": cmd_permissions,

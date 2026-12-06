@@ -280,6 +280,13 @@ export function explainAlert(id) {
   return request(`/alerts/${encodeURIComponent(id)}/explain`);
 }
 
+// A second opinion (v1.10): the case that the alert is harmless, with
+// `points` ({side: "harmless" | "against", text}) and `strength` ("weak",
+// "moderate" or "strong"). Read-only like explain: it mutes nothing.
+export function secondOpinion(id) {
+  return request(`/alerts/${encodeURIComponent(id)}/second-opinion`);
+}
+
 // Case notes (v0.35). kind is "alert" or "incident". Append-only: there is no
 // edit or delete, on the server or here.
 export function getNotes(kind, id) {

@@ -483,8 +483,10 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       taken out, `--no-verify`), and `completion_fraud` for saying the tests
       pass when the last run failed, flagged on the agent's machine so the
       reply still never leaves it.
-- [ ] A second opinion on each alert: the optional assistant tries to argue
-      the alert is harmless from its evidence, shown beside it. Advice only;
-      the detectors stay deterministic and nothing is muted for you.
+- [x] A second opinion on each alert (`v1.10.0`): the case that it's
+      harmless, what cuts against it, and how strong the case is, from
+      Shadowfax's own records, written by the assistant when a model is
+      configured. Advice only; the detectors stay deterministic and nothing
+      is muted for you.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

@@ -44,6 +44,35 @@ Anything the monitored agent reported about itself is marked as untrusted in the
 prompt, and since the assistant can't take any action, a prompt injection could
 at worst produce a wrong explanation.
 
+**A second opinion.** Next to the explanation, **Second opinion: argue it's
+harmless** makes the strongest honest case that the alert is a false
+positive, says what cuts against that case, and how strong the case is (weak,
+moderate or strong). It's the other half of an argument the detectors had
+with themselves, for you to weigh: a team building an AI pen tester found
+that a second agent whose only job was to disprove each finding was what cut
+their false positives most. Here it never mutes, acknowledges or closes
+anything. `python cli.py second-opinion <alert id>` asks for one from a
+terminal.
+
+It argues from facts Shadowfax already has, worked out from its own records:
+
+| For harmless | Against |
+| --- | --- |
+| what would make this kind of alert harmless, and what to check | it's critical |
+| the agent had used this target before | it's part of a kill chain, or an incident with other kinds of alert |
+| the same alert on this agent was acknowledged or muted before | instructions aimed at an AI reached the agent in the hour before |
+| no other alert on the agent within an hour either side | for something the agent did, nothing says what it's for |
+| a mute rule already covers this kind of alert for other actors | |
+| another tool reported it and didn't verify it | |
+
+The case is weak when anything is against it, strong when three or more
+things point to harmless and nothing against, and moderate otherwise. That's
+how strong the case is, not a verdict. With a model configured, the model
+writes the case from the same facts and the alert's evidence (fenced as
+untrusted, like any explanation: an agent arguing for its own innocence isn't
+evidence of it), and says how strong it is; the facts are listed under it.
+Without one, the facts are the answer.
+
 The same assistant handles **natural language search**. Type something like
 "critical destructive actions by AI agents last week" and it translates that
 into a filter. Every value is checked against the real severities, actor types

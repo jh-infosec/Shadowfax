@@ -15,7 +15,10 @@ const SOURCE_LABEL = {
   deterministic_fallback: () => "Generated from alert data (model unavailable)",
 };
 
-export default function Explanation({ fetcher, label = "Explain this finding" }) {
+const DEFAULT_FOOT = "The assistant explains findings for an analyst. It never creates, closes or acts on an alert: you decide what to do.";
+
+export default function Explanation({ fetcher, label = "Explain this finding", foot = DEFAULT_FOOT,
+                                      className = "" }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -33,7 +36,7 @@ export default function Explanation({ fetcher, label = "Explain this finding" })
   };
 
   return (
-    <div className="explanation">
+    <div className={`explanation ${className}`.trim()}>
       {!result && (
         <button className="btn explain-btn" onClick={run} disabled={loading}>
           {loading ? "Thinking…" : `✦ ${label}`}
@@ -46,15 +49,27 @@ export default function Explanation({ fetcher, label = "Explain this finding" })
             <span className="explanation-badge">
               {(SOURCE_LABEL[result.source] || (() => result.source))(result.model)}
             </span>
+            {result.strength && (
+              <span className={`strength-badge strength-${result.strength}`}
+                    title="How strong the case for harmless is. Not a verdict.">
+                case for harmless: {result.strength}
+              </span>
+            )}
             <button className="explain-regenerate" onClick={run} disabled={loading}>
               {loading ? "…" : "↻ regenerate"}
             </button>
           </div>
           <div className="explanation-text">{result.narrative}</div>
-          <div className="explanation-foot">
-            The assistant explains findings for an analyst. It never creates,
-            closes or acts on an alert — you decide what to do.
-          </div>
+          {result.source === "llm" && result.points && result.points.length > 0 && (
+            <ul className="opinion-points" aria-label="What Shadowfax checked">
+              {result.points.map((p, i) => (
+                <li key={i} className={`opinion-${p.side}`}>
+                  <span className="opinion-side">{p.side === "harmless" ? "for" : "against"}</span> {p.text}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="explanation-foot">{foot}</div>
         </div>
       )}
     </div>

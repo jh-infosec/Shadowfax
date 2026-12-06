@@ -90,7 +90,8 @@ block anything.
   edit, a deletion or a reordering is detectable, and old events can be
   archived without breaking the chain.
 - **Works for a team.** Live dashboard, case notes, an optional assistant that
-  explains alerts in plain English, roles, two-factor sign-in, a desktop app,
+  explains alerts in plain English and argues the case that one is harmless,
+  roles, two-factor sign-in, a desktop app,
   a command line, and alerts sent on to a SIEM.
 - **Runs anywhere.** SQLite with no setup or PostgreSQL, a signed image on
   ghcr.io, a one-command production setup with HTTPS, and a double-click start
@@ -109,8 +110,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,465 API checks on SQLite and again on
-  PostgreSQL, 101 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,479 API checks on SQLite and again on
+  PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -179,7 +180,7 @@ There's more in [the tour](docs/tour.md).
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
 | [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, business logic abuse, checks weakened, threat intelligence, muting false positives, other tools' findings, SIEMs |
-| [Investigating](docs/investigation.md) | Case notes and the investigation assistant |
+| [Investigating](docs/investigation.md) | Case notes, the investigation assistant and its second opinion |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
 | [Deployment](docs/deployment.md) | PostgreSQL and HTTPS on a server, backups, upgrades |
@@ -220,28 +221,27 @@ Shadowfax is meant to help analysts, not replace them.
 Detection is deterministic and driven by policy. Every rule is written out in
 one file, where the policy controls it and the tests can check it.
 
-Language models are only used to explain and summarise. They're never the
-security boundary.
+Language models are only used to explain, summarise and argue. They're
+never the security boundary.
 
 ## Roadmap
 
 Shadowfax 1.0 is the first stable release: everything on the plan for it is
-done, and every CI job passes on Linux and on Windows. Next is a second
-opinion on each alert from the assistant, and a signed Windows installer
-once SignPath approves the project. The history is in
+done, and every CI job passes on Linux and on Windows. Next is a signed
+Windows installer, once SignPath approves the project. The history is in
 [CHANGELOG.md](CHANGELOG.md), the plan in [ROADMAP.md](ROADMAP.md), and
 [Upgrading](docs/upgrading.md) covers moving between versions. The most
 recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.3 | Poisoned MCP tools: instructions hidden in tool descriptions, and rug pulls |
 | 1.4 | Agents turning off what watches them, and going quiet afterwards |
 | 1.5 | Poisoned skills, commands, subagents and plugins |
 | 1.6 | The agent's settings, skills and plugins on its page, a new act in the scripted attack, fresh screenshots |
 | 1.7 | Data hidden in replies: links and images that carry what the agent read |
 | 1.8 | Agents abusing business logic: walking object ids, and prices, roles and refunds changed in their favour |
 | 1.9 | Looks done, isn't done: checks weakened so the work passes, and "the tests pass" when they didn't |
+| 1.10 | A second opinion on each alert: the case that it's harmless, and what's against it |
 
 ## Licence
 

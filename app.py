@@ -69,12 +69,13 @@ import throttle
 import totp
 import tickets
 import skill_scan
+import second_opinion
 import timeutil
 import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1249,6 +1250,28 @@ def explain_alert(alert_id: str, identity: dict = Depends(require_role("viewer")
         events = db.get_events_for_actor(conn, alert["actor_id"])
     brief = assistant.build_alert_brief(alert, events)
     return assistant.explain(brief)
+
+
+@app.get("/alerts/{alert_id}/second-opinion")
+def second_opinion_alert(alert_id: str, identity: dict = Depends(require_role("viewer"))):
+    """The case that one alert is harmless (v1.10): what points that way, what
+    cuts against it, and how strong the case is. Read-only, like explain: it
+    mutes, acknowledges and closes nothing. See second_opinion.py."""
+    with db.get_conn() as conn:
+        alert = db.get_alert(conn, alert_id)
+        if alert is None:
+            raise HTTPException(404, f"no alert with id '{alert_id}'")
+        events = db.get_events_for_actor(conn, alert["actor_id"])
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+        actor_alerts = db.query_alerts(conn, actor_id=alert["actor_id"], limit=100_000, suppressed="include")
+        rules = db.list_suppressions(conn)
+    incidents = correlate.correlate(actor_alerts, policy.get("correlation_window_minutes", 30),
+                                    policy.get("attack_chain_min_stages", 3))
+    declared = (permissions.resolve(alert["actor_id"], policy).profile is not None
+                if alert.get("actor_type") == permissions.GOVERNED_ACTOR_TYPE else None)
+    facts = second_opinion.facts(alert, events, actor_alerts, second_opinion.find_incident(alert, incidents),
+                                 declared, rules)
+    return assistant.second_opinion(assistant.build_alert_brief(alert, events), facts)
 
 
 @app.get("/healthz")

@@ -870,3 +870,16 @@ table.alert-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .map-detail { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: grid; gap: 4px; }
 .map-detail-head { font-family: var(--mono); }
 .map-message { color: var(--muted); white-space: pre-wrap; font-size: 12px; }
+
+/* A second opinion (v1.10): the case that an alert is harmless. */
+.second-opinion { margin-top: 10px; }
+.strength-badge {
+  font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 10px;
+  border: 1px solid var(--border); color: var(--muted); margin-left: 8px;
+}
+.strength-weak { color: var(--crit, #f87171); border-color: currentColor; }
+.strength-moderate { color: var(--med, #fbbf24); border-color: currentColor; }
+.strength-strong { color: var(--ok, #4ade80); border-color: currentColor; }
+.opinion-points { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
+.opinion-side { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
+.opinion-against .opinion-side { color: var(--crit, #f87171); }
