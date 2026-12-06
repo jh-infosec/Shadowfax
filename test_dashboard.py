@@ -297,6 +297,26 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
         check("the filter checks had rows to work with", False,
               "no rows were rendered, so filtering could not be tested")
 
+    # -- a second opinion on an alert (v1.10) --------------------------------
+    # The scripted attack's shopping agent: its price change sits in an
+    # incident with the walk through other customers' orders, so the case
+    # for harmless has something against it.
+    search.fill("value_tampered")
+    page.wait_for_timeout(1200)
+    page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()
+    page.wait_for_selector(".explain-modal", timeout=10000)
+    page.click(".explain-modal .second-opinion .explain-btn")
+    page.wait_for_selector(".explain-modal .second-opinion .strength-badge", timeout=15000)
+    opinion = page.inner_text(".explain-modal .second-opinion")
+    check("an alert's second opinion argues it's harmless, says what's against that, and how strong the case is",
+          "case for harmless: weak" in opinion and "For harmless:" in opinion and "Against:" in opinion
+          and "object_probing" in opinion and "mutes, closes and decides nothing" in opinion,
+          opinion[:200].replace("\n", " "))
+    page.click(".explain-modal .drawer-close")
+    page.wait_for_timeout(400)
+    search.fill("")
+    page.wait_for_timeout(1200)
+
     # -- declared permissions, beside what the agent did (v0.16) ------------
     # An alert reading "outside declared permissions" is half an answer until
     # the declaration is on screen next to it. recon-agent-3 is in the bundled

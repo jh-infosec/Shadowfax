@@ -1004,6 +1004,32 @@ weakenings). The connector's `claims_tests_pass` (`_CLAIM` minus
 `_CLAIM_NOT` in the 40 characters before, code removed) runs on the turn's
 last message in `stop_events` and in `Reporter.reply`.
 
+#### second_opinion.py
+
+A second opinion (v1.10). Pure. `facts(alert, events, actor_alerts,
+incident, declared, rules)` works out, from Shadowfax's own records: how often
+the actor used the alert's target before it, earlier alerts of the same
+category and how many were acknowledged or muted, other alerts within an hour
+(not `CONTEXT` ones such as `undeclared_agent`), the incident it's in, prompt
+injection in the hour before, active mute rules for the category that don't
+match this actor, an unverified report from another tool, and whether a
+profile covers the actor. `points(facts)` turns them into sentences for
+harmless (starting with `DOUBTS[category]`: what would make it harmless and
+what to check) and against (critical, a kill chain or an incident with other
+kinds of alert, injection before, no profile for an `ACTIONS` category).
+`strength` is weak with anything against, strong with three or more for and
+nothing against, otherwise moderate. `narrative` writes them out;
+`parse_strength` reads a model's closing `Strength:` line.
+
+`GET /alerts/{id}/second-opinion` (viewer) builds the facts (the actor's
+alerts including muted ones, incidents correlated from them, the policy's
+profile, the mute rules) and calls `assistant.second_opinion(brief, facts)`,
+which returns the deterministic case without a model and otherwise asks the
+model to argue it, with `_SECOND_SYSTEM_PROMPT` and the facts fenced beside
+the evidence, falling back to the deterministic case on any error. The
+dashboard shows it under the explanation in the alert's modal;
+`cli.py second-opinion` prints it.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

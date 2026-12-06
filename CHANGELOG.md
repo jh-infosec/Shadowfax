@@ -1,5 +1,40 @@
 # Changelog
 
+## Version 1.10.0
+
+A second opinion.
+
+### What's new
+
+- **A second opinion on each alert.** Next to the explanation, **Second
+  opinion: argue it's harmless** makes the strongest honest case that the
+  alert is a false positive, says what cuts against it, and how strong the
+  case is: weak, moderate or strong. It argues from what Shadowfax's own
+  records say around the alert:
+  - **For harmless:** what would make this kind of alert harmless and what to
+    check, the target used before, the same alert acknowledged or muted
+    before, no other alert within an hour, a mute rule for this kind of alert
+    on other actors, another tool's unverified report.
+  - **Against:** critical, a kill chain or an incident with other kinds of
+    alert, instructions aimed at an AI in the hour before, no profile for an
+    agent that did something.
+
+  With a model configured, the model writes the case from the same facts,
+  with the evidence fenced as untrusted. It never mutes, acknowledges or
+  closes anything: `GET /alerts/{id}/second-opinion` is read-only.
+- **`python cli.py second-opinion <alert id>`** asks for one from a terminal.
+
+### Tested
+
+- 1,479 API checks, on SQLite and on PostgreSQL. The new ones cover each fact
+  and each point, how strong the case is, an undeclared agent counting only
+  for something it did, a reading for every category Shadowfax raises, the
+  endpoint (read-only, 404, signed out), the model writing the case and its
+  strength line, the fallback when the model fails, and the command line.
+- A new browser check: the second opinion on the scripted attack's price
+  change, weak, with the walk through other customers' orders against it.
+- 8 mutations to the new code, each caught.
+
 ## Version 1.9.0
 
 Looks done, isn't done.

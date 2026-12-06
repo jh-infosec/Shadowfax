@@ -27,6 +27,12 @@ export default function ExplanationModal({ alert, onClose }) {
           fetcher={() => api.explainAlert(alert.id)}
           label="Explain this alert"
         />
+        <Explanation
+          className="second-opinion"
+          fetcher={() => api.secondOpinion(alert.id)}
+          label="Second opinion: argue it's harmless"
+          foot="A second opinion makes the strongest honest case that this alert is harmless, so you can weigh both sides. It mutes, closes and decides nothing."
+        />
       </div>
     </>
   );

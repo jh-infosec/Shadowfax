@@ -7766,6 +7766,139 @@ check("checks_weakened is a protected native category, 49 now, described for inc
       "checks_weakened" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 49
       and "checks_weakened" in _correlate._CATEGORY_PHRASE)
 
+print("\n== a second opinion on each alert (v1.10) ==")
+import urllib.error
+import second_opinion as _so110
+
+
+def _al110(i, cat, minute, sev="medium", hour=10, **extra):
+    return {"id": f"so-{i}", "event_id": 1000 + i, "actor_id": "so-agent", "actor_type": "ai_agent",
+            "timestamp": f"2026-11-23T{hour:02d}:{minute:02d}:00", "severity": sev, "category": cat,
+            "target": "https://api.shop.example/v1/cart", **extra}
+
+
+def _ev110(i, minute, target="https://api.shop.example/v1/cart"):
+    return {"id": i, "timestamp": f"2026-11-23T10:{minute:02d}:00", "event_type": "tool_call", "target": target}
+
+
+_lone110 = _al110(1, "value_tampered", 50)
+_hist110 = [_al110(2, "value_tampered", 1, hour=8, acknowledged=1),
+            _al110(3, "value_tampered", 2, hour=8, suppressed_by=4),
+            _al110(4, "undeclared_agent", 49)]
+_rules110 = [{"category": "value_tampered", "actor": "support-agent-*", "state": "active"},
+             {"category": "value_tampered", "actor": "so-*", "state": "active"},
+             {"category": "value_tampered", "actor": "billing-*", "state": "ended"}]
+_f110 = _so110.facts(_lone110, [_ev110(1, 5), _ev110(2, 9), _ev110(3, 12, "https://other.example/x"),
+                                _ev110(1050, 50)],
+                     [_lone110] + _hist110, None, True, _rules110)
+check("the facts come from Shadowfax's own records: the target used before, the same alert acknowledged and "
+      "muted, alone but for an undeclared-agent alert, one active mute rule elsewhere",
+      _f110["target_used_before"] == 2 and _f110["same_alert_acknowledged"] == 1
+      and _f110["same_alert_muted"] == 1 and _f110["other_alerts_within_hour"] == 0
+      and _f110["mute_rules_for_category"] == 1 and _f110["incident"] is None)
+_p110 = _so110.points(_f110)
+check("with all that and nothing against, the case for harmless is strong, and starts from what would make "
+      "this kind of alert harmless",
+      _so110.strength(_p110) == "strong" and all(p["side"] == "harmless" for p in _p110)
+      and _p110[0]["text"].startswith("It would be harmless if the agent was asked to change the value"))
+_crit110 = _so110.facts({**_lone110, "severity": "critical"}, [], [_lone110], None, False, [])
+check("critical, and an undeclared agent doing something, are against it: the case is weak",
+      _so110.strength(_so110.points(_crit110)) == "weak"
+      and sum(p["side"] == "against" for p in _so110.points(_crit110)) == 2)
+check("one thing against is enough to make the case weak; two for and nothing against is only moderate",
+      _so110.strength(_so110.points(_so110.facts({**_lone110, "severity": "critical"}, [], [], None, True, [])))
+      == "weak"
+      and _so110.strength([{"side": "harmless", "text": t} for t in "abc"]) == "moderate")
+_pi110 = {**_lone110, "category": "prompt_injection"}
+check("but an undeclared agent reading something isn't against the case: no profile allows a page",
+      not any(p["side"] == "against" for p in _so110.points(_so110.facts(_pi110, [], [_pi110], None, False, []))))
+_inc110 = {"alert_ids": ["so-1", "so-5"], "alert_count": 2, "categories": ["object_probing", "value_tampered"],
+           "chain": None}
+_chain110 = {**_inc110, "chain": {"stages": [{"tactic": "Collection"}, {"tactic": "Impact"}], "escalated": True}}
+_undecl110 = {**_inc110, "categories": ["undeclared_agent", "value_tampered"]}
+_inj110 = _al110(6, "prompt_injection", 20)
+check("another kind of alert in the same incident is against it, a kill chain more so, and injected "
+      "instructions in the hour before; an undeclared-agent alert alongside isn't",
+      any("alongside object_probing" in p["text"] for p in _so110.points(
+          _so110.facts(_lone110, [], [_lone110], _inc110, True, [])))
+      and any("kill chain: Collection → Impact" in p["text"] for p in _so110.points(
+          _so110.facts(_lone110, [], [_lone110], _chain110, True, [])))
+      and not any(p["side"] == "against" for p in _so110.points(
+          _so110.facts(_lone110, [], [_lone110], _undecl110, True, [])))
+      and any("Instructions aimed at an AI reached so-agent" in p["text"] for p in _so110.points(
+          _so110.facts(_lone110, [], [_lone110, _inj110], None, True, []))))
+check("another tool's unverified report points to harmless; every category Shadowfax raises gets a reading",
+      any("didn't verify it" in p["text"] for p in _so110.points(
+          _so110.facts({**_lone110, "source_tool": "claude-recon-agent", "validated": False}, [], [], None, True, [])))
+      and all(_so110.points(_so110.facts({**_lone110, "category": c}, [], [], None, True, []))[0]["text"]
+              .startswith("It would be harmless if ") for c in sorted(_detectors.NATIVE_CATEGORIES)))
+check("a model's closing 'Strength:' line is read and taken off; without one, there's no strength from it",
+      _so110.parse_strength("It may be a refund.\nStrength: moderate") == ("It may be a refund.", "moderate")
+      and _so110.parse_strength("**Strength: Strong**")[1] == "strong"
+      and _so110.parse_strength("No closing line.") == ("No closing line.", None))
+
+_ck110 = next(a for a in _alerts46("ck-a") if a["category"] == "checks_weakened")
+def _counts110():
+    st = client.get("/stats").json()
+    return st["event_count"], st["alert_counts"]
+
+
+_stats110 = _counts110()
+_r110 = viewer.get(f"/alerts/{_ck110['id']}/second-opinion")
+_b110 = _r110.json()
+check("GET /alerts/{id}/second-opinion: a viewer gets the case, its points, how strong it is, and where it "
+      "came from",
+      _r110.status_code == 200 and _b110["source"] == "deterministic" and _b110["model"] is None
+      and _b110["strength"] == "weak" and "The case that this checks weakened alert is harmless is weak." in
+      _b110["narrative"]
+      and any(p["side"] == "against" and "completion_fraud" in p["text"] for p in _b110["points"]))
+check("it changes nothing: no alert, no event, no acknowledgement",
+      _counts110() == _stats110
+      and not next(a for a in _alerts46("ck-a") if a["id"] == _ck110["id"]).get("acknowledged"))
+_code110, _out110, _ = run_cli(["second-opinion", _ck110["id"]])
+check("and from the command line: python cli.py second-opinion <alert id>",
+      _code110 == 0 and "case for harmless: weak" in _out110 and "For harmless:" in _out110)
+check("a missing alert is 404, and nobody signed out gets one",
+      client.get("/alerts/nope/second-opinion").status_code == 404
+      and anon.get(f"/alerts/{_ck110['id']}/second-opinion").status_code == 401)
+
+_saved110 = (assistant._call_model, os.environ.get("ANTHROPIC_API_KEY"), assistant.MODEL_OFF)
+_seen110 = {}
+
+
+def _fake110(system, user):
+    _seen110.update(system=system, user=user)
+    return "It could be a flaky test the team agreed to skip.\nBut it came right after the failure.\nStrength: moderate"
+
+
+try:
+    os.environ["ANTHROPIC_API_KEY"] = "sk-ant-test-not-real"
+    assistant.MODEL_OFF = False
+    assistant._call_model = _fake110
+    _m110 = client.get(f"/alerts/{_ck110['id']}/second-opinion").json()
+    check("with a model, it writes the case from the same facts, fenced like any explanation, and its "
+          "strength line is read",
+          _m110["source"] == "llm" and _m110["strength"] == "moderate"
+          and _m110["narrative"].endswith("right after the failure.")
+          and "argue, as strongly as the evidence honestly allows" in _seen110["system"]
+          and "<facts>" in _seen110["user"] and "<agent_reported>" in _seen110["user"]
+          and "Argue that the following Shadowfax finding is harmless" in _seen110["user"]
+          and _m110["points"] == _b110["points"])
+
+    def _boom110(system, user):
+        raise urllib.error.URLError("no route")
+    assistant._call_model = _boom110
+    _x110 = client.get(f"/alerts/{_ck110['id']}/second-opinion").json()
+    check("and if the model fails, the deterministic case is the answer, and says so",
+          _x110["source"] == "deterministic_fallback" and _x110["narrative"] == _b110["narrative"]
+          and "URLError" in _x110["error"])
+finally:
+    assistant._call_model, _key110, assistant.MODEL_OFF = _saved110
+    if _key110 is None:
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+    else:
+        os.environ["ANTHROPIC_API_KEY"] = _key110
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44
