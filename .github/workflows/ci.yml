@@ -83,9 +83,9 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -124,7 +124,7 @@ jobs:
           SHADOWFAX_DATABASE_URL: postgresql://shadowfax:shadowfax-ci@localhost:5432/shadowfax_test
         run: python test_api.py
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -147,13 +147,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -184,14 +184,14 @@ jobs:
       matrix:
         language: [python, javascript-typescript]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: github/codeql-action/init@v3
+      - uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
 
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
 
@@ -201,9 +201,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -417,13 +417,13 @@ jobs:
       # Pages stay sandboxed by their own settings; see desktop/main.js.
       SFX_NO_SANDBOX: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -468,7 +468,7 @@ jobs:
         if: failure()
         run: tail -n 100 server.log
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux
           path: desktop/dist/*.AppImage
@@ -487,9 +487,9 @@ jobs:
         shell: bash
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -519,7 +519,7 @@ jobs:
           Write-Host "installed $($info.ProductName) $($info.ProductVersion)"
           if ($info.ProductName -ne "Shadowfax") { throw "the installed program doesn't say it's Shadowfax" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
           path: desktop/dist/Shadowfax-Desktop-*-win-x64.exe
@@ -537,13 +537,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -635,7 +635,7 @@ jobs:
         shell: pwsh
         run: Get-Content server.out, server.err -ErrorAction SilentlyContinue
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: server-bundle
           path: dist-server/Shadowfax-Server-*.zip
@@ -656,7 +656,7 @@ jobs:
       # v0.45: SignPath reads the unsigned installer from this run's artifacts.
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The release tag matches the desktop app's version
         env:
@@ -669,7 +669,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: installers
           merge-multiple: true
@@ -682,7 +682,7 @@ jobs:
       - name: Send the Windows installer to SignPath
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         id: unsigned
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-windows-unsigned
           path: installers/Shadowfax-Desktop-*-win-x64.exe
@@ -734,7 +734,7 @@ jobs:
       # stored anywhere; the signature says "this workflow, at this tag".
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: The release tag matches the version the code reports
         # A release called v0.17.0 must contain a Shadowfax that says 0.17.0 in
@@ -758,9 +758,9 @@ jobs:
         # Image names must be lowercase, and the repository is "Shadowfax".
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/shadowfax" >> "$GITHUB_ENV"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -768,7 +768,7 @@ jobs:
 
       - name: Work out the tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
           # v0.17.0 -> :0.17.0, :0.17 and :latest. A release ticked "Set as a
@@ -784,7 +784,7 @@ jobs:
 
       - name: Build and push
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
