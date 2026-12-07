@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 49 deterministic detectors, including
+- **Catches what matters for agents.** 50 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -66,10 +66,10 @@ block anything.
   the server is set up, before the tool is ever called, and so is a server
   quietly rewriting a tool you'd already trusted. For Claude Code this
   happens by itself when a session starts.
-- **Checks skills and plugins.** A skill, slash command or subagent with a
-  hidden comment, a secret sent somewhere, or an override in it, a plugin
-  hook that downloads and runs code, and an installed plugin rewritten on
-  disk without an update are all caught.
+- **Checks skills, plugins and instruction files.** A skill with a hidden
+  comment, a secret sent out or an override in it, a plugin hook that runs
+  downloaded code, a plugin rewritten on disk, and an AGENTS.md or CLAUDE.md
+  planted in Downloads are all caught.
 - **Notices an agent turning off what watches it.** Taking Shadowfax's
   hooks out of Claude Code's settings, approving its own commands, adding a
   hook of its own (what the Mini Shai-Hulud worm does), or touching
@@ -106,11 +106,11 @@ block anything.
   runner, an ops agent, a nightly backup and three people) it raises
   **0.83 alerts per 1,000 events** with the policy it ships with, and
   **0.32** once each agent has a profile, while catching all
-  46 attacks in the same run (48 with profiles). CI fails if either number gets
+  49 attacks in the same run (51 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,482 API checks on SQLite and again on
+- **Tests:** every push runs 1,496 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -179,7 +179,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, business logic abuse, checks weakened, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, business logic abuse, checks weakened, planted instruction files, threat intelligence, muting false positives, other tools' findings, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes, the investigation assistant and its second opinion |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -235,13 +235,13 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.5 | Poisoned skills, commands, subagents and plugins |
 | 1.6 | The agent's settings, skills and plugins on its page, a new act in the scripted attack, fresh screenshots |
 | 1.7 | Data hidden in replies: links and images that carry what the agent read |
 | 1.8 | Agents abusing business logic: walking object ids, and prices, roles and refunds changed in their favour |
 | 1.9 | Looks done, isn't done: checks weakened so the work passes, and "the tests pass" when they didn't |
 | 1.10 | A second opinion on each alert: the case that it's harmless, and what's against it |
 | 1.11 | The last four versions in the tour, clearer alert messages, and release notes for GitHub |
+| 1.12 | Planted instruction files: AGENTS.md and CLAUDE.md from Downloads, and ones that move the agent's API |
 
 ## Licence
 

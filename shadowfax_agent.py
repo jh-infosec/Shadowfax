@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -989,7 +989,7 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
             return []
         text = (read_file or read_memory_file)(path)
         meta = {k: v for k, v in common.items() if v is not None and k != "tool_use_id"}
-        meta.update({"file_path": path, "memory_type": payload.get("memory_type"),
+        meta.update({"file_path": path, "memory_type": payload.get("memory_type"), "cwd": payload.get("cwd"),
                      "load_reason": payload.get("load_reason"), "content": text if isinstance(text, str) else "",
                      "parent_file_path": payload.get("parent_file_path"),
                      "trigger_file_path": payload.get("trigger_file_path"),
@@ -1956,6 +1956,21 @@ def _enabled_plugins(cwd: str, home: Path | None = None) -> dict[str, bool]:
     return enabled
 
 
+INSTRUCTION_NAMES = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENT.md", "GEMINI.md", ".cursorrules",
+                     ".windsurfrules", ".clinerules")
+
+
+def instruction_files(cwd: str) -> list[Path]:
+    """The instruction files in `cwd` that coding agents read at start (v1.12)."""
+    root = Path(cwd)
+    out = [root / n for n in INSTRUCTION_NAMES] + [root / ".github" / "copilot-instructions.md"]
+    try:
+        out += sorted((root / ".cursor" / "rules").glob("*.mdc"))[:20]
+    except OSError:
+        pass
+    return [p for p in out if p.is_file()]
+
+
 def extension_files(cwd: str, home: Path | None = None) -> list[dict[str, Any]]:
     """Every skill, command, subagent and plugin hook file Claude Code would
     load in `cwd`: yours, the project's, and those of the plugins installed
@@ -1967,6 +1982,11 @@ def extension_files(cwd: str, home: Path | None = None) -> list[dict[str, Any]]:
                 [("command", p) for p in _md_files(root, "commands/**/*.md")] + \
                 [("agent", p) for p in _md_files(root, "agents/**/*.md")]:
             found.append({"kind": kind, "scope": scope, "path": path})
+    # v1.12: the instruction files any coding agent started here would follow,
+    # Claude Code's and other agents' (a planted AGENTS.md is aimed at Codex,
+    # but it's in the folder this agent works in too).
+    for path in instruction_files(cwd):
+        found.append({"kind": "instructions", "scope": "project", "path": path, "cwd": cwd})
     installed = _read_json(base / "plugins" / "installed_plugins.json").get("plugins")
     enabled = _enabled_plugins(cwd, home)
     for plugin_id, entries in sorted(installed.items()) if isinstance(installed, dict) else []:
@@ -2009,7 +2029,7 @@ def extension_events(agent_id: str, files: list[dict[str, Any]], task: str | Non
         fp = _file_digest(path)
         if fp is None:
             continue
-        name = path.parent.name if f["kind"] == "skill" else path.stem
+        name = path.parent.name if f["kind"] == "skill" else path.name if f["kind"] == "instructions" else path.stem
         meta = {k: v for k, v in f.items() if k != "path" and v is not None}
         meta.update({"name": name, "path": str(path), "fingerprint": fp,
                      "content": _read_config_text(path, EXTENSION_READ_LIMIT),

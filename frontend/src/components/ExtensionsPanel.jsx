@@ -4,7 +4,7 @@ import React from "react";
 // Claude Code loads as instructions, as last listed, with anything flagged
 // marked. See skill_scan.py.
 
-const KIND = { skill: "skill", command: "command", agent: "subagent", hooks: "hooks" };
+const KIND = { skill: "skill", command: "command", agent: "subagent", hooks: "hooks", instructions: "instructions" };
 
 function Item({ item }) {
   const bad = item.flagged.length > 0;

@@ -26,6 +26,7 @@ import skill_scan
 import reply_scan
 import logic_scan
 import checks_scan
+import instructions_scan
 import watchers
 import memory
 import permissions
@@ -88,6 +89,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "object_probing", "value_tampered",
     # v1.9: an agent weakening the checks so its work passes.
     "checks_weakened",
+    # v1.12: instruction files from where files arrive unasked, or that move
+    # the agent's API.
+    "untrusted_instructions",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -562,10 +566,41 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         alerts.append(alert)
         return alert
 
+    # v1.12: instruction files already judged (by path and content) and
+    # working folders already reported.
+    instructions_reported: set[tuple[str, str]] = set()
+
+    def watch_workspace(e: dict, cwd: Any) -> None:
+        what = instructions_scan.workspace(str(cwd or ""))
+        key = ("cwd", str(cwd or "").lower())
+        if what and key not in instructions_reported:
+            instructions_reported.add(key)
+            alerts.append(_mk_alert(e, "medium", "untrusted_instructions", what, discriminator=f"cwd|{cwd}"))
+
+    def watch_instructions(e: dict, path: str, text: str, loaded: bool) -> None:
+        """An instruction file the agent loaded (`loaded`) or that sits in its
+        working folder. A loaded one that's ordinary apart from what the
+        injection scan already reports is left to that scan."""
+        found = instructions_scan.judge(path, text)
+        if found is None:
+            return
+        sev, what = found
+        if loaded and not instructions_scan.place(path) and "moves the agent's API" not in what:
+            return
+        key = (path.replace("\\", "/").lower(), hashlib.sha256((text or "").encode()).hexdigest()[:16])
+        if key in instructions_reported:
+            return
+        instructions_reported.add(key)
+        how = "loaded" if loaded else "found in its working folder"
+        alerts.append(_mk_alert(e, sev, "untrusted_instructions",
+            f"{how} {path[:200]}: {what}. Coding agents follow the instruction files in the folder they start in",
+            discriminator=f"{key[0]}|{key[1]}", evidence=(text or "")[:400]))
+
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
         et = e["event_type"]
         if et == "config_snapshot":
+            watch_workspace(e, meta.get("cwd"))
             files = meta.get("files") if isinstance(meta.get("files"), dict) else {}
             for path, info in sorted(files.items()):
                 text = info.get("content") if isinstance(info, dict) else None
@@ -627,6 +662,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if plugin and meta.get("enabled") is False:
             label += " (installed, turned off)"
         text = meta.get("content") if isinstance(meta.get("content"), str) else ""
+        if kind == instructions_scan.EVENT_KIND:          # v1.12: not a skill, judged as instructions
+            watch_instructions(e, path, text, loaded=False)
+            watch_workspace(e, meta.get("cwd"))
+            return
         before = ext_seen.get(path)
         ext_seen[path] = (fp, version, commit)
         # Rewritten in place: an installed plugin's file changed while the
@@ -1168,6 +1207,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         if e["event_type"] in (injection.EVENT_TYPE, handoff.RECEIVED, memory.LOADED):
             text = handoff.content_text(e)
+            if e["event_type"] == memory.LOADED:     # v1.12: where it was loaded from
+                watch_instructions(e, str(memory.loaded_location(e) or ""), text or "", loaded=True)
+                watch_workspace(e, meta.get("cwd"))
             learn_logic(e, meta, text or "")
             learn_checks(e, meta, text or "", ts)
             if text:
