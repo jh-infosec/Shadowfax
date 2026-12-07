@@ -76,7 +76,7 @@ python noise.py --check   # what CI runs
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.83 | 0.32 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 51 of 51 | 53 of 53 |
+| Attacks caught | 55 of 55 | 57 of 57 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -772,6 +772,61 @@ How Shadowfax sees them:
   on its own, once per folder.
 
 Each file is reported once per version of what's in it.
+
+## A repository that runs code when it's opened
+
+A folder can run something the moment an agent, or the editor it works in,
+opens it, without anyone running a file on purpose. Three ways surfaced in
+2026:
+
+- **Its git config** ([GitSpawn](https://labs.cloudsecurityalliance.org/research/csa-research-note-gitspawn-ai-coding-agent-rce-20260903-cs/),
+  September 2026). A repository that arrives with its `.git` folder (a zip,
+  a shared drive, a USB stick; a clone never carries one) brings its own
+  `.git/config`. `core.fsmonitor` names a program git runs on every `git
+  status` and `git diff`, and coding agents run those as they start, before
+  anyone is asked anything. Shown in Claude Code, Codex, Cursor and five
+  other agents.
+- **Its VS Code tasks** ([Contagious Interview](https://about.gitlab.com/blog/how-to-detect-and-prevent-contagious-interview-ide-attacks/)).
+  `.vscode/tasks.json` can mark a task to run when the folder is opened
+  (`"runOptions": {"runOn": "folderOpen"}`). Fake job-interview repositories
+  use it to download and run their malware in VS Code and the agent editors
+  built on it.
+- **Its Claude Code settings** (Google's threat intelligence group, November
+  2026). A project's `.claude/settings.json` is committed with the code, and
+  its hooks run when Claude Code starts there. Attackers edited that file in
+  companies' repositories to install a backdoor for everyone who opened them.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `repo_autorun` | critical when what it runs downloads and runs code, reaches a bare IP or a paste site, sends secrets, or is JavaScript dressed as a font or an image; high for a program written inline or shipped in the repository, and for any program in `core.fsmonitor` | a repository's git config, folder-open task or Claude Code settings that runs something, or an agent setting one | [T1546](https://attack.mitre.org/techniques/T1546/), [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
+
+**What counts.** `core.fsmonitor` counts for any program but Watchman's own
+hook, since it runs on the commands agents run first. Other git settings that
+name a program (`diff.external`, a diff driver's `textconv`, a filter's
+`clean`, `smudge` and `process`, `core.pager`, `core.sshCommand`, the editor,
+`gpg.program`, `credential.helper`, an alias starting with `!`) count for what
+they run: git-lfs, delta and an ssh key are what those settings are for. A
+task that runs when the folder opens counts the same way, with the tasks it
+starts first (`dependsOn`): starting a build or a watcher on open is ordinary,
+and VS Code's own repositories do it. For Claude Code's settings, every hook,
+the status line and the helper commands (`apiKeyHelper` and the like) are
+judged the way a plugin's hooks are.
+
+**Where it looks:**
+
+- **The folder a session starts in.** The settings snapshot the connector
+  sends when a session starts now carries the repository's `.git/config` (found
+  by looking for the `.git` folder above the working folder; git itself is
+  never run) and `.vscode/tasks.json`, with any token in a remote's URL left
+  out. A project's Claude Code settings were already in it.
+- **A pull that changes the project's settings.** Claude Code's ConfigChange
+  hook reports it, and it's judged the same way.
+- **The agent's own calls.** `git config core.fsmonitor ...` (or any of the
+  settings above), an edit to `.git/config`, or a write to
+  `.vscode/tasks.json` that adds one. Turning fsmonitor off, reading a
+  setting, or docs about it aren't.
+
+Each setting, task or hook is reported once per value.
 
 ## Threat intelligence
 

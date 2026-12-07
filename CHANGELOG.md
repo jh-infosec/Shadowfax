@@ -1,5 +1,49 @@
 # Changelog
 
+## Version 1.16.0
+
+A repository that runs code when it's opened.
+
+### What's new
+
+- **`repo_autorun`**, for a folder that runs something the moment an agent,
+  or the editor it works in, opens it:
+  - **its git config** (GitSpawn, September 2026): a repository that arrives
+    with its `.git` folder brings its own `.git/config`, and
+    `core.fsmonitor` runs a program on every `git status`, which coding
+    agents run as they start. Other settings that name a program (diff
+    drivers, filters, the pager, `core.sshCommand`) count for what they run;
+  - **its VS Code tasks** (Contagious Interview): a task marked to run when
+    the folder opens, with the tasks it starts first;
+  - **its Claude Code settings** (Google's threat intelligence group,
+    November 2026): a committed `.claude/settings.json` whose hooks, status
+    line or helpers download and run code.
+
+  Critical when what runs downloads and runs code, reaches a bare IP or a
+  paste site, sends secrets, or is JavaScript dressed as a font; high for a
+  program written inline or shipped in the repository, and for any program
+  in `core.fsmonitor`. Also raised when an agent sets one itself (`git
+  config core.fsmonitor ...`, an edit to `.git/config`, a task written to
+  run on open). Mapped to ATT&CK T1546 and T1204.002. 53 detectors now.
+- The connector's settings snapshot carries the repository's `.git/config`
+  and `.vscode/tasks.json`. It finds the repository by looking for the
+  `.git` folder and never runs git, and leaves out any token in a remote's
+  URL. They aren't listed with the settings files on the agent's page.
+
+### Tested
+
+- 1,524 API checks, on SQLite and on PostgreSQL. The new ones cover each of
+  the three, what's ordinary in each (the built-in fsmonitor, Watchman,
+  git-lfs, delta, an ssh key, an alias, a watcher started on open, a
+  formatter hook), the connector reading the repository from a subfolder
+  with a token left out, each finding once, an agent setting one, what an
+  agent does that isn't (turning fsmonitor off, reading a setting, docs),
+  and a pull that changes the project's settings.
+- The real tasks.json files of ten large VS Code, TypeScript and agent
+  repositories, and the Claude Code settings of three: nothing raised.
+- The noise run has a developer's git config and tasks (a watcher started on
+  open) in every session's snapshot: no alert. Four new attacks, all caught.
+
 ## Version 1.15.0
 
 Showing v1.12 and v1.13.

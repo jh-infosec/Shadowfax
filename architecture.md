@@ -1077,6 +1077,38 @@ launches changed (`launches` in `mcp-check.json`). In `detectors`,
 runs on every tool call after `watch_checks`. Each once per (server or call
 site, package or what was found).
 
+#### repo_scan.py
+
+A repository that runs code when it's opened (v1.16). Pure.
+`parse_git_config` reads git's INI format (quoted subsections, the old
+`[section.sub]` spelling, comments, quoted values) into lowercased keys.
+`git_findings`: `core.fsmonitor` other than a boolean or Watchman's hook is
+high whatever it runs; the other program settings (`_GIT_PROGRAMS`) and `!`
+aliases count only through `_judge`. `_judge(command, always)`: critical for
+`signs` (`skill_scan.hook_findings`, minus "touches secrets" without a
+network reach, plus `_FETCH_RUN` and `_DISGUISED`), high for `_INLINE` or
+`_IN_REPO`, else `always`. `tasks_findings` reads JSONC, takes each
+`runOn: folderOpen` task with its `dependsOn` (three levels, by label or
+`npm: script`), and adds `_HIDDEN_SCRIPT` as high; a plain build or watcher
+is nothing. `settings_findings` judges a project's hooks (`hooks_of`), status
+line and `_SETTINGS_COMMANDS` by `signs` alone. `command_findings` reads
+`git config KEY VALUE` and `git -c KEY=VALUE` and judges the setting as if it
+were in a config file.
+
+The connector's `config_files` adds the repository's `.git/config`
+(`repo_root`: the nearest folder above `cwd` with a `.git` folder; a `.git`
+file isn't followed, and git is never run) as `kind: git_config`, and
+`.vscode/tasks.json` from `cwd` and the repository root as
+`kind: vscode_tasks`, with userinfo stripped from URLs and secrets masked.
+In `detectors`, `watch_config` sends those kinds to `watch_repo_file` (and
+skips them for the watchers; `watchers.describe` skips them too), and a
+settings file under the snapshot's `cwd`, or a ConfigChange with source
+`project_settings`, to `settings_findings`. `watch_repo_call` runs on every
+tool call after `watch_mcp_call`: shell commands through `command_findings`,
+an Edit, MultiEdit or Write of either file through `file_findings` (an edit
+with no section header is read as `[core]`). Once per (path, setting, value
+hash).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

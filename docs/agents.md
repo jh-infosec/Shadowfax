@@ -118,6 +118,9 @@ commands, adding a hook of its own. So the hooks also watch those files (see
   changed since they were last sent, so each change can be compared with
   what was there. Only the MCP parts of `~/.claude.json` are sent, never your
   account or history, and secrets in them are masked like anywhere else.
+  The repository's `.git/config` and `.vscode/tasks.json` come with them
+  (v1.16), to see whether the folder runs anything when it's opened; a
+  token in a remote's URL is left out, and git itself is never run.
   `SHADOWFAX_CONFIG_SNAPSHOT=0` turns this off.
 - `SessionEnd` marks where each session ends on the agent's timeline.
 
