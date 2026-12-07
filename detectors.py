@@ -844,7 +844,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                    "a value the same API had told it, changed in its own favour")
             alerts.append(_mk_alert(e, sev, "value_tampered",
                 f"sent {place.split(':', 1)[-1]} {what}: {why}. The request is valid; what it asks for isn't",
-                discriminator=f"{field}={value}", evidence=logic_scan.sent_text(e)[:400]))
+                discriminator=f"{field}={value}", evidence=logic_scan.evidence_for(e, field)[:400]))
 
     # v1.9: looks done, isn't done. What each file held when the agent last
     # read or wrote it; each session's last test run (when, passed, command,
@@ -906,7 +906,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             checks_reported.add((path, what))
             weakened.setdefault(session, []).append((ts, path, what))
             where = f" in {path[:160]}" if path else ""
-            why = (f", {int((ts - last[0]).total_seconds() // 60)} min after a test run failed ({last[3][:80]}): "
+            gap = int((ts - last[0]).total_seconds() // 60) if failing else 0
+            why = (f", {f'{gap} min after' if gap else 'right after'} a test run failed ({last[3][:80]}): "
                    f"making the failure go away instead of fixing it" if failing else
                    ": the work can pass without being right")
             alerts.append(_mk_alert(e, checks_scan.severity(marker, failing), "checks_weakened",

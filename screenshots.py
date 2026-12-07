@@ -374,6 +374,37 @@ def main(argv: list[str] | None = None) -> int:
             "height": bottom["y"] + bottom["height"] + 24 - box["y"]})
         shots.append("accounts.png")
         page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # v1.11: what v1.7 to v1.10 added, from Acts 3, 6 and 7 of the
+        # scripted attack: rows of the alert table, and a second opinion.
+        def rows(term: str, name: str, keep: int) -> None:
+            # Tall enough that a few alerts with long messages fit on screen.
+            page.set_viewport_size({"width": VIEWPORT["width"], "height": 2000})
+            search.fill(term)
+            page.wait_for_timeout(1200)
+            wrap = page.locator(".table-wrap").bounding_box()
+            body = page.locator(".table-wrap tbody tr")
+            last = body.nth(min(keep, body.count()) - 1).bounding_box()
+            page.screenshot(path=str(OUT / f"{name}.png"), clip={
+                "x": wrap["x"], "y": wrap["y"], "width": wrap["width"],
+                "height": last["y"] + last["height"] + 2 - wrap["y"]})
+            shots.append(f"{name}.png")
+            page.set_viewport_size(VIEWPORT)
+
+        rows("reply_exfiltration", "reply-exfiltration", 1)
+        rows("shop-agent-7", "business-logic", 3)
+        rows("coder-agent-4", "checks-weakened", 3)
+        search.fill("value_tampered")
+        page.wait_for_timeout(1200)
+        page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()
+        page.wait_for_selector(".explain-modal", timeout=10000)
+        page.click(".explain-modal .second-opinion .explain-btn")
+        page.wait_for_selector(".explain-modal .second-opinion .strength-badge", timeout=15000)
+        page.wait_for_timeout(400)
+        save(page.locator(".explain-modal"), "second-opinion")
+        page.click(".explain-modal .drawer-close")
+        search.fill("")
         browser.close()
 
         # Two-factor sign-in, as a throwaway user on this throwaway instance.
