@@ -78,7 +78,7 @@ const BASE_PREFS = {
   safeDialogs: true,
 };
 
-function openConnect(message) {
+function openConnect(message, warnFor) {
   // The connect window opens before the dashboard closes: for a moment with no
   // window at all, the app would count as closed and quit.
   const old = dashboard;
@@ -95,7 +95,10 @@ function openConnect(message) {
       webPreferences: { ...BASE_PREFS, preload: path.join(__dirname, "connect-preload.js") },
     });
     const win = connectWin;
-    win.loadURL(message ? `${CONNECT_URL}?message=${encodeURIComponent(message)}` : CONNECT_URL);
+    const query = new URLSearchParams();
+    if (message) query.set("message", String(message));
+    if (warnFor) query.set("warn", String(warnFor));
+    win.loadURL(query.toString() ? `${CONNECT_URL}?${query}` : CONNECT_URL);
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => {
       if (win === connectWin) connectWin = null;
@@ -359,8 +362,9 @@ function createTray() {
 
 function startingServer() {
   const arg = process.argv.find((a) => a.startsWith("--server="));
-  return (arg && arg.slice("--server=".length)) || process.env.SHADOWFAX_DESKTOP_SERVER
-    || settings.data.lastServer;
+  const given = (arg && arg.slice("--server=".length)) || process.env.SHADOWFAX_DESKTOP_SERVER;
+  return given ? { address: given, fromCommandLine: true }
+    : { address: settings.data.lastServer, fromCommandLine: false };
 }
 
 app.on("before-quit", () => { quitting = true; });
@@ -376,13 +380,19 @@ app.whenReady().then(async () => {
   buildMenu();
   if (!TEST || process.env.SHADOWFAX_DESKTOP_TRAY === "1") createTray();
   const start = startingServer();
-  if (!start) {
+  if (!start.address) {
     openConnect();
     return;
   }
-  const n = sec.normaliseServerUrl(start);
+  const n = sec.startupPlan(start.address, start.fromCommandLine);
   if (n.error) {
     openConnect(n.error);
+    return;
+  }
+  if (n.warn) {
+    // Plain http to another computer, named on the command line: the connect
+    // window shows the warning and waits for "Connect anyway".
+    openConnect(null, n.origin);
     return;
   }
   const result = await checkServer(n.origin);

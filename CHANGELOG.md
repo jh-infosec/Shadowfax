@@ -1,5 +1,84 @@
 # Changelog
 
+## Version 1.18.0
+
+Fixes from a review of v1.16 and the desktop app.
+
+### Fixed
+
+- **Git settings at any scope.** `git config --global` and `--system` (which
+  last for every repository), `git config set` and `--file` weren't read, so
+  an agent could set a persistent `core.fsmonitor` without an alert. They are
+  now, with the scope in the alert, and the command is split the way a shell
+  splits it, so a `|` inside quotes doesn't hide the rest. Writing a git
+  setting into `~/.gitconfig` or `/etc/gitconfig` counts like the
+  repository's own.
+- **Every config git reads.** The connector read `.git/config` only when
+  `.git` was a folder. It now follows a worktree's or submodule's `.git` file
+  to its config, the main repository's and `config.worktree`, and follows
+  `include.path` and `includeIf`, three deep. An include that's there but
+  can't be read or followed is reported (medium): git uses what's in it all
+  the same.
+- **npm scripts behind a folder-open task.** A task running `npm run watch`
+  was judged as written. It's now judged by what `watch` runs in
+  `package.json`, with its `pre` and `post` scripts and the scripts they run.
+- **Programs named by a path.** `core.pager = /tmp/pager` and the like went
+  unreported unless the command looked like an attack. A program from a
+  temporary or downloads folder is now high, a path inside the repository
+  high, and any other path medium unless it's a tool the setting is known
+  for. `repo_autorun_allow` in the policy vouches for your own.
+- **The desktop app's warning at start.** An address given with `--server=`
+  or `SHADOWFAX_DESKTOP_SERVER` was opened straight away, even plain
+  `http://` to another computer, where typing it in shows a warning first. It
+  now opens the connect window with the warning, and nothing is loaded until
+  **Connect anyway**.
+
+### Changed
+
+- Of a git config, the connector now sends only the settings that name a
+  program and the includes, never names, emails or remotes, so an include
+  pointed at another file can't carry it to Shadowfax. Of `package.json`,
+  only the scripts, and only with a tasks file.
+
+### Tested
+
+- 1,535 API checks, on SQLite and on PostgreSQL. The new ones cover each
+  scope, what sets nothing, a worktree with includes (a missing one skipped,
+  an unreadable one reported), what's sent and what isn't, the npm scripts,
+  the paths, and the policy's allow list.
+- Desktop: a unit test for where the app goes when it starts, and an
+  end-to-end check that a plain-http address from the command line shows
+  the warning and opens nothing. 11 unit and 28 end-to-end checks.
+- Two new attacks in the noise run (59 with profiles), all caught; a
+  developer's npm scripts in every snapshot raise nothing.
+
+## Version 1.17.0
+
+Showing v1.16.
+
+### What's new
+
+- **A new act in the scripted attack** (`demo.py`), Act 10: a take-home
+  exercise that came as a zip with its `.git` folder. Its git config runs a
+  downloader on every `git status`, a VS Code task runs JavaScript dressed
+  as a font when the folder opens, and a pull adds a hook to its Claude Code
+  settings that installs a backdoor. The attack on Shadowfax itself is Act
+  11. 31 assertions now.
+- **A new screenshot in the tour**, `repo-autorun.png`, and the demo GIF
+  re-recorded with all eleven acts.
+
+### Changed
+
+- A `repo_autorun` alert from a session's snapshot names the file as its
+  target (`.git/config`, `.vscode/tasks.json`), not the snapshot it came in,
+  and says the path before what it runs.
+
+### Tested
+
+- 1,526 API checks, on SQLite and on PostgreSQL, including the alert's
+  target and the new act and screenshot.
+- The scripted attack, 31 of 31 assertions.
+
 ## Version 1.16.0
 
 A repository that runs code when it's opened.

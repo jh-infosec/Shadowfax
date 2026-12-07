@@ -24,6 +24,15 @@ test("server addresses become origins; the scheme defaults to http", () => {
   assert.equal(sec.normaliseServerUrl("http://10.0.0.5:8000").local, false);
 });
 
+test("an address from the command line warns before plain http to another computer; the last server doesn't", () => {
+  assert.deepEqual(sec.startupPlan("http://10.0.0.5:8000", true), { origin: "http://10.0.0.5:8000", warn: true });
+  assert.equal(sec.startupPlan("sfx.lab.example:8000", true).warn, true);
+  assert.equal(sec.startupPlan("https://sfx.example.com", true).warn, false);
+  assert.equal(sec.startupPlan("http://localhost:8000", true).warn, false);
+  assert.equal(sec.startupPlan("http://10.0.0.5:8000", false).warn, false);
+  assert.ok(sec.startupPlan("javascript:alert(1)", true).error);
+});
+
 test("addresses the app won't open are refused with a reason", () => {
   for (const bad of ["", "   ", "file:///etc/passwd", "javascript:alert(1)", "ftp://x.example",
                      "http://admin:hunter2@sfx.example", "http://", "not a url at all"]) {
