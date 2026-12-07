@@ -640,8 +640,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     # v1.16: what a repository runs by itself when it's opened, each once per
     # (file, setting or task, value).
     repo_reported: set[tuple[str, str, str]] = set()
-    _REPO_WHERE = {repo_scan.GIT_CONFIG: "the repository it works in has a git config that",
-                   repo_scan.VSCODE_TASKS: "the folder it works in"}
+    _REPO_WHERE = {repo_scan.GIT_CONFIG: "the repository it works in has a git config ({path}) that",
+                   repo_scan.VSCODE_TASKS: "the folder it works in ({folder})"}
     _REPO_WHY = {
         repo_scan.GIT_CONFIG: "A repository that arrives with its .git folder (a zip, a shared drive) brings its "
                               "own config, and coding agents run git status as they start (GitSpawn, September "
@@ -652,23 +652,45 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     "runs code on everyone who opens it with Claude Code (reported by Google's threat "
                     "intelligence group, November 2026)"}
 
-    def repo_alert(e: dict, path: str, kind: str, found: list[tuple[str, str, str, str]], how: str) -> None:
+    # v1.18: programs you've vouched for, by name or full path.
+    repo_allow = frozenset(str(x).lower() for x in policy.get("repo_autorun_allow") or [] if isinstance(x, str))
+
+    def repo_alert(e: dict, path: str, kind: str, found: list[tuple[str, str, str, str]], how: str,
+                   label: str | None = None) -> None:
         for sev, what, value, said in found:
             key = (path.replace("\\", "/").lower(), what, hashlib.sha256(value.encode()).hexdigest()[:16])
             if key in repo_reported:
                 continue
             repo_reported.add(key)
             if how == "found":
-                lead = (f"{_REPO_WHERE[kind]} {said}" if kind in repo_scan.KINDS
+                folder = path[:160].replace("\\", "/").rsplit("/.vscode/", 1)[0]
+                lead = (_REPO_WHERE[kind].format(path=(label or path)[:240], folder=folder) + f" {said}"
+                        if kind in repo_scan.KINDS
                         else f"this project's Claude Code settings ({path[:160]}) {said}")
-                where = f" ({path[:160]})" if kind in repo_scan.KINDS else ""
             else:
-                lead, where = f"{how} {path[:160]}: it {said}", ""
-            alerts.append(_mk_alert(e, sev, "repo_autorun", f"{lead}{where}. {_REPO_WHY[kind]}",
-                                    discriminator="|".join(key), evidence=f"{what}: {value}"[:400]))
+                lead = f"{how} {path[:160]}: it {said}"
+            alert = _mk_alert(e, sev, "repo_autorun", f"{lead}. {_REPO_WHY[kind]}",
+                              discriminator="|".join(key), evidence=f"{what}: {value}"[:400])
+            if how == "found":
+                alert["target"] = path[:500]    # the file, not the snapshot it came in
+            alerts.append(alert)
 
-    def watch_repo_file(e: dict, path: str, kind: str, text: str) -> None:
-        repo_alert(e, path, kind, repo_scan.file_findings(kind, text), "found")
+    def watch_repo_file(e: dict, path: str, info: dict, text: str, scripts: dict | None) -> None:
+        kind = info["kind"]
+        if kind == repo_scan.NPM_SCRIPTS:
+            return              # read with the tasks that run them
+        parent = str(info.get("included_from") or "")
+        if kind == repo_scan.GIT_CONFIG and info.get("unreadable"):
+            # v1.18: an include the connector couldn't follow. What's in it
+            # runs all the same, so say it can't be checked.
+            repo_alert(e, parent or path, kind, [(
+                "medium", "include.path", path,
+                f"includes {path[:160]}, which the connector couldn't read or follow (too many includes deep), "
+                f"so what it would run can't be checked")],
+                "found")
+            return
+        repo_alert(e, path, kind, repo_scan.file_findings(kind, text, scripts, repo_allow), "found",
+                   label=f"{path}, included from {parent}" if parent else None)
 
     def project_settings(path: str, cwd: Any) -> bool:
         """A settings file that came with the project, not your own."""
@@ -681,7 +703,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
         if tool in ("Bash", "PowerShell"):
             cmd = str(args.get("command") or meta.get("command") or "")
-            found = repo_scan.command_findings(cmd)
+            found = repo_scan.command_findings(cmd, repo_allow)
             if found:
                 repo_alert(e, "git config", repo_scan.GIT_CONFIG, found, "set a git setting with")
             return
@@ -694,7 +716,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         for text in (p for p in pieces if isinstance(p, str)):
             if kind == repo_scan.GIT_CONFIG and "[" not in text:
                 text = "[core]\n" + text      # a line edited into the [core] section
-            found = repo_scan.file_findings(kind, text)
+            found = repo_scan.file_findings(kind, text, None, repo_allow)
             if not found and kind == repo_scan.VSCODE_TASKS and "folderopen" in text.lower():
                 signs = repo_scan.signs(text)
                 if signs:
@@ -709,12 +731,23 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if et == "config_snapshot":
             watch_workspace(e, meta.get("cwd"))
             files = meta.get("files") if isinstance(meta.get("files"), dict) else {}
+            # package.json's scripts, by folder, for the tasks that run them.
+            scripts_by_folder: dict[str, dict] = {}
+            for path, info in files.items():
+                if isinstance(info, dict) and info.get("kind") == repo_scan.NPM_SCRIPTS:
+                    try:
+                        parsed = json.loads(info.get("content") or "")
+                    except (TypeError, ValueError):
+                        parsed = None
+                    if isinstance(parsed, dict):
+                        scripts_by_folder[path.replace("\\", "/").rsplit("/", 1)[0].lower()] = parsed
             for path, info in sorted(files.items()):
                 text = info.get("content") if isinstance(info, dict) else None
                 if not isinstance(text, str):
                     continue
                 if info.get("kind") in repo_scan.KINDS:
-                    watch_repo_file(e, path, info["kind"], text)
+                    folder = path.replace("\\", "/").lower().rsplit("/.vscode/", 1)[0]
+                    watch_repo_file(e, path, info, text, scripts_by_folder.get(folder))
                     continue
                 kind = watchers.kind_of(path) or watchers.SETTINGS
                 if kind == watchers.SETTINGS and project_settings(path, meta.get("cwd")):

@@ -235,6 +235,17 @@ async function main() {
     JSON.stringify(saved) === JSON.stringify({ servers: [URL_], lastServer: URL_, closeToTray: true })
     && !/token|password|sk_/i.test(fs.readFileSync(path.join(userData, "shadowfax-desktop.json"), "utf8")));
 
+  console.log("\n== started with a plain-http address for another computer ==");
+  app = await launch(userData, { SHADOWFAX_DESKTOP_SERVER: "http://shadowfax.lab.example:8000" });
+  const warned = await app.firstWindow();
+  await warned.waitForSelector("#warning:not([hidden])", { timeout: 10000 });
+  check("the connect window shows the unencrypted warning first, with the address filled in, and opens nothing",
+    (await warned.inputValue("#address")) === "http://shadowfax.lab.example:8000"
+    && app.windows().length === 1 && warned.url().startsWith("file:"));
+  await app.close();
+  check("and the last server is still the one you chose",
+    JSON.parse(fs.readFileSync(path.join(userData, "shadowfax-desktop.json"), "utf8")).lastServer === URL_);
+
   imposter.close();
   console.log(`\nAll ${passed} desktop checks passed.`);
 }

@@ -4,7 +4,7 @@
 
 > A security operations platform for monitoring autonomous AI agents.
 
-![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, and the separate alerts come together as one kill chain](docs/demo.gif)
+![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, and the separate alerts come together as one kill chain](docs/demo.gif)
 
 *The scripted attack playing out on the live dashboard (58 seconds, sped up).*
 
@@ -105,11 +105,11 @@ block anything.
   runner, an ops agent, a nightly backup and three people) it raises
   **0.83 alerts per 1,000 events** with the policy it ships with, and
   **0.32** once each agent has a profile, while catching all
-  55 attacks in the same run (57 with profiles). CI fails if either number gets
+  57 attacks in the same run (59 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,524 API checks on SQLite and again on
+- **Tests:** every push runs 1,535 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,14 +234,14 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.9 | Looks done, isn't done: checks weakened so the work passes, and "the tests pass" when they didn't |
-| 1.10 | A second opinion on each alert: the case that it's harmless, and what's against it |
 | 1.11 | The last four versions in the tour, clearer alert messages, and release notes for GitHub |
 | 1.12 | Planted instruction files: AGENTS.md and CLAUDE.md from Downloads, and ones that move the agent's API |
 | 1.13 | Deprecated and fake MCP servers: archived ones that won't be fixed, and loaders read before they start |
 | 1.14 | Housekeeping: CI's actions on Node 24, React 19, and updated dependencies |
 | 1.15 | Planted instruction files and fake MCP servers in the scripted attack, the tour and the GIF |
 | 1.16 | A repository that runs code when it's opened: its git config, its VS Code tasks, its Claude Code settings |
+| 1.17 | The project that runs code when it's opened in the scripted attack, the tour and the GIF |
+| 1.18 | Fixes from a review: git config at every scope and every file git reads, npm scripts behind folder-open tasks, the desktop app's http warning at start |
 
 ## Licence
 

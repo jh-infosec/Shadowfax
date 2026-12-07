@@ -1109,6 +1109,25 @@ an Edit, MultiEdit or Write of either file through `file_findings` (an edit
 with no section header is read as `[core]`). Once per (path, setting, value
 hash).
 
+v1.18, after a review. `command_findings` tokenises with `shlex` (quotes kept,
+split on `&&`, `||`, `;`, `|`), reads `git config` at any scope (`--global`,
+`--system`, `--file`, `git config set`) and `git -c`, and says the scope;
+reading, unsetting and listing set nothing. `is_repo_file` also knows
+`~/.gitconfig`, `~/.config/git/config`, `/etc/gitconfig`, `config.worktree`
+and worktree and submodule configs. `_judge` judges a program named by a
+path: `_TEMP_PATH` high, a relative path with a slash high (the repository's),
+otherwise medium unless its name is in `KNOWN_TOOLS` or the policy's
+`repo_autorun_allow`. `tasks_findings(text, scripts)` expands `npm run x`,
+`npm start`, `yarn x` and `pnpm x` through `expand_scripts` (`pre`/`post`,
+three deep). The connector's `git_config_files(root)` follows a `.git` file's
+`gitdir:` and `commondir`, reads `config` and `config.worktree`, then
+`include.path` and `includeIf.*.path` breadth first (three deep,
+`GIT_INCLUDE_LIMIT` files), sending only `git_settings_text` (the program
+settings and includes); an include that exists but can't be read, or is past
+the limits, is sent as `unreadable` with `included_from`, which `detectors`
+reports as medium. With a tasks file it sends `package.json`'s scripts as
+`kind: npm_scripts`, matched to the tasks by folder.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

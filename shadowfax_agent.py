@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.16.0"
+VERSION = "1.18.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -923,24 +923,30 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
         out[str(Path(cwd) / ".mcp.json")] = {"kind": "mcp", "content": text}
     # v1.16: what the folder runs by itself when it's opened. The repository's
     # own git config (git runs core.fsmonitor on every git status, which
-    # agents run as they start) and VS Code's tasks (runOn folderOpen).
+    # agents run as they start) and VS Code's tasks (runOn folderOpen). v1.18:
+    # every config git reads for it (a worktree's and a submodule's, and what
+    # they include), and package.json's scripts for the tasks that run them.
     root = repo_root(cwd)
-    for path, kind in ([(root / ".git" / "config", "git_config")] if root else []) + [
-            (folder / ".vscode" / "tasks.json", "vscode_tasks") for folder in dict.fromkeys(
-                [Path(cwd)] + ([root] if root else []))]:
-        text = _read_config(path)
-        if text is not None:
-            # A remote's URL can carry a token: the address is enough.
-            text = mask_secrets(re.sub(r"(?i)(\b[a-z][\w+.-]*://)[^/@\s]+@", r"\1", text))
-            out[str(path)] = {"kind": kind, "content": text}
+    if root:
+        for path, entry in git_config_files(root).items():
+            out[path] = entry
+    for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
+        text = _read_config(folder / ".vscode" / "tasks.json")
+        if text is None:
+            continue
+        out[str(folder / ".vscode" / "tasks.json")] = {"kind": "vscode_tasks", "content": text}
+        scripts = (_read_json(folder / "package.json") or {}).get("scripts")
+        if isinstance(scripts, dict):
+            keep = {k: v for k, v in scripts.items() if isinstance(k, str) and isinstance(v, str)}
+            out[str(folder / "package.json")] = {"kind": "npm_scripts", "content": mask_secrets(
+                json.dumps(keep, sort_keys=True)[:CONFIG_READ_LIMIT])}
     return out
 
 
 def repo_root(cwd: str, levels: int = 12) -> Path | None:
     """The git repository `cwd` is in: the nearest folder above it with a
-    .git folder in it. A .git file (a worktree or submodule) points at a
-    config that is the main repository's, so it's not followed. Only the
-    folder is looked at; git is never run, which is the point (v1.16)."""
+    .git in it, a folder or (a worktree or submodule) a file. Only the folder
+    is looked at; git is never run, which is the point (v1.16)."""
     here = Path(cwd)
     try:
         here = here.resolve()
@@ -948,10 +954,124 @@ def repo_root(cwd: str, levels: int = 12) -> Path | None:
         pass
     for folder in [here, *here.parents][:levels]:
         try:
-            if (folder / ".git").is_dir():
+            if (folder / ".git").is_dir() or (folder / ".git").is_file():
                 return folder
         except OSError:
             return None
+    return None
+
+
+# v1.18: the git settings worth sending: the ones that name a program, and
+# the includes that bring in more. Nothing else in a config leaves the
+# machine, so an include pointed at another file (say ~/.aws/credentials,
+# which looks like a git config) can't carry it to Shadowfax.
+_GIT_SENT_KEY = re.compile(r"^(?:core\.(?:fsmonitor|pager|sshcommand|editor|askpass)|sequence\.editor|pager\..+|"
+                           r"diff\.external|diff\..+\.(?:textconv|command)|filter\..+\.(?:clean|smudge|process)|"
+                           r"gpg\.(?:.+\.)?program|credential\.(?:.+\.)?helper|alias\..+|include\.path|"
+                           r"includeif\..+\.path)$", re.I)
+_GIT_SECTION = re.compile(r'^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]\s*(.*)$')
+GIT_INCLUDE_LIMIT = 8               # config files read for one repository, includes and all
+
+
+def git_settings_text(text: str) -> tuple[str, list[str]]:
+    """The settings of a git config worth sending, as a git config, and the
+    paths it includes (include.path and includeIf.<condition>.path)."""
+    keep: list[str] = []
+    includes: list[str] = []
+    section, header, written = "", "", ""
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line or line[0] in "#;":
+            continue
+        m = _GIT_SECTION.match(line)
+        if m:
+            name, sub = m.group(1).lower(), m.group(2)
+            if sub is None and "." in name:
+                name, sub = name.split(".", 1)
+            section, header = name + (f".{sub.lower()}" if sub is not None else ""), line.split("]", 1)[0] + "]"
+            line = m.group(3).strip()
+            if not line:
+                continue
+        km = re.match(r"^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$", line)
+        if not section or not km or not _GIT_SENT_KEY.match(f"{section}.{km.group(1).lower()}"):
+            continue
+        if header != written:
+            keep.append(header)
+            written = header
+        keep.append(f"\t{line}")
+        if km.group(1).lower() == "path" and section.startswith(("include", "includeif")):
+            value = (km.group(2) or "").strip().strip('"')
+            if value:
+                includes.append(value)
+    return ("\n".join(keep) + "\n" if keep else ""), includes
+
+
+def git_config_files(root: Path) -> dict[str, dict[str, str]]:
+    """Every config git reads for the repository at `root`, as the settings
+    worth sending (git_settings_text): .git/config, or for a worktree or a
+    submodule (.git is a file naming the real one) that one's config and the
+    main repository's, config.worktree, and what any of them include, three
+    deep. An include that can't be read is sent as unreadable, since git
+    would still use what's in it."""
+    out: dict[str, dict[str, str]] = {}
+    dot = root / ".git"
+    gitdir = dot
+    try:
+        if dot.is_file():
+            first = dot.read_bytes()[:1024].decode("utf-8", errors="replace").splitlines()[:1]
+            target = first[0].split(":", 1)[1].strip() if first and first[0].lower().startswith("gitdir:") else ""
+            if not target:
+                return out
+            gitdir = Path(target) if Path(target).is_absolute() else root / target
+        common = gitdir
+        if (gitdir / "commondir").is_file():
+            name = (gitdir / "commondir").read_bytes()[:1024].decode("utf-8", errors="replace").strip()
+            common = Path(name) if Path(name).is_absolute() else gitdir / name
+    except OSError:
+        return out
+    queue = [(p, "", 0) for p in dict.fromkeys([common / "config", common / "config.worktree",
+                                                 gitdir / "config.worktree"])]
+    seen: set[str] = set()
+    while queue and len(seen) < GIT_INCLUDE_LIMIT:
+        path, parent, depth = queue.pop(0)
+        try:
+            path = path.resolve()
+        except (OSError, RuntimeError):
+            pass
+        if str(path) in seen:
+            continue
+        seen.add(str(path))
+        text = _read_config(path)
+        if text is None:
+            # git skips a file that isn't there; one that is but can't be read
+            # (permissions, a folder, a device) can't be checked.
+            if parent and os.path.lexists(path):
+                out[str(path)] = {"kind": "git_config", "content": "", "unreadable": "yes",
+                                  "included_from": parent}
+            continue
+        sent, includes = git_settings_text(text)
+        if not sent and not parent:
+            continue
+        entry = {"kind": "git_config", "content": mask_secrets(sent)}
+        if parent:
+            entry["included_from"] = parent
+        out[str(path)] = entry
+        for inc in includes:
+            target = Path(os.path.expanduser(inc))
+            queue.append((target if target.is_absolute() else path.parent / target, str(path), depth + 1))
+        for item in [q for q in queue if q[2] > 3]:
+            _not_followed(out, item)
+        queue = [q for q in queue if q[2] <= 3]
+    # Past the limits: included, so git reads them, but not followed here.
+    for path, parent, _depth in queue:
+        if str(path) not in seen and parent:
+            _not_followed(out, (path, parent, 0))
+    return out
+
+
+def _not_followed(out: dict[str, dict[str, str]], item: tuple[Path, str, int]) -> None:
+    path, parent, _depth = item
+    out.setdefault(str(path), {"kind": "git_config", "content": "", "unreadable": "yes", "included_from": parent})
     return None
 # v0.48: how much of a memory file Claude Code loads is read and reported.
 MEMORY_READ_LIMIT = 200_000

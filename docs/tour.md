@@ -73,6 +73,15 @@ it, and didn't start it.
 
 ![Alerts for a local MCP server whose code is a loader, with the lines that show it, mapped to ATLAS AML.T0010.001 and ATT&CK T1195.002, and for the archived Puppeteer MCP server](screenshots/fake-mcp-server.png)
 
+**A project that runs code when it's opened** (v1.16). Act 10's take-home
+exercise came as a zip with its `.git` folder. Its git config runs a
+downloader on every `git status`, which agents run as they start; a VS Code
+task runs JavaScript dressed as a font when the folder opens; and a pull adds
+a hook to its Claude Code settings that installs a backdoor. Each alert names
+the file and quotes the setting.
+
+![Alerts for a project's Claude Code settings with a SessionStart hook that downloads and runs code, a VS Code task that runs a fake font when the folder opens, and a git config whose core.fsmonitor downloads and runs code, mapped to ATT&CK T1546 and T1204.002](screenshots/repo-autorun.png)
+
 **A second opinion** (v1.10), under the explanation of any alert: the
 strongest honest case that it's harmless, what cuts against it, and how
 strong the case is. Here, for the cart price, it's weak: the price change sits

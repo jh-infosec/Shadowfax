@@ -112,7 +112,7 @@ docker compose exec shadowfax python demo.py
 docker exec shadowfax python demo.py --password <the password from the log>
 ```
 
-The attack plays out in ten acts against the running instance, and the alerts
+The attack plays out in eleven acts against the running instance, and the alerts
 show up on the dashboard as it happens. The GIF at the top of the README is a
 recording of it.
 
@@ -290,7 +290,9 @@ can only visit one site:
   count, open an alert), only from your server's page, and every request is
   checked and its text cleaned.
 - HTTPS certificate errors are never overridden, and a plain `http://` address
-  on another computer gets a warning before your password crosses the network.
+  on another computer gets a warning before your password crosses the network,
+  whether it's typed in, or given with `--server=` or
+  `SHADOWFAX_DESKTOP_SERVER` when the app starts.
 - The installed app can't be turned into a Node.js interpreter or attached to
   with a debugger (Electron's "fuses"), and every build checks that.
 - Its settings file holds server addresses only. Your sign-in stays in the

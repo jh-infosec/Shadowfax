@@ -398,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
         # v1.15: Acts 8 and 9, planted instruction files and MCP servers.
         rows("coder-agent-5", "planted-instructions", 3)
         rows("coder-agent-6", "fake-mcp-server", 2)
+        # v1.17: Act 10, a repository that runs code when it's opened.
+        rows("coder-agent-7", "repo-autorun", 3)
         search.fill("value_tampered")
         page.wait_for_timeout(1200)
         page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()

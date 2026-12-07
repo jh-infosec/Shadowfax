@@ -40,6 +40,18 @@ function normaliseServerUrl(input) {
   return { origin: url.origin, local: isLocalHost(url.hostname), secure: url.protocol === "https:" };
 }
 
+// v1.18: where the app goes when it starts. An address from the command line
+// (--server=) or SHADOWFAX_DESKTOP_SERVER gets the same warning as one typed
+// into the connect window when it's plain http to another computer: it would
+// otherwise send the password unencrypted without anyone having said yes. The
+// last server is different: it was opened from the connect window, where the
+// warning was shown.
+function startupPlan(input, fromCommandLine) {
+  const n = normaliseServerUrl(input);
+  if (n.error) return { error: n.error };
+  return { origin: n.origin, warn: Boolean(fromCommandLine) && !n.secure && !n.local };
+}
+
 function isLocalHost(hostname) {
   const h = String(hostname).toLowerCase().replace(/^\[|\]$/g, "");
   return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127\./.test(h);
@@ -129,6 +141,7 @@ class NotificationGate {
 
 module.exports = {
   normaliseServerUrl,
+  startupPlan,
   isLocalHost,
   isSameOrigin,
   isSafeExternal,

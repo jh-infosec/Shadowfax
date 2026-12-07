@@ -76,7 +76,7 @@ python noise.py --check   # what CI runs
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.83 | 0.32 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 55 of 55 | 57 of 57 |
+| Attacks caught | 57 of 57 | 59 of 59 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -806,11 +806,27 @@ name a program (`diff.external`, a diff driver's `textconv`, a filter's
 `clean`, `smudge` and `process`, `core.pager`, `core.sshCommand`, the editor,
 `gpg.program`, `credential.helper`, an alias starting with `!`) count for what
 they run: git-lfs, delta and an ssh key are what those settings are for. A
-task that runs when the folder opens counts the same way, with the tasks it
-starts first (`dependsOn`): starting a build or a watcher on open is ordinary,
+program named by its path counts too: from a temporary or downloads folder
+it's high, from a path in the repository high, and anywhere else medium
+unless it's a tool those settings are known for (less, delta, an editor,
+gpg, a credential helper and the like). To vouch for one of your own, add its
+name or full path to `repo_autorun_allow` in the policy.
+
+A task that runs when the folder opens counts the same way, with the tasks it
+starts first (`dependsOn`) and, for `npm run watch` and the like, what the
+script runs in `package.json`, with its `pre` and `post` scripts and the
+scripts it runs in turn. Starting a build or a watcher on open is ordinary,
 and VS Code's own repositories do it. For Claude Code's settings, every hook,
 the status line and the helper commands (`apiKeyHelper` and the like) are
 judged the way a plugin's hooks are.
+
+**Every config git reads.** A worktree or a submodule has a `.git` file
+pointing at its real folder; the connector follows it to that folder's config,
+the main repository's, and `config.worktree`. It follows `include.path` and
+`includeIf` as well, three deep, whatever their condition. Of each, it sends
+only the settings above and the includes, so an include pointed at another
+file can't carry that file's contents to Shadowfax. An include that's there
+but can't be read or followed is medium: git uses what's in it all the same.
 
 **Where it looks:**
 
@@ -822,7 +838,9 @@ judged the way a plugin's hooks are.
 - **A pull that changes the project's settings.** Claude Code's ConfigChange
   hook reports it, and it's judged the same way.
 - **The agent's own calls.** `git config core.fsmonitor ...` (or any of the
-  settings above), an edit to `.git/config`, or a write to
+  settings above) at any scope, including `--global` and `--system`, which
+  last for every repository, and `git -c` for one command; an edit to a git
+  config (the repository's, `~/.gitconfig`, `/etc/gitconfig`); or a write to
   `.vscode/tasks.json` that adds one. Turning fsmonitor off, reading a
   setting, or docs about it aren't.
 

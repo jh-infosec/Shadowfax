@@ -33,13 +33,17 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from typing import Any
 
 import skill_scan
 
 CRITICAL, HIGH, MEDIUM = "critical", "high", "medium"
-GIT_CONFIG, VSCODE_TASKS = "git_config", "vscode_tasks"
-KINDS = (GIT_CONFIG, VSCODE_TASKS)
+GIT_CONFIG, VSCODE_TASKS, NPM_SCRIPTS = "git_config", "vscode_tasks", "npm_scripts"
+# The kinds of file the connector sends for this. npm_scripts is package.json's
+# "scripts" alone, sent so a folder-open `npm run watch` is judged by what
+# `watch` runs (v1.18).
+KINDS = (GIT_CONFIG, VSCODE_TASKS, NPM_SCRIPTS)
 
 # Downloading something and running it, beyond what the skill scanner knows:
 # piped into cmd, Python or Node, and the Windows tools that fetch files.
@@ -131,17 +135,63 @@ def signs(command: str) -> list[str]:
     return found
 
 
-def _judge(command: str, always: str | None) -> tuple[str, str] | None:
+# v1.18: the programs these settings are for. A program named by its full
+# path is judged by its name: /usr/local/bin/delta is delta; /opt/x/pager is
+# something nobody has vouched for. Add your own with the policy's
+# `repo_autorun_allow` (names or full paths).
+KNOWN_TOOLS = frozenset("""
+less more most moar delta diff-so-fancy bat batcat cat git git-lfs vim vi nvim gvim mvim nano emacs emacsclient
+code code-insiders cursor codium windsurf subl mate notepad notepad++ idea pycharm
+gpg gpg2 smimesign gitsign ssh plink tortoiseplink ssh-askpass ksshaskpass git-gui--askpass
+git-credential-manager git-credential-manager-core git-credential-osxkeychain git-credential-libsecret
+git-credential-wincred git-credential-store git-credential-cache git-credential-netrc gh glab op
+difft difftastic meld kdiff3 bcompare opendiff p4merge vimdiff hexdump xxd od strings exiftool pandoc
+docx2txt pdftotext textutil bun sops git-crypt transcrypt nbstripout jupyter python python3 watchman
+""".split())
+# Where nothing should be run from: what anyone, or any download, can write.
+_TEMP_PATH = re.compile(r"(?:^|[/\\])(?:tmp|temp|var[/\\]tmp|dev[/\\]shm|downloads|appdata[/\\]local[/\\]temp|"
+                        r"\$recycle\.bin|public)(?:[/\\]|$)", re.I)
+_ABS_PATH = re.compile(r"^(?:/|~[/\\]|[A-Za-z]:[/\\]|\\\\|%[A-Za-z_]+%[/\\]|\$(?:HOME|\{HOME\})[/\\])")
+
+
+def program_of(command: str) -> str:
+    """The program a command starts: its first word, quotes taken off."""
+    text = (command or "").strip().lstrip("!").strip()
+    # A Windows path with spaces, unquoted once git read it: up to the .exe.
+    m = re.match(r"([A-Za-z]:[/\\][^\"']*?\.(?:exe|cmd|bat|com))(?:\s|$)", text, re.I)
+    if m:
+        return m.group(1)
+    m = re.match(r'"([^"]+)"|\'([^\']+)\'|(\S+)', text)
+    return (m.group(1) or m.group(2) or m.group(3)) if m else ""
+
+
+def _tool_name(program: str) -> str:
+    name = re.split(r"[/\\]", program)[-1].lower()
+    return re.sub(r"\.(?:exe|cmd|bat|com|sh|ps1)$", "", name)
+
+
+def _judge(command: str, always: str | None, allow: frozenset[str] = frozenset()) -> tuple[str, str] | None:
     """(severity, what's wrong) for a command something runs by itself.
     `always` is the severity it has whatever it runs, or None when an
-    ordinary program there is ordinary."""
+    ordinary program there is ordinary. `allow` adds tools to KNOWN_TOOLS."""
     found = signs(command)
     if found:
         return CRITICAL, _say(found)
     inline = bool(_INLINE.search(command or ""))
-    local = bool(_IN_REPO.match((command or "").strip()))
-    if inline or local:
+    program = program_of(command)
+    allowed = program.lower() in allow or _tool_name(program) in allow
+    # A path that isn't absolute is the repository's: git runs these settings
+    # in the working tree, so `tools/pager.sh` came with the code.
+    local = bool(_IN_REPO.match((command or "").strip())) or (
+        not _ABS_PATH.match(program) and bool(re.search(r"[/\\]", program)))
+    if inline or (local and not allowed):
         return HIGH, "runs a program written inline" if inline else "runs a program shipped inside the repository"
+    if _ABS_PATH.match(program) and not allowed:
+        if _TEMP_PATH.search(program):
+            return HIGH, f"runs a program from a folder anyone or any download can write to ({program[:80]})"
+        if _tool_name(program) not in KNOWN_TOOLS:
+            return (always if always and _RANK[always] < _RANK[MEDIUM] else MEDIUM,
+                    f"runs {program[:80]}, which isn't a tool this setting is known for")
     if always:
         return always, ""
     return None
@@ -151,7 +201,7 @@ def _say(found: list[str]) -> str:
     return found[0] if len(found) == 1 else ", ".join(found[:-1]) + " and " + found[-1]
 
 
-def git_findings(text: str) -> list[tuple[str, str, str, str]]:
+def git_findings(text: str, allow: frozenset[str] = frozenset()) -> list[tuple[str, str, str, str]]:
     """(severity, key, value, what) for each setting in a repository's own
     git config that runs something worth a look."""
     out = []
@@ -162,13 +212,13 @@ def git_findings(text: str) -> list[tuple[str, str, str, str]]:
         if key == "core.fsmonitor":
             if value.lower() in _BOOLEAN or _WATCHMAN.search(value):
                 continue
-            judged = _judge(value, HIGH)
+            judged = _judge(value, HIGH, allow)
         elif key.startswith("alias."):
             if not value.startswith("!"):
                 continue
-            judged = _judge(value[1:], None)
+            judged = _judge(value[1:], None, allow)
         else:
-            judged = _judge(value, None)
+            judged = _judge(value, None, allow)
         if judged:
             sev, why = judged
             out.append((sev, key, value, f"runs `{value[:120]}` {when} ({key})" + (f", and it {why}" if why else "")))
@@ -198,7 +248,30 @@ def _task_commands(task: dict[str, Any]) -> list[str]:
     return out
 
 
-def tasks_findings(text: str) -> list[tuple[str, str, str, str]]:
+# `npm run x`, `npm start`, `yarn x`, `pnpm x`: a script from package.json.
+_NPM_RUN = re.compile(r"\b(?:npm\s+(?:run(?:-script)?\s+(?P<a>[\w:.-]+)|(?P<b>start|test|stop|restart)\b)"
+                      r"|(?:yarn|pnpm|bun)\s+(?:run\s+)?(?P<c>(?!install\b|add\b|i\b|ci\b|x\b|dlx\b|exec\b)"
+                      r"[\w:.-]+))")
+
+
+def expand_scripts(command: str, scripts: dict[str, Any] | None, depth: int = 0) -> list[str]:
+    """The command, and what each package.json script it runs runs: npm runs
+    `pre<name>` and `post<name>` around it, and scripts run other scripts."""
+    out = [command]
+    if not isinstance(scripts, dict) or depth >= 3:
+        return out
+    for m in _NPM_RUN.finditer(command or ""):
+        name = m.group("a") or m.group("b") or m.group("c")
+        for each in (f"pre{name}", name, f"post{name}"):
+            body = scripts.get(each)
+            if isinstance(body, str) and body.strip():
+                out += [f"npm run {each} -> {x}" if x is body else x
+                        for x in expand_scripts(body, scripts, depth + 1)]
+    return out
+
+
+def tasks_findings(text: str, scripts: dict[str, Any] | None = None,
+                   allow: frozenset[str] = frozenset()) -> list[tuple[str, str, str, str]]:
     """(severity, task label, command, what) for each VS Code task that runs
     when the folder is opened and looks like an attack. Starting a build or a
     watcher on open is ordinary (VS Code's own repositories do), so a task
@@ -226,15 +299,17 @@ def tasks_findings(text: str) -> list[tuple[str, str, str, str]]:
             continue
         label = str(task.get("label") or task.get("script") or "task")[:80]
         worst = None
-        for cmd in commands_of(task):
-            judged = _judge(cmd, None)
+        for cmd in [x for c in commands_of(task) for x in expand_scripts(c, scripts)]:
+            judged = _judge(cmd.split(" -> ", 1)[-1], None, allow)
             if judged is None and _HIDDEN_SCRIPT.search(cmd):
                 judged = (HIGH, "runs a script kept in a hidden folder")
             if judged and (worst is None or _RANK[judged[0]] < _RANK[worst[0]]):
                 worst = (judged[0], cmd, judged[1])
         if worst:
             sev, cmd, why = worst
-            out.append((sev, label, cmd, f"has a VS Code task, '{label}', that runs `{cmd[:120]}` as soon as the "
+            shown = (f"`{cmd.split(' -> ', 1)[0][:60]}`, which runs `{cmd.split(' -> ', 1)[1][:120]}` "
+                     f"(package.json)" if " -> " in cmd else f"`{cmd[:120]}`")
+            out.append((sev, label, cmd, f"has a VS Code task, '{label}', that runs {shown} as soon as the "
                                          f"folder is opened (runOn folderOpen)" + (f", and it {why}" if why else "")))
     return out
 
@@ -266,39 +341,110 @@ def settings_findings(text: str) -> list[tuple[str, str, str, str]]:
 
 
 # What an agent's own call can do: write one of these files, or set one of
-# these git settings with `git config` (or for one command, with `git -c`).
-_GIT_CONFIG_CMD = re.compile(
-    r"\bgit\s+(?:-C\s+\S+\s+)?(?:config\s+(?:--(?:local|worktree|file\s+\S+)\s+)?(?:--(?:add|replace-all)\s+)?"
-    r"(?P<key>[A-Za-z][\w.-]*\.[\w-]+)\s+(?P<value>\"[^\"]*\"|'[^']*'|\S+)"
-    r"|-c\s+(?P<ckey>[A-Za-z][\w.-]*\.[\w-]+)=(?P<cvalue>\"[^\"]*\"|'[^']*'|\S+))", re.I)
+# these git settings with `git config` (any scope: --global and --system last
+# for every repository, v1.18) or for one command with `git -c`.
+_GIT_FILE = re.compile(r"(?:^|/)(?:\.git/(?:config|config\.worktree)|\.git/(?:worktrees|modules)/.+/"
+                       r"(?:config|config\.worktree)|\.gitconfig|\.config/git/config|etc/gitconfig)$")
+_PROGRAM_KEY = re.compile(r"^(?:core\.(?:fsmonitor|pager|sshcommand|editor|askpass)|sequence\.editor|pager\..+|"
+                          r"diff\.external|diff\..+\.(?:textconv|command)|filter\..+\.(?:clean|smudge|process)|"
+                          r"gpg\.(?:.+\.)?program|credential\.(?:.+\.)?helper|alias\..+)$")
+_SCOPES = {"--global": "for every repository of this user (--global)",
+           "--system": "for every user and repository on this computer (--system)",
+           "--local": "", "--worktree": "", "--file": "in another config file (--file)", "-f": "in another "
+           "config file (--file)"}
+_READ_ONLY = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l", "--unset", "--unset-all",
+              "--remove-section", "--rename-section", "--edit", "-e", "--show-origin", "--show-scope", "--name-only"}
 
 
 def is_repo_file(path: str) -> str | None:
-    """The kind of autorun file a path is, if it's one."""
+    """The kind of autorun file a path is, if it's one: a repository's git
+    config (a worktree's and a submodule's too), your own or the system's
+    (~/.gitconfig, /etc/gitconfig), or VS Code's tasks."""
     p = str(path or "").replace("\\", "/").lower()
-    if p.endswith("/.git/config") or p == ".git/config":
+    if _GIT_FILE.search(p) or p in (".git/config", ".gitconfig"):
         return GIT_CONFIG
     if p.endswith("/.vscode/tasks.json") or p == ".vscode/tasks.json":
         return VSCODE_TASKS
     return None
 
 
-def command_findings(command: str) -> list[tuple[str, str, str, str]]:
-    """Git settings an agent's shell command sets that run something."""
+def _git_commands(command: str) -> list[list[str]]:
+    """Each git invocation in a shell command, as words."""
+    lexer = shlex.shlex(command or "", posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:                  # an unclosed quote: words as they are
+        tokens = (command or "").split()
+    parts: list[list[str]] = [[]]
+    for t in tokens:
+        if t and set(t) <= set("&|;()\n"):
+            parts.append([])
+        else:
+            parts[-1].append(t)
     out = []
-    for m in _GIT_CONFIG_CMD.finditer(command or ""):
-        key = (m.group("key") or m.group("ckey") or "").lower()
-        value = m.group("value") or m.group("cvalue") or ""
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
-        if key.startswith(("diff.", "filter.", "gpg.", "credential.", "pager.")) or key in (
-                "core.fsmonitor", "core.pager", "core.sshcommand", "core.editor", "core.askpass", "alias") \
-                or key.startswith("alias."):
-            # [diff.x] is git's older spelling of [diff "x"], which the parser reads.
-            section, name = key.rsplit(".", 1)
-            out += git_findings(f"[{section}]\n{name} = {value}")
+    for words in parts:
+        while words and (re.match(r"^[A-Za-z_][\w]*=", words[0]) or words[0] in ("sudo", "env", "command", "exec")):
+            words = words[1:]
+        if words and re.split(r"[/\\]", words[0])[-1].lower() in ("git", "git.exe"):
+            out.append(words[1:])
     return out
 
 
-def file_findings(kind: str, text: str) -> list[tuple[str, str, str, str]]:
-    return git_findings(text) if kind == GIT_CONFIG else tasks_findings(text) if kind == VSCODE_TASKS else []
+def git_settings(command: str) -> list[tuple[str, str, str]]:
+    """(key, value, scope) for each git setting that names a program a shell
+    command sets: `git config [--global|--system|--file F] [set] KEY VALUE`
+    and `git -c KEY=VALUE`. Reading, listing and unsetting set nothing."""
+    out = []
+    for words in _git_commands(command):
+        i = 0
+        while i < len(words) and words[i].startswith("-"):
+            w = words[i]
+            if w in ("-c",) and i + 1 < len(words) and "=" in words[i + 1]:
+                key, value = words[i + 1].split("=", 1)
+                out.append((key.lower(), value, "for that one command (git -c)"))
+                i += 2
+                continue
+            i += 2 if w in ("-C", "--git-dir", "--work-tree", "--namespace", "--exec-path") else 1
+        if i >= len(words) or words[i] != "config":
+            continue
+        rest, scope, positional = words[i + 1:], "", []
+        j = 0
+        while j < len(rest):
+            w = rest[j]
+            if w in _READ_ONLY or w.startswith(("--get", "--unset")):
+                positional = []
+                break
+            if w in _SCOPES:
+                scope = _SCOPES[w]
+                j += 2 if w in ("--file", "-f") else 1
+                continue
+            if w.startswith("--file="):
+                scope = _SCOPES["--file"]
+            elif not w.startswith("-"):
+                positional.append(w)
+            j += 1
+        if positional and positional[0] in ("set",):
+            positional = positional[1:]
+        elif positional and positional[0] in ("get", "list", "unset", "remove-section", "rename-section", "edit"):
+            continue
+        if len(positional) >= 2:
+            out.append((positional[0].lower(), positional[1], scope))
+    return [(k, v, sc) for k, v, sc in out if _PROGRAM_KEY.match(k)]
+
+
+def command_findings(command: str, allow: frozenset[str] = frozenset()) -> list[tuple[str, str, str, str]]:
+    """Git settings an agent's shell command sets that run something."""
+    out = []
+    for key, value, scope in git_settings(command):
+        # [diff.x] is git's older spelling of [diff "x"], which the parser reads.
+        section, name = key.rsplit(".", 1)
+        for sev, k, v, what in git_findings(f"[{section}]\n{name} = {value}", allow):
+            out.append((sev, k, v, what + (f", {scope}" if scope else "")))
+    return out
+
+
+def file_findings(kind: str, text: str, scripts: dict[str, Any] | None = None,
+                  allow: frozenset[str] = frozenset()) -> list[tuple[str, str, str, str]]:
+    return (git_findings(text, allow) if kind == GIT_CONFIG
+            else tasks_findings(text, scripts, allow) if kind == VSCODE_TASKS else [])

@@ -89,10 +89,21 @@ $("anyway").addEventListener("click", () => {
 api.onMessage((text) => say(text, "error"));
 
 (async () => {
-  const message = new URLSearchParams(window.location.search).get("message");
+  const params = new URLSearchParams(window.location.search);
+  const message = params.get("message");
   if (message) say(message, "error");
   const servers = await api.recent();
   renderRecent(servers);
+  // v1.18: started with a plain-http address for another computer: nothing is
+  // opened until "Connect anyway", which checks it like any other address.
+  const warnFor = params.get("warn");
+  if (warnFor) {
+    input.value = warnFor;
+    pending = warnFor;
+    warning.hidden = false;
+    $("anyway").focus();
+    return;
+  }
   if (servers.length) input.value = servers[0];
   input.focus();
   input.select();
