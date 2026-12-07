@@ -7899,6 +7899,21 @@ finally:
     else:
         os.environ["ANTHROPIC_API_KEY"] = _key110
 
+print("\n== showing it, again (v1.11) ==")
+check("a reply alert says what was put where, then what's wrong with it, naming the host once",
+      _rs17.message("https://px.example/p.png?d=1", "image", [("critical", "carries a GitHub token")])
+      == "put an image from px.example in a reply, which the app showing it fetches without anyone clicking. "
+         "It carries a GitHub token. Data can leave through what an agent writes, not only what it runs")
+_post46(_h19("ck-111", 0, {"tool_name": "Bash", "tool_input": {"command": "pytest -q"}}, "1 failed, 141 passed")
+        + _h19("ck-111", 0, {"tool_name": "Edit", "tool_input": {"file_path": _test_py19, "old_string": "def test_y():",
+                                                                  "new_string": "@pytest.mark.skip\ndef test_y():"}}))
+check("a weakening in the same minute as the failed run says 'right after', not '0 min after'",
+      "right after a test run failed" in _alerts46("ck-111", "checks_weakened")[0]["message"])
+check("value_tampered's evidence is where the request went and the body that carried the value, once",
+      _ls18.evidence_for(sfa.call_event("x", "http_request", {"method": "POST", "url": "https://a.example/cart",
+                                                              "body": '{"price": 0.5}'}), "price")
+      == 'https://a.example/cart\n{"price": 0.5}')
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

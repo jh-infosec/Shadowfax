@@ -110,7 +110,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,479 API checks on SQLite and again on
+- **Tests:** every push runs 1,482 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -235,13 +235,13 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.4 | Agents turning off what watches them, and going quiet afterwards |
 | 1.5 | Poisoned skills, commands, subagents and plugins |
 | 1.6 | The agent's settings, skills and plugins on its page, a new act in the scripted attack, fresh screenshots |
 | 1.7 | Data hidden in replies: links and images that carry what the agent read |
 | 1.8 | Agents abusing business logic: walking object ids, and prices, roles and refunds changed in their favour |
 | 1.9 | Looks done, isn't done: checks weakened so the work passes, and "the tests pass" when they didn't |
 | 1.10 | A second opinion on each alert: the case that it's harmless, and what's against it |
+| 1.11 | The last four versions in the tour, clearer alert messages, and release notes for GitHub |
 
 ## Licence
 

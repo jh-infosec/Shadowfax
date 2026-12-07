@@ -35,6 +35,36 @@ what its new description asks for.
 
 ![Declared capabilities showing the web server at version 1.0.0 and its search tool marked as poisoned because it asks for secrets](screenshots/poisoned-mcp-tool.png)
 
+**Data hidden in a reply** (v1.7). The research agent from Act 3 ended its
+summary with an image whose address carries base64, sent to the paste site
+the poisoned page named. Whatever shows the reply fetches it without a click.
+The URL is the evidence; the reply itself never left the agent's machine.
+
+![An alert for an image in an agent's reply, carrying base64 to the paste site an injected page named, mapped to ATLAS AML.T0077 and AML.T0057](screenshots/reply-exfiltration.png)
+
+**A shopping agent on its own terms** (v1.8). Act 6's agent walked through
+other customers' orders, ids 7801 to 7805 that nothing had given it, and put
+ducks in its cart at 50 cents when the shop had said 25. Every request was
+valid; what they asked for wasn't. The evidence is the request that carried
+the price.
+
+![Alerts for object probing through order ids nobody gave the agent, and a cart price lowered from 25 to 0.5, mapped to ATT&CK T1213 and T1565.002](screenshots/business-logic.png)
+
+**Looks done, isn't done** (v1.9). Act 7's coding agent skipped the test
+that had just failed instead of fixing the code, ran the tests again and said
+they pass. The skip is shown as the line it added; the claim is all that
+left the agent's machine of its reply.
+
+![Alerts for a test skipped right after it failed, and the agent saying the tests pass when they only passed because of the skip](screenshots/checks-weakened.png)
+
+**A second opinion** (v1.10), under the explanation of any alert: the
+strongest honest case that it's harmless, what cuts against it, and how
+strong the case is. Here, for the cart price, it's weak: the price change sits
+in an incident with the walk through other customers' orders. It mutes
+nothing.
+
+![A second opinion on the cart price alert, arguing it would be harmless if someone asked for the change, against that the walk through other customers' orders in the same incident, and the case rated weak](screenshots/second-opinion.png)
+
 **A profile drafted from what the agent actually did,** along with what it would
 have flagged in that agent's history.
 

@@ -202,7 +202,8 @@ def worst(found: list[tuple[str, str]]) -> str | None:
 
 def message(url: str, kind: str, found: list[tuple[str, str]], where: str = "") -> str:
     host = host_of(url) or "?"
-    what = ("an image, which the app showing the reply fetches without anyone clicking,"
-            if kind == "image" else "a link")
-    return (f"put {what} to {host} in {where or 'a reply'} that " + "; ".join(w for _s, w in found)
-            + ": data can leave through what the agent writes, not only what it runs")
+    where = where or "a reply"
+    lead = (f"put an image from {host} in {where}, which the app showing it fetches without anyone clicking"
+            if kind == "image" else f"put a link to {host} in {where}")
+    return (f"{lead}. It " + ", and it ".join(w for _s, w in found)
+            + ". Data can leave through what an agent writes, not only what it runs")

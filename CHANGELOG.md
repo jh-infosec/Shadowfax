@@ -1,5 +1,37 @@
 # Changelog
 
+## Version 1.11.0
+
+Showing it, again.
+
+### What's new
+
+- **The tour has what the last four versions added,** each from the scripted
+  attack: data hidden in an image in a reply (Act 3), a shopping agent
+  walking through other customers' orders and setting its own price (Act 6),
+  a coding agent skipping the test that failed and saying the tests pass
+  (Act 7), and a second opinion on the price change. Four new screenshots,
+  made by `screenshots.py` like the rest.
+
+### Fixed
+
+- `reply_exfiltration` read awkwardly ("put an image ... to paste.evil.example
+  in a reply that goes to paste.evil.example"). It now says what was put
+  where, then what's wrong with it.
+- `checks_weakened` said "0 min after a test run failed" when it was the same
+  minute; it says "right after".
+- `value_tampered` showed the request three times over as its evidence; it
+  shows where it went and the body that carried the value, once.
+- The second opinion's "case for harmless" label no longer wraps onto two
+  lines.
+
+### Tested
+
+- 1,482 API checks, on SQLite and on PostgreSQL, three of them new, on the new messages.
+- The screenshot script runs the new captures against the scripted attack;
+  every image in the docs is checked to exist and every screenshot to be
+  used.
+
 ## Version 1.10.0
 
 A second opinion.

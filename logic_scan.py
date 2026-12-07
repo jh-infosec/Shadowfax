@@ -312,6 +312,19 @@ def where_of(event: dict[str, Any]) -> str:
     return " ".join(str(meta.get(k) or "") for k in ("tool", "url", "command")) + " " + str(event.get("target") or "")
 
 
+def evidence_for(event: dict[str, Any], field: str) -> str:
+    """The request that carried `field`: where it went, and the body or
+    argument it was in, once (sent_text repeats a body passed as a string)."""
+    meta = event.get("metadata") or {}
+    args = meta.get("arguments")
+    strings = [v for v in (args.values() if isinstance(args, dict) else []) if isinstance(v, str)]
+    url = str(meta.get("url") or "")
+    for text in strings + [str(meta.get("command") or ""), _args_text(meta)]:
+        if text and text != url and field in text.lower():
+            return (f"{url}\n" if url and url not in text else "") + text
+    return sent_text(event)
+
+
 def sent_text(event: dict[str, Any]) -> str:
     """What a call sent: its URL, command and arguments, and each string
     argument on its own, so a JSON body passed as a string (`body='{"price":
