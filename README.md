@@ -109,7 +109,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,507 API checks on SQLite and again on
+- **Tests:** every push runs 1,510 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -241,6 +241,7 @@ recent versions:
 | 1.11 | The last four versions in the tour, clearer alert messages, and release notes for GitHub |
 | 1.12 | Planted instruction files: AGENTS.md and CLAUDE.md from Downloads, and ones that move the agent's API |
 | 1.13 | Deprecated and fake MCP servers: archived ones that won't be fixed, and loaders read before they start |
+| 1.14 | Housekeeping: CI's actions on Node 24, React 19, and updated dependencies |
 
 ## Licence
 

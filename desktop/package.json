@@ -1,7 +1,7 @@
 {
   "name": "shadowfax-desktop",
   "productName": "Shadowfax",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "Shadowfax's dashboard as a desktop app, with notifications for new critical alerts.",
   "author": "jh-infosec",
   "license": "MIT",
@@ -15,19 +15,31 @@
     "dist:linux": "electron-builder --linux AppImage --publish never"
   },
   "devDependencies": {
-    "electron": "45.2.2",
+    "electron": "45.6.1",
     "electron-builder": "26.18.0",
-    "playwright-core": "1.64.1"
+    "playwright-core": "1.65.2"
   },
   "build": {
     "appId": "io.github.jhinfosec.shadowfax",
     "productName": "Shadowfax",
     "artifactName": "Shadowfax-Desktop-${version}-${os}-${arch}.${ext}",
-    "directories": { "output": "dist", "buildResources": "build" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
     "files": [
-      "main.js", "preload.js", "connect-preload.js", "security.js", "settings.js",
-      "server-check.js", "connect.html", "connect.js", "connect.css",
-      "build/icon.png", "build/tray.png", "build/badge.png"
+      "main.js",
+      "preload.js",
+      "connect-preload.js",
+      "security.js",
+      "settings.js",
+      "server-check.js",
+      "connect.html",
+      "connect.js",
+      "connect.css",
+      "build/icon.png",
+      "build/tray.png",
+      "build/badge.png"
     ],
     "asar": true,
     "electronFuses": {
@@ -38,9 +50,20 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true
     },
-    "win": { "target": "nsis", "icon": "build/icon.png" },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
-    "linux": { "target": "AppImage", "category": "Utility", "icon": "build/icon.png" },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "icon": "build/icon.png"
+    },
     "publish": null
   }
 }

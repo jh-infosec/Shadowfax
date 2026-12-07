@@ -8110,6 +8110,37 @@ check("mcp_server_deprecated and mcp_server_trojan are protected native categori
       and len(_detectors.NATIVE_CATEGORIES) == 52
       and {"mcp_server_deprecated", "mcp_server_trojan"} <= set(_correlate._CATEGORY_PHRASE))
 
+print("\n== housekeeping (v1.14) ==")
+import re as _re114
+from pathlib import Path as _P114
+
+# The first release of each action that runs on Node 24. GitHub warns about
+# Node 20 actions and will stop running them; going back below these would
+# bring the warnings back. Composite actions (cosign-installer) run no Node.
+_NODE24 = {"actions/checkout": 5, "actions/setup-node": 5, "actions/setup-python": 6,
+           "actions/upload-artifact": 6, "actions/download-artifact": 7, "github/codeql-action/init": 4,
+           "github/codeql-action/analyze": 4, "docker/build-push-action": 7, "docker/login-action": 4,
+           "docker/metadata-action": 6, "docker/setup-buildx-action": 4,
+           "signpath/github-action-submit-signing-request": 2}
+if _ci_path.exists():
+    _uses114 = _re114.findall(r"uses:\s*([\w./-]+)@v(\d+)", _ci_path.read_text(encoding="utf-8"))
+    check("every Node action CI uses is a release that runs on Node 24",
+          _uses114 and all(int(v) >= _NODE24[a] for a, v in _uses114 if a in _NODE24)
+          and {a for a, _v in _uses114} <= set(_NODE24) | {"sigstore/cosign-installer"})
+else:
+    print("[SKIP] .github/workflows/ci.yml not present in this copy")
+_lock114 = _P114("requirements.lock").read_text(encoding="utf-8")
+_pins114 = dict(_re114.findall(r"^([a-z0-9-]+)==([\w.]+) \\", _lock114, _re114.M))
+check("the lock pins every package to one version with its hashes, the direct dependencies among them",
+      {"fastapi", "uvicorn", "pydantic", "argon2-cffi", "psycopg", "psycopg-binary"} <= set(_pins114)
+      and len(_pins114) == len(_re114.findall(r"^[a-z0-9-]+==", _lock114, _re114.M))
+      and all(f"{p}=={v} \\\n    --hash=sha256:" in _lock114 for p, v in _pins114.items()))
+_fe114 = json.loads(_P114("frontend/package.json").read_text(encoding="utf-8"))
+check("the dashboard is on React 19",
+      _fe114["dependencies"]["react"].lstrip("^").split(".")[0] == "19"
+      and _fe114["dependencies"]["react-dom"].lstrip("^").split(".")[0] == "19")
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

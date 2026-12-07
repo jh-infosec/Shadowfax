@@ -1,5 +1,38 @@
 # Changelog
 
+## Version 1.14.0
+
+Housekeeping.
+
+### What's changed
+
+- **CI's actions run on Node 24.** GitHub warns about actions that still run
+  on Node 20 and will stop running them. checkout, setup-node, setup-python
+  and upload-artifact are on v7, download-artifact on v8, CodeQL on v4, and
+  the Docker actions on their current majors (build-push v7, login v4,
+  metadata v6, setup-buildx v4). Nothing the workflow does changed: checkout
+  v7 only refuses fork code under `pull_request_target`, which this workflow
+  doesn't use. cosign-installer stays on v3: it runs no Node, and v4 installs
+  cosign 3, which signs in a new format.
+- **Dependencies updated.** The dashboard is on React 19 (19.3.1), Vite 8.4.1
+  and @vitejs/plugin-react 6.3.1; the desktop app on Electron 45.6.1 and
+  playwright-core 1.65.2, with cross-spawn lifted out of a critical advisory
+  in the build tools. The server's lock is regenerated: FastAPI 0.165.2,
+  uvicorn 0.55.0, pydantic 2.14.4. ruff 0.17.6, which found an undefined name
+  in `noise.py`'s type hints (fixed).
+- `npm audit` still reports advisories in electron-builder's own
+  dependencies (glob, minimatch, tar). They're build-only and already on the
+  latest electron-builder; `supply_chain.py` reports them and nothing that
+  ships is affected.
+
+### Tested
+
+- 1,510 API checks, on SQLite and on PostgreSQL. The new ones hold CI to
+  actions that run on Node 24, the lock to one version and hashes per
+  package, and the dashboard to React 19.
+- The dashboard's browser checks and the public demo's, the desktop app's
+  tests, the demo, the noise run and the smoke test, all on the new versions.
+
 ## Version 1.13.0
 
 Deprecated and fake MCP servers.

@@ -225,9 +225,10 @@ Harden the platform's own front door, then point the engine at it.
 - [x] Update the dashboard's build toolchain (`v0.28.0`): Vite 8 and
       @vitejs/plugin-react 6; `npm audit` reports 0 vulnerabilities; the image's
       build stage on Node 22.
-- [ ] Move CI's `checks` job to Node 22 and the actions to their Node 24
-      releases (`actions/checkout@v5` etc.) -- a ci.yml change, best batched
-      with the next one.
+- [x] Move CI's `checks` job to Node 22 and the actions to their Node 24
+      releases (`v1.14.0`): checkout, setup-node, setup-python and
+      upload-artifact v7, download-artifact v8, CodeQL v4, and the Docker
+      actions' current majors.
 
 ---
 
