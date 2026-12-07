@@ -91,6 +91,10 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # v1.12: a planted instruction file is indirect prompt injection the agent
     # runs because it's in its folder, like a malicious file a user opens.
     "untrusted_instructions": ["AML.T0051.001", "T1204.002"],
+    # v1.13: a fake MCP server is a compromised piece of AI software in the
+    # supply chain. An archived one is a known weakness, not an attack: no
+    # mapping, like undeclared_agent.
+    "mcp_server_trojan": ["AML.T0010.001", "T1195.002"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They

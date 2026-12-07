@@ -86,6 +86,11 @@ now and see what it finds:
 python shadowfax_agent.py mcp-check
 ```
 
+Before starting a server, the check notes what it launches (an npm or PyPI
+package, or a script on this computer) and, for a script, reads its code for
+the signs of a loader. One that looks like a loader isn't started by the
+check (see [Deprecated and fake MCP servers](detection.md#deprecated-and-fake-mcp-servers)).
+
 Set `SHADOWFAX_MCP_CHECK=0` to turn the check off.
 
 **Skills and plugins.** The same background check lists your skills, slash

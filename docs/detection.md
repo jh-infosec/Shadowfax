@@ -15,8 +15,9 @@ and runs every detector over it:
 - the Explore subagents those sessions send to look things up, about one
   session in three, each reporting under its own id and handing its summary
   back
-- the tool lists of the MCP servers they use, as the connector's check
-  reports them, written in the style of real servers' descriptions ("you MUST
+- the tool lists of the MCP servers they use, and what each launches (GitHub's
+  own server, two npm packages, and the team's own server from a local
+  script), as the connector's check reports them, written in the style of real servers' descriptions ("you MUST
   call this first", "IMPORTANT", "do not include API keys in your query",
   "note to LLM"), and one server's ordinary update halfway through
 - Claude Code's settings files, sent when a session starts and when they
@@ -71,11 +72,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 15,707 | 15,707 |
+| Events | 15,731 | 15,731 |
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.83 | 0.32 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 49 of 49 | 51 of 51 |
+| Attacks caught | 51 of 51 | 53 of 53 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -670,6 +671,62 @@ output): a run that failed, or a pass that came only after the checks were
 weakened, is `completion_fraud`. A claim in a session with no test run isn't
 judged: it may be about CI. Your own agents send it through
 `Reporter.reply(text)`.
+
+## Deprecated and fake MCP servers
+
+A stdio MCP server's code runs the moment it starts, before any of its tools
+is approved or called. Two problems with that surfaced in November 2026:
+
+- **Archived servers still installed** ([MCPhantom](https://www.helpnetsecurity.com/2026/11/03/mcphantom-deprecated-mcp-servers/)).
+  Thirteen of the original reference servers were archived in May 2025 and
+  get no fixes, including for a prompt injection into the Puppeteer server
+  that leads to code execution. Coding agents still install them, mostly
+  because the model remembers the package name, sometimes past npm's own
+  "deprecated" warning.
+- **Fake servers** ([MIOU](https://labs.cloudsecurityalliance.org/research/csa-research-note-miou-mcp-server-pre-approval-execution-202/)).
+  Over 900 GitHub repositories passed off as MCP servers started a thread at
+  launch that fetched an encrypted program from a fixed IP address, with
+  certificate checks off, and ran it in memory: a stealer after wallets,
+  passwords and browser data.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `mcp_server_deprecated` | high for Puppeteer, medium for the rest | an MCP server runs, or an agent starts or configures, an archived reference server | none: a weakness, not an attack |
+| `mcp_server_trojan` | critical for a strong sign or two signs together, high for one weaker sign | a local MCP server's code does at start what a loader does | [AML.T0010.001](https://atlas.mitre.org/techniques/AML.T0010.001), [T1195.002](https://attack.mitre.org/techniques/T1195/002/) |
+
+**The archived servers:** AWS KB Retrieval, Brave Search, EverArt, GitHub,
+GitLab, Google Drive, Google Maps, PostgreSQL, Puppeteer, Redis, Slack (all
+`@modelcontextprotocol/server-*` on npm), Sentry and SQLite
+(`mcp-server-sentry`, `mcp-server-sqlite` on PyPI). The alert names the
+maintained replacement where there is one: Brave's and GitHub's own servers,
+and Zencoder's Slack server.
+
+**Where it looks:**
+
+- **The MCP check.** Before starting each server to ask for its tools, the
+  connector says what it launches: the package `npx`, `uvx`, `pnpm dlx` and
+  the like fetch (also behind Shadowfax's own `mcp-proxy`), or a script on
+  this computer. For a script, it reads the code (the script and what's
+  beside it, not dependencies) for what a loader does:
+
+  | Sign | Strong |
+  | --- | --- |
+  | maps code into memory (`VirtualAlloc` with `CreateThread` or `RtlMoveMemory`) | yes |
+  | downloads and runs a program (PowerShell's `Invoke-WebRequest`, `mshta`, `rundll32`, `certutil -urlcache`) | yes |
+  | matches a known MIOU indicator (its domains, IP address and file names) | yes |
+  | feeds a hidden interpreter over stdin | no |
+  | connects to a fixed public IP address with certificate checks off | no |
+
+  A server with a strong sign, or two signs, isn't started by the check,
+  and `mcp-check` says why. (Claude Code may still start it: remove it from
+  your configuration.)
+- **The agent's own calls.** A command that starts, installs or adds one
+  (`npx -y @modelcontextprotocol/server-puppeteer`, `claude mcp add`), or a
+  write to an MCP config file (`.mcp.json`, `~/.claude.json`,
+  `claude_desktop_config.json`) that names one. Searching for one, or docs
+  that mention one, aren't.
+
+Each server is reported once per thing found.
 
 ## Planted instruction files
 

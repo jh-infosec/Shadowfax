@@ -1052,6 +1052,31 @@ in a risky place or moves the API (the injection scan already covers the
 rest); `watch_workspace` checks the `cwd` of config snapshots, instruction
 files and loaded memory. Both report once per (path, content hash) or cwd.
 
+#### mcp_supply.py
+
+Deprecated and fake MCP servers (v1.13). Pure. `ARCHIVED` maps the thirteen
+archived reference packages to a label and a replacement; `UNPATCHED_RCE` is
+Puppeteer. `deprecated_finding(lead, package)` and
+`trojan_finding(server, loader)` (critical for any `STRONG` marker or two
+markers, otherwise high). `call_findings(tool, text, path)`: a Bash or
+PowerShell command matching `_LAUNCH`, or an Edit, Write or MultiEdit of an
+MCP config file (`CONFIG_FILES`), naming an archived package
+(`packages_in`, which won't match a longer name).
+
+The connector's `mcp_check` runs `server_launch(conf, cwd)` on each stdio
+server first: the package after `npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`,
+`npm exec`, `pipx run` or `uv tool run` (version dropped), unwrapping
+Shadowfax's own `mcp-proxy`, or a local script among the arguments. For a
+script, `loader_findings` reads it and the code files up to three folders
+down beside it (not `node_modules`, virtual environments or build output,
+and never `shadowfax_agent.py`) against `LOADER_MARKERS`, skipping a fixed
+IP that's private. `refuse_to_start` (a strong marker or two) skips
+`check_server`. It sends an `mcp_server_listed` event per server when what it
+launches changed (`launches` in `mcp-check.json`). In `detectors`,
+`mcp_server_listed` is handled early by `watch_mcp_listed`; `watch_mcp_call`
+runs on every tool call after `watch_checks`. Each once per (server or call
+site, package or what was found).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
