@@ -163,6 +163,11 @@
       "url": "https://atlas.mitre.org/techniques/AML.T0057",
       "framework": "MITRE ATLAS"
     },
+    "T1204.002": {
+      "name": "User Execution: Malicious File",
+      "tactic": "Execution",
+      "url": "https://attack.mitre.org/techniques/T1204/002/"
+    },
     "T1213": {
       "name": "Data from Information Repositories",
       "tactic": "Collection",

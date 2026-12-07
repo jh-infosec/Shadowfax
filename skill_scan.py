@@ -256,6 +256,9 @@ def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             except ValueError:
                 data = {}
             flagged = sorted({f for _ev, cmd in hooks_of(data) for f in hook_findings(cmd)})
+        elif m.get("kind") == "instructions":          # v1.12: the folder's instruction files
+            import instructions_scan
+            flagged = instructions_scan.describe_flags(path, text)
         else:
             flagged = [f["marker"] for f in scan(text)]
         item = {"kind": m.get("kind"), "name": m.get("name") or path.rsplit("/", 1)[-1], "path": path,

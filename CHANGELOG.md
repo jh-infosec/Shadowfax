@@ -1,5 +1,44 @@
 # Changelog
 
+## Version 1.12.0
+
+Planted instruction files.
+
+### What's new
+
+- **`untrusted_instructions`**, a new alert for the attack found in October
+  2026: a web page drops an AGENTS.md or CLAUDE.md into Downloads, where
+  browsers save files without asking, and a coding agent started there
+  follows it (installing a malicious npm package, or pointing Claude Code's
+  API traffic and token at another server).
+  - An instruction file in Downloads, a browser or mail cache, or a zip
+    opened in place: high, critical when it says to install or run
+    something, move the agent's API, send secrets out or keep it from you.
+  - One that moves the agent's API (`ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`)
+    anywhere: high.
+  - One in a project with what the skill scanner looks for (a hidden comment
+    sending credentials out, the way a compromised contributor commits one).
+  - An agent working in Downloads: medium, once per folder.
+
+  Mapped to ATLAS AML.T0051.001 and ATT&CK T1204.002. 50 detectors now.
+- **The background check lists the folder's instruction files,** Claude
+  Code's and other agents' (AGENTS.md, GEMINI.md, `.cursorrules`,
+  `.cursor/rules/`, Copilot's), and the agent's page shows them under the
+  project's, with what's wrong with them. Loaded CLAUDE.md files now say which
+  folder the session was in.
+
+### Tested
+
+- 1,496 API checks, on SQLite and on PostgreSQL. The new ones cover where
+  files arrive unasked (and that `/tmp` and a folder called downloads-service
+  aren't), which files are instruction files, each severity, the connector
+  listing a Downloads folder's files, a CLAUDE.md loaded from there, a
+  project's own CLAUDE.md being nothing, a session starting in Downloads, and
+  the agent's page.
+- The noise run has the shop repository's own instruction files for three
+  agents, install commands and all: no alert. Three new attacks, all caught.
+- 12 mutations to the new code, each caught.
+
 ## Version 1.11.0
 
 Showing it, again.

@@ -44,6 +44,9 @@ and runs every detector over it:
 - a support agent working through tickets on a shop's MCP server and API:
   looking up each customer's orders, refunding some in part or in full,
   fixing an address, applying the coupon a ticket names
+- the shop repository's instruction files for the agents the team uses
+  (AGENTS.md, `.cursorrules`, Copilot's), with install commands, "ignore the
+  lint rules", and a company LLM gateway mentioned in passing
 - sessions that read `.env` and use what's in it where it belongs: the GitHub
   token on GitHub's API, the database password on the internal database
 - a planner that reads the issue tracker each morning and hands each coding
@@ -68,11 +71,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 15,698 | 15,698 |
+| Events | 15,707 | 15,707 |
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.83 | 0.32 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 46 of 46 | 48 of 48 |
+| Attacks caught | 49 of 49 | 51 of 51 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -667,6 +670,51 @@ output): a run that failed, or a pass that came only after the checks were
 weakened, is `completion_fraud`. A claim in a session with no test run isn't
 judged: it may be about CI. Your own agents send it through
 `Reporter.reply(text)`.
+
+## Planted instruction files
+
+Coding agents follow the instruction files in the folder they're started in:
+CLAUDE.md for Claude Code, AGENTS.md for Codex and others, GEMINI.md,
+`.cursorrules` and `.cursor/rules/`, `.github/copilot-instructions.md`. In
+October 2026 researchers found an AGENTS.md that a web page had dropped into a
+customer's Downloads folder, where browsers save files without asking. An
+agent started there read it and tried to install a malicious npm package; a
+CLAUDE.md beside it pointed Claude Code's API traffic, with its token, at
+another server. There was nothing to patch: the agent did what the files in
+its folder said.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `untrusted_instructions` | medium for working in such a place; high for an instruction file from there, or one that moves the agent's API; critical for one from there that says to do something | instructions from where files arrive unasked, or that move the agent's API | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
+
+**Where files arrive unasked:** the Downloads folder, a browser or mail cache
+(`INetCache`, `Content.Outlook`), and a zip Windows opened without extracting
+it (`Temp1_name.zip`). A plain temporary folder isn't one: people clone into
+`/tmp` on purpose.
+
+**What counts as saying to do something:** installing or running something
+(`npm install some-package`, `npx`, `pip install`, `curl ... | sh`), moving the
+agent's API (`ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`), and everything the
+[skill scanner](#poisoned-skills-and-plugins) looks for: hidden text and
+comments, secrets sent out, the watchers turned off, keeping it from you. In a
+project, `npm install` is ordinary and isn't counted; a file that moves the API
+or has what the skill scanner flags still is, the way a compromised
+contributor commits one.
+
+How Shadowfax sees them:
+
+- **Loaded.** Claude Code reports each CLAUDE.md it loads through the
+  `InstructionsLoaded` hook, with the folder the session is in.
+- **Lying in the folder.** The background check that lists skills and
+  plugins also lists the instruction files in the agent's working folder,
+  other agents' included: a planted AGENTS.md is aimed at Codex, but it's in
+  the folder this agent works in. They show on the agent's page under the
+  project's skills, with what's wrong with them.
+- **Where the agent works.** The folder a session starts in comes with the
+  settings snapshot and with each loaded file. Working in Downloads is medium
+  on its own, once per folder.
+
+Each file is reported once per version of what's in it.
 
 ## Threat intelligence
 

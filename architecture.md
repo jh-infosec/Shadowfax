@@ -1030,6 +1030,28 @@ the evidence, falling back to the deterministic case on any error. The
 dashboard shows it under the explanation in the alert's modal;
 `cli.py second-opinion` prints it.
 
+#### instructions_scan.py
+
+Planted instruction files (v1.12). Pure. `place(path)` names where files
+arrive unasked: a Downloads folder, a browser or mail cache, a zip Windows
+opened in place (`Temp1_name.zip`); deliberately not `/tmp`.
+`is_instruction_file` knows CLAUDE.md, CLAUDE.local.md, AGENTS.md, AGENT.md,
+GEMINI.md, `.cursorrules`, `.windsurfrules`, `.clinerules`,
+`.github/copilot-instructions.md` and `.cursor/rules/*.mdc`. `markers(text,
+risky)` is `skill_scan.scan` plus "moves the agent's API" (`_BASE_URL`) and,
+only from a risky place, "installs or runs something" (`_INSTALL`). `judge`:
+risky place high, critical with any marker; elsewhere the API move is high and
+other markers take `skill_scan.severity`. `workspace(cwd)` is the medium
+finding for working in such a place. `describe_flags` feeds the agent's page.
+
+The connector's `instruction_files(cwd)` adds them to `extension_files` as
+`kind: instructions`, `scope: project`, with `cwd`; `memory_loaded` events now
+carry the hook's `cwd`. In `detectors`, `watch_instructions` judges an
+`extension_listed` instruction file, and a loaded memory file only when it's
+in a risky place or moves the API (the injection scan already covers the
+rest); `watch_workspace` checks the `cwd` of config snapshots, instruction
+files and loaded memory. Both report once per (path, content hash) or cwd.
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

@@ -488,5 +488,12 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       Shadowfax's own records, written by the assistant when a model is
       configured. Advice only; the detectors stay deterministic and nothing
       is muted for you.
+- [x] Planted instruction files (`v1.12.0`): `untrusted_instructions` for an
+      AGENTS.md, CLAUDE.md or other agent's instruction file from Downloads,
+      a browser or mail cache or a zip opened in place, for one that moves
+      the agent's API anywhere, and for an agent working in such a folder.
+- [ ] Deprecated and fake MCP servers (`v1.13`): archived reference servers
+      with unpatched flaws that agents still install (MCPhantom), and fake
+      MCP server repositories that run a stealer the moment they start (MIOU).
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

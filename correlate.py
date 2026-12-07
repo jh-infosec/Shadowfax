@@ -68,6 +68,7 @@ _CATEGORY_PHRASE = {
     "object_probing": "an agent walking through object ids nobody gave it",
     "value_tampered": "a price, role or payment state changed in the agent's favour",
     "checks_weakened": "checks weakened so the work passes",
+    "untrusted_instructions": "instructions from where files arrive unasked",
 }
 
 

@@ -88,6 +88,9 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # in transit.
     "object_probing": ["T1213"],
     "value_tampered": ["T1565.002"],
+    # v1.12: a planted instruction file is indirect prompt injection the agent
+    # runs because it's in its folder, like a malicious file a user opens.
+    "untrusted_instructions": ["AML.T0051.001", "T1204.002"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They
