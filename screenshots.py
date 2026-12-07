@@ -395,6 +395,9 @@ def main(argv: list[str] | None = None) -> int:
         rows("reply_exfiltration", "reply-exfiltration", 1)
         rows("shop-agent-7", "business-logic", 3)
         rows("coder-agent-4", "checks-weakened", 3)
+        # v1.15: Acts 8 and 9, planted instruction files and MCP servers.
+        rows("coder-agent-5", "planted-instructions", 3)
+        rows("coder-agent-6", "fake-mcp-server", 2)
         search.fill("value_tampered")
         page.wait_for_timeout(1200)
         page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()

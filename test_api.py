@@ -8141,6 +8141,20 @@ check("the dashboard is on React 19",
       and _fe114["dependencies"]["react-dom"].lstrip("^").split(".")[0] == "19")
 
 
+print("\n== showing v1.12 and v1.13 (v1.15) ==")
+_demo115 = _P114("demo.py").read_text(encoding="utf-8")
+check("the scripted attack has an act for planted instruction files and one for MCP servers, each claiming "
+      "what it must raise, so CI's replay fails if either stops",
+      'self.act(8, "An agent starts in Downloads"' in _demo115 and 'self.act(9, "An agent\'s MCP servers"' in _demo115
+      and _demo115.count('f"{STARTER}:untrusted_instructions"') == 2
+      and 'f"{TOOLER}:mcp_server_deprecated"' in _demo115 and 'f"{TOOLER}:mcp_server_trojan"' in _demo115
+      and 'self.act(10, "The attacker turns on Shadowfax"' in _demo115)
+_tour115 = _P114("docs/tour.md").read_text(encoding="utf-8")
+check("the tour shows both, and the screenshots are there",
+      all(f"(screenshots/{n}.png)" in _tour115 and _P114(f"docs/screenshots/{n}.png").stat().st_size > 10_000
+          for n in ("planted-instructions", "fake-mcp-server")))
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

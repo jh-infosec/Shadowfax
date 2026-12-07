@@ -1,5 +1,34 @@
 # Changelog
 
+## Version 1.15.0
+
+Showing v1.12 and v1.13.
+
+### What's new
+
+- **Two new acts in the scripted attack** (`demo.py`). Act 8: a coding agent
+  started in Downloads loads a CLAUDE.md a web page left there, which moves
+  its API to another server, and finds an AGENTS.md beside it that says to
+  install a package. Act 9: an agent set up with the archived Puppeteer MCP
+  server, and with a local server whose code is a loader, which the connector
+  reads and doesn't start. The attack on Shadowfax itself is Act 10. 29
+  assertions now, and CI's replay against the built image fails if any of
+  them stops holding.
+- **Two new screenshots in the tour**, `planted-instructions.png` and
+  `fake-mcp-server.png`, taken from those acts.
+- **The demo GIF re-recorded** with all ten acts (58 seconds).
+
+### Fixed
+
+- The getting started guide said the attack plays out in five acts.
+
+### Tested
+
+- 1,512 API checks, on SQLite and on PostgreSQL. The new ones hold the demo
+  to its two new acts and what they must raise, and the tour to its new
+  screenshots.
+- The scripted attack, 29 of 29 assertions.
+
 ## Version 1.14.0
 
 Housekeeping.
