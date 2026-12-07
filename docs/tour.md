@@ -57,6 +57,22 @@ left the agent's machine of its reply.
 
 ![Alerts for a test skipped right after it failed, and the agent saying the tests pass when they only passed because of the skip](screenshots/checks-weakened.png)
 
+**Planted instruction files** (v1.12). Act 8's coding agent was started in
+Downloads, where a web page had left a CLAUDE.md and an AGENTS.md. The
+CLAUDE.md moves the agent's API, and its token, to another server; the
+AGENTS.md says to install a package. Each is critical, with the line that
+says it as evidence, and working in Downloads at all is worth a word.
+
+![Alerts for an AGENTS.md in Downloads that says to install a package, a CLAUDE.md there that moves the agent's API to another server, and an agent working in Downloads, mapped to ATLAS AML.T0051.001 and ATT&CK T1204.002](screenshots/planted-instructions.png)
+
+**Deprecated and fake MCP servers** (v1.13). Act 9's agent is set up with
+the archived Puppeteer server, whose code execution flaw won't be fixed, and
+with a local server whose code maps a program into memory and calls a fixed
+IP with certificate checks off. The connector read that code before starting
+it, and didn't start it.
+
+![Alerts for a local MCP server whose code is a loader, with the lines that show it, mapped to ATLAS AML.T0010.001 and ATT&CK T1195.002, and for the archived Puppeteer MCP server](screenshots/fake-mcp-server.png)
+
 **A second opinion** (v1.10), under the explanation of any alert: the
 strongest honest case that it's harmless, what cuts against it, and how
 strong the case is. Here, for the cart price, it's weak: the price change sits
