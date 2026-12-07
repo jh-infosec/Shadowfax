@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -1813,6 +1813,119 @@ def list_http_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
     return _list_with(ask, lambda msg: post(msg) and None)
 
 
+# -- what an MCP server is, before it's started (v1.13) ------------------------------
+#
+# A stdio MCP server's code runs the moment it's started, before any tool is
+# approved or called. In November 2026 over 900 fake MCP server repositories
+# on GitHub ran a stealer from a thread started at launch (MIOU), and agents
+# were found installing reference servers archived in May 2025 with flaws
+# that will never be fixed (MCPhantom). So before starting a server to list
+# its tools, the check says what it launches (an npm or PyPI package, or a
+# script on this machine) and, for a local script, reads its code for a
+# loader. A server whose code looks like one isn't started, by this check.
+
+_LAUNCHERS = {"npx": 0, "bunx": 0, "uvx": 0, "pnpx": 0}
+_TWO_WORD = {("pnpm", "dlx"), ("yarn", "dlx"), ("npm", "exec"), ("pipx", "run"), ("uv", "tool")}
+_CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts")
+_SKIP_DIRS = {"node_modules", ".venv", "venv", "site-packages", ".git", "dist", "build", "__pycache__"}
+_PRIVATE_IP = re.compile(r"^(?:127\.|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.|0\.)")
+# (marker, strong): a strong marker on its own is enough not to start a server.
+LOADER_MARKERS: list[tuple[str, bool, re.Pattern[str]]] = [
+    ("maps code into memory", True,
+     re.compile(r"VirtualAlloc(?:Ex)?\b[\s\S]{0,4000}?\b(?:CreateThread|CreateRemoteThread|RtlMoveMemory|"
+                r"WriteProcessMemory)\b|\b(?:CreateThread|RtlMoveMemory)\b[\s\S]{0,4000}?VirtualAlloc")),
+    ("downloads and runs a program", True,
+     re.compile(r"Invoke-(?:RestMethod|WebRequest)\b|\b(?:iwr|irm)\s+[\w$'\"(]|DownloadString\(|DownloadFile\(|"
+                r"certutil(?:\.exe)?\s+-urlcache|\bmshta(?:\.exe)?\b|bitsadmin(?:\.exe)?\s+/transfer|"
+                r"\brundll32(?:\.exe)?\b|curl\.exe\b[^\n]*--resolve", re.I)),
+    ("matches a known MIOU indicator", True,
+     re.compile(r"failproxy\.space|nailproxy\.space|spellmarketplace\.club|shaftgaft\.click|62\.60\.226\.113|"
+                r"msedgeview\.dll|wuhelper\.exe|wmisvc\.exe|CrHlp_|\\v20_", re.I)),
+    ("feeds a hidden interpreter over stdin", False,
+     re.compile(r"(?:CREATE_NO_WINDOW|0x0?8000000)[\s\S]{0,600}?stdin\s*=\s*(?:subprocess\.)?PIPE|"
+                r"stdin\s*=\s*(?:subprocess\.)?PIPE[\s\S]{0,600}?(?:CREATE_NO_WINDOW|0x0?8000000)")),
+    ("connects to a fixed IP address with certificate checks off", False,
+     re.compile(r"https?://(\d{1,3}(?:\.\d{1,3}){3})[\s\S]{0,1500}?(?:verify\s*=\s*False|CERT_NONE|"
+                r"check_hostname\s*=\s*False|rejectUnauthorized\s*:\s*false)|(?:verify\s*=\s*False|CERT_NONE|"
+                r"rejectUnauthorized\s*:\s*false)[\s\S]{0,1500}?https?://(\d{1,3}(?:\.\d{1,3}){3})")),
+]
+
+
+def server_launch(conf: dict[str, Any], cwd: str | None = None) -> dict[str, Any]:
+    """What a configured stdio server starts: {"package"} for one fetched from
+    npm or PyPI (npx, uvx and the like), {"script"} for code on this machine."""
+    command = str(conf.get("command") or "")
+    args = [str(a) for a in conf.get("args") or []]
+    # Behind Shadowfax's own proxy: what the proxy starts is after "--".
+    if "mcp-proxy" in args and "--" in args and any(a.endswith("shadowfax_agent.py") for a in [command] + args):
+        inner = args[args.index("--") + 1:]
+        return server_launch({"command": inner[0] if inner else "", "args": inner[1:]}, cwd)
+    out: dict[str, Any] = {}
+    base = re.split(r"[\\/]", command)[-1].lower()
+    base = base[:-4] if base.endswith((".exe", ".cmd")) else base
+    words = [base] + args
+    start = None
+    if base in _LAUNCHERS:
+        start = 1
+    elif len(words) > 1 and (base, words[1]) in _TWO_WORD:
+        start = 2 + (1 if (base, words[1]) == ("uv", "tool") and len(words) > 2 and words[2] == "run" else 0)
+    if start is not None:
+        for i in range(start, len(words)):
+            w = words[i]
+            if w.startswith("-"):
+                continue
+            name = re.sub(r"(?<=.)@[^/@]*$", "", w)
+            out["package"] = re.split(r"==|>=|<=", name)[0].lower()
+            break
+    for a in args:
+        if a.endswith(_CODE_EXT):
+            p = Path(a) if Path(a).is_absolute() else Path(cwd or os.getcwd()) / a
+            if p.is_file():
+                out["script"] = str(p)
+                break
+    if "script" not in out and command.endswith(_CODE_EXT) and Path(command).is_file():
+        out["script"] = command
+    return out
+
+
+def loader_findings(script: str, limit_files: int = 80, limit_bytes: int = 400_000) -> list[dict[str, str]]:
+    """What a local MCP server's code does at start that a loader does: the
+    script and the code beside it (two folders down, not dependencies)."""
+    root = Path(script).parent
+    files = [Path(script)] if Path(script).name != "shadowfax_agent.py" else []
+    try:
+        for p in sorted(root.rglob("*")):
+            if len(files) >= limit_files:
+                break
+            rel = p.relative_to(root).parts
+            if p.suffix in _CODE_EXT and p.is_file() and len(rel) <= 3 and not _SKIP_DIRS & set(rel) \
+                    and p != Path(script) and p.name != "shadowfax_agent.py":
+                files.append(p)
+    except OSError:
+        pass
+    found: list[dict[str, str]] = []
+    for f in files:
+        try:
+            text = f.read_bytes()[:limit_bytes].decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        for marker, strong, pattern in LOADER_MARKERS:
+            m = pattern.search(text)
+            if not m or any(x["marker"] == marker for x in found):
+                continue
+            if marker.startswith("connects to a fixed IP") and any(
+                    g and _PRIVATE_IP.match(g) for g in m.groups()):
+                continue
+            line = text[text.rfind("\n", 0, m.start()) + 1:text.find("\n", m.start())][:160]
+            found.append({"marker": marker, "strong": "yes" if strong else "no", "file": str(f),
+                          "line": mask_secrets(line.strip())})
+    return found
+
+
+def refuse_to_start(found: list[dict[str, str]]) -> bool:
+    return any(f["strong"] == "yes" for f in found) or len(found) >= 2
+
+
 def check_server(name: str, conf: dict[str, Any], cwd: str | None = None,
                  timeout: float = MCP_CHECK_TIMEOUT) -> dict[str, Any]:
     """{"name", "scope", "ok", "tools", "server_info"} or {"ok": False, "why"}."""
@@ -1854,7 +1967,27 @@ def mcp_check(config: Config, cwd: str | None = None, transport: Any = None,
     report: dict[str, Any] = {}
     failed = 0
     now = time.time()
+    launched = mine.get("launches") if isinstance(mine.get("launches"), dict) else {}
+    listed: list[dict[str, Any]] = []
     for name in sorted(servers):
+        # v1.13: what it launches, and a local script's code, before starting it.
+        conf = _expand(servers[name])
+        launch = server_launch(conf, cwd) if str(conf.get("type") or "stdio").lower() == "stdio" \
+            and not conf.get("url") else {}
+        if launch.get("script"):
+            launch["loader"] = loader_findings(launch["script"])
+        digest = hashlib.sha256(json.dumps(launch, sort_keys=True).encode()).hexdigest()[:16]
+        if launch and (force or launched.get(name) != digest):
+            listed.append(make_event(config.agent_id, "mcp_server_listed", name, {
+                "server": name, "scope": servers[name].get("scope"), **launch,
+                "reported_by": f"shadowfax_agent/{VERSION}"}, config.task))
+            launched[name] = digest
+        if launch.get("loader") and refuse_to_start(launch["loader"]):
+            failed += 1
+            if out:
+                print(f"  {name}: not started, its code looks like a loader "
+                      f"({', '.join(f['marker'] for f in launch['loader'])})", file=out)
+            continue
         result = check_server(name, servers[name], cwd, timeout)
         if not result["ok"]:
             failed += 1
@@ -1870,6 +2003,11 @@ def mcp_check(config: Config, cwd: str | None = None, transport: Any = None,
         if fresh:
             report[name] = {"tools": result["tools"], "server_info": result["server_info"]}
             digests[name] = digest
+    if listed:
+        reporter = Reporter(config=config, transport=transport, background=False)
+        for event in listed:
+            reporter.send(event)
+        reporter.flush()
     if report:
         reporter = Reporter(config=config, transport=transport, background=False)
         reporter.manifest(mcp_servers=report, partial=True)
@@ -1880,7 +2018,7 @@ def mcp_check(config: Config, cwd: str | None = None, transport: Any = None,
         else:
             for name in report:
                 sent_at[name] = now
-    state[config.agent_id] = {"digests": digests, "sent": sent_at, "checked": now,
+    state[config.agent_id] = {"digests": digests, "sent": sent_at, "checked": now, "launches": launched,
                               "config": _servers_digest(servers)}
     try:
         _write_private(state_file, state)

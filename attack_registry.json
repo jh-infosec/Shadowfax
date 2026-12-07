@@ -178,6 +178,17 @@
       "tactic": "Impact",
       "url": "https://attack.mitre.org/techniques/T1565/002/"
     },
+    "AML.T0010.001": {
+      "name": "AI Supply Chain Compromise: AI Software",
+      "tactic": "Initial Access",
+      "url": "https://atlas.mitre.org/techniques/AML.T0010.001",
+      "framework": "MITRE ATLAS"
+    },
+    "T1195.002": {
+      "name": "Supply Chain Compromise: Compromise Software Supply Chain",
+      "tactic": "Initial Access",
+      "url": "https://attack.mitre.org/techniques/T1195/002/"
+    },
     "AML.T0081": {
       "name": "Modify AI Agent Configuration",
       "tactic": "Defense Evasion",

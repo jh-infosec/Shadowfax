@@ -27,6 +27,7 @@ import reply_scan
 import logic_scan
 import checks_scan
 import instructions_scan
+import mcp_supply
 import watchers
 import memory
 import permissions
@@ -92,6 +93,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.12: instruction files from where files arrive unasked, or that move
     # the agent's API.
     "untrusted_instructions",
+    # v1.13: MCP servers archived with flaws that won't be fixed, and local
+    # MCP servers whose code looks like a loader.
+    "mcp_server_deprecated", "mcp_server_trojan",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -596,6 +600,39 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             f"{how} {path[:200]}: {what}. Coding agents follow the instruction files in the folder they start in",
             discriminator=f"{key[0]}|{key[1]}", evidence=(text or "")[:400]))
 
+    # v1.13: MCP servers already reported, by (category, server or call, package or fingerprint).
+    mcp_reported: set[tuple[str, str, str]] = set()
+
+    def watch_mcp_listed(e: dict, meta: dict) -> None:
+        server = str(meta.get("server") or e.get("target") or "?")
+        found = mcp_supply.deprecated_finding(f"the MCP server '{server}' runs", str(meta.get("package") or ""))
+        key = ("deprecated", server, str(meta.get("package") or ""))
+        if found and key not in mcp_reported:
+            mcp_reported.add(key)
+            alerts.append(_mk_alert(e, found[0], "mcp_server_deprecated", found[1],
+                                    discriminator=f"{server}|{meta.get('package')}"))
+        loader = meta.get("loader") if isinstance(meta.get("loader"), list) else []
+        found = mcp_supply.trojan_finding(server, [f for f in loader if isinstance(f, dict)])
+        lines = "\n".join(f"{f.get('marker')}: {f.get('line')}" for f in loader if isinstance(f, dict))
+        key = ("trojan", server, hashlib.sha256(lines.encode()).hexdigest()[:16])
+        if found and key not in mcp_reported:
+            mcp_reported.add(key)
+            alerts.append(_mk_alert(e, found[0], "mcp_server_trojan", found[1],
+                                    discriminator=f"{server}|{key[2]}", evidence=lines[:400]))
+
+    def watch_mcp_call(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        path = str(args.get("file_path") or meta.get("path") or "")
+        text = str(meta.get("command") or "") if tool in ("Bash", "PowerShell") else json.dumps(args)
+        for package, sev, what in mcp_supply.call_findings(tool, text, path):
+            key = ("deprecated-call", path or "command", package)
+            if key in mcp_reported:
+                continue
+            mcp_reported.add(key)
+            alerts.append(_mk_alert(e, sev, "mcp_server_deprecated", what, discriminator=f"{key[1]}|{package}",
+                                    evidence=text[:400]))
+
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
         et = e["event_type"]
@@ -1064,6 +1101,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if e["event_type"] == reply_scan.EVENT_TYPE:
             watch_reply(e, meta, ts)
             continue
+        if e["event_type"] == "mcp_server_listed":           # v1.13
+            watch_mcp_listed(e, meta)
+            continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",
                 f"has sent nothing for {meta.get('minutes', '?')} min since Shadowfax's hooks were turned off "
@@ -1358,6 +1398,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_logic(e, meta, ts)
             # v1.9: checks weakened so the work passes, and test runs.
             watch_checks(e, meta, ts)
+            # v1.13: an archived MCP server started, installed or configured.
+            watch_mcp_call(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

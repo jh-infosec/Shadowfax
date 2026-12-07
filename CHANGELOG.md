@@ -1,5 +1,42 @@
 # Changelog
 
+## Version 1.13.0
+
+Deprecated and fake MCP servers.
+
+### What's new
+
+- **`mcp_server_deprecated`**, for the thirteen reference MCP servers
+  archived in May 2025 (GitHub, GitLab, Slack, Puppeteer, PostgreSQL, SQLite
+  and others), whose flaws won't be fixed. Agents still install them, mostly
+  from what the model remembers (MCPhantom, November 2026). High for
+  Puppeteer, which has a prompt injection that leads to code execution;
+  medium for the rest, with the maintained replacement where there is one.
+  Caught in the servers Claude Code is set up with, and when an agent starts
+  one itself (`npx -y @modelcontextprotocol/server-puppeteer`, `claude mcp
+  add`) or writes one into an MCP config file.
+- **`mcp_server_trojan`**, for a local MCP server whose code does at start
+  what the fake servers of the MIOU campaign did (November 2026): maps a
+  program into memory, downloads and runs one, connects to a fixed IP with
+  certificate checks off, feeds a hidden interpreter, or matches MIOU's known
+  indicators. The connector reads the code before its MCP check starts the
+  server, and doesn't start one that looks like a loader; `mcp-check` says
+  why. Critical for a strong sign or two together, high for one weaker sign.
+  Mapped to ATLAS AML.T0010.001 and ATT&CK T1195.002. 52 detectors now.
+
+### Tested
+
+- 1,507 API checks, on SQLite and on PostgreSQL. The new ones cover
+  reading what a server launches (npx, uvx, pnpm dlx, a Windows path,
+  Shadowfax's own proxy, a local script), a fake server's loader read and
+  not started (it would have left a file behind if it ran), an ordinary
+  server, a private address and a dependency's code not counting, each alert
+  once, an agent adding an archived server itself, and what isn't that
+  (searching for one, docs naming one, a longer package name).
+- The noise run has the coding agents' MCP servers as the check reports
+  them: no alert. Two new attacks, both caught.
+- 12 mutations to the new code, each caught.
+
 ## Version 1.12.0
 
 Planted instruction files.
