@@ -453,7 +453,10 @@ def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
         meta = e.get("metadata") or {}
         if e.get("event_type") == "config_snapshot" and isinstance(meta.get("files"), dict):
             for path, info in meta["files"].items():
-                if isinstance(info, dict) and isinstance(info.get("content"), str):
+                # v1.16: a repository's git config and VS Code tasks travel in
+                # the snapshot too, but they aren't the watchers' files.
+                if isinstance(info, dict) and isinstance(info.get("content"), str) \
+                        and info.get("kind") not in ("git_config", "vscode_tasks"):
                     latest[str(path)] = (e, info["content"], "when a session started")
         elif e.get("event_type") == "config_changed" and isinstance(meta.get("content"), str):
             latest[str(meta.get("file_path") or e.get("target"))] = (e, meta["content"], "changed during a session")

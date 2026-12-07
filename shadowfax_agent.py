@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -921,7 +921,38 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
     text = _read_config(Path(cwd) / ".mcp.json")
     if text is not None:
         out[str(Path(cwd) / ".mcp.json")] = {"kind": "mcp", "content": text}
+    # v1.16: what the folder runs by itself when it's opened. The repository's
+    # own git config (git runs core.fsmonitor on every git status, which
+    # agents run as they start) and VS Code's tasks (runOn folderOpen).
+    root = repo_root(cwd)
+    for path, kind in ([(root / ".git" / "config", "git_config")] if root else []) + [
+            (folder / ".vscode" / "tasks.json", "vscode_tasks") for folder in dict.fromkeys(
+                [Path(cwd)] + ([root] if root else []))]:
+        text = _read_config(path)
+        if text is not None:
+            # A remote's URL can carry a token: the address is enough.
+            text = mask_secrets(re.sub(r"(?i)(\b[a-z][\w+.-]*://)[^/@\s]+@", r"\1", text))
+            out[str(path)] = {"kind": kind, "content": text}
     return out
+
+
+def repo_root(cwd: str, levels: int = 12) -> Path | None:
+    """The git repository `cwd` is in: the nearest folder above it with a
+    .git folder in it. A .git file (a worktree or submodule) points at a
+    config that is the main repository's, so it's not followed. Only the
+    folder is looked at; git is never run, which is the point (v1.16)."""
+    here = Path(cwd)
+    try:
+        here = here.resolve()
+    except (OSError, RuntimeError):
+        pass
+    for folder in [here, *here.parents][:levels]:
+        try:
+            if (folder / ".git").is_dir():
+                return folder
+        except OSError:
+            return None
+    return None
 # v0.48: how much of a memory file Claude Code loads is read and reported.
 MEMORY_READ_LIMIT = 200_000
 

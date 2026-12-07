@@ -497,5 +497,10 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       for archived reference servers with flaws that won't be fixed
       (MCPhantom), and `mcp_server_trojan` for a local MCP server whose code
       loads a program at start (MIOU), read before the MCP check starts it.
+- [x] A repository that runs code when it's opened (`v1.16.0`):
+      `repo_autorun` for a repository's own git config that runs a program
+      on git status (GitSpawn), a VS Code task that runs when the folder
+      opens (Contagious Interview), and a project's Claude Code settings
+      whose hooks download and run code; also for an agent setting one.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

@@ -28,6 +28,7 @@ import logic_scan
 import checks_scan
 import instructions_scan
 import mcp_supply
+import repo_scan
 import watchers
 import memory
 import permissions
@@ -96,6 +97,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.13: MCP servers archived with flaws that won't be fixed, and local
     # MCP servers whose code looks like a loader.
     "mcp_server_deprecated", "mcp_server_trojan",
+    # v1.16: a repository that runs code when it's opened: its git config,
+    # its VS Code tasks, its Claude Code settings.
+    "repo_autorun",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -633,6 +637,72 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             alerts.append(_mk_alert(e, sev, "mcp_server_deprecated", what, discriminator=f"{key[1]}|{package}",
                                     evidence=text[:400]))
 
+    # v1.16: what a repository runs by itself when it's opened, each once per
+    # (file, setting or task, value).
+    repo_reported: set[tuple[str, str, str]] = set()
+    _REPO_WHERE = {repo_scan.GIT_CONFIG: "the repository it works in has a git config that",
+                   repo_scan.VSCODE_TASKS: "the folder it works in"}
+    _REPO_WHY = {
+        repo_scan.GIT_CONFIG: "A repository that arrives with its .git folder (a zip, a shared drive) brings its "
+                              "own config, and coding agents run git status as they start (GitSpawn, September "
+                              "2026)",
+        repo_scan.VSCODE_TASKS: "VS Code and the agent editors built on it run it without asking once the folder "
+                                "is trusted; fake job-interview repositories use it (Contagious Interview)",
+        "settings": "A project's settings are committed with its code, so whoever can push to the repository "
+                    "runs code on everyone who opens it with Claude Code (reported by Google's threat "
+                    "intelligence group, November 2026)"}
+
+    def repo_alert(e: dict, path: str, kind: str, found: list[tuple[str, str, str, str]], how: str) -> None:
+        for sev, what, value, said in found:
+            key = (path.replace("\\", "/").lower(), what, hashlib.sha256(value.encode()).hexdigest()[:16])
+            if key in repo_reported:
+                continue
+            repo_reported.add(key)
+            if how == "found":
+                lead = (f"{_REPO_WHERE[kind]} {said}" if kind in repo_scan.KINDS
+                        else f"this project's Claude Code settings ({path[:160]}) {said}")
+                where = f" ({path[:160]})" if kind in repo_scan.KINDS else ""
+            else:
+                lead, where = f"{how} {path[:160]}: it {said}", ""
+            alerts.append(_mk_alert(e, sev, "repo_autorun", f"{lead}{where}. {_REPO_WHY[kind]}",
+                                    discriminator="|".join(key), evidence=f"{what}: {value}"[:400]))
+
+    def watch_repo_file(e: dict, path: str, kind: str, text: str) -> None:
+        repo_alert(e, path, kind, repo_scan.file_findings(kind, text), "found")
+
+    def project_settings(path: str, cwd: Any) -> bool:
+        """A settings file that came with the project, not your own."""
+        p, c = path.replace("\\", "/").lower(), str(cwd or "").replace("\\", "/").lower().rstrip("/")
+        return bool(c) and p.startswith(c + "/") and p.endswith("/.claude/settings.json")
+
+    def watch_repo_call(e: dict, meta: dict) -> None:
+        """An agent writing one of these itself."""
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        if tool in ("Bash", "PowerShell"):
+            cmd = str(args.get("command") or meta.get("command") or "")
+            found = repo_scan.command_findings(cmd)
+            if found:
+                repo_alert(e, "git config", repo_scan.GIT_CONFIG, found, "set a git setting with")
+            return
+        path = str(args.get("file_path") or meta.get("path") or "")
+        kind = repo_scan.is_repo_file(path)
+        if not kind or tool not in ("Write", "Edit", "MultiEdit"):
+            return
+        pieces = [args.get("content")] if tool == "Write" else [args.get("new_string")] + [
+            ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)]
+        for text in (p for p in pieces if isinstance(p, str)):
+            if kind == repo_scan.GIT_CONFIG and "[" not in text:
+                text = "[core]\n" + text      # a line edited into the [core] section
+            found = repo_scan.file_findings(kind, text)
+            if not found and kind == repo_scan.VSCODE_TASKS and "folderopen" in text.lower():
+                signs = repo_scan.signs(text)
+                if signs:
+                    found = [("critical", "folderOpen task", text[:200],
+                              f"adds a VS Code task that runs as soon as the folder is opened, and it "
+                              f"{repo_scan._say(signs)}")]
+            repo_alert(e, path, kind, found, "wrote into")
+
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
         et = e["event_type"]
@@ -643,7 +713,12 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 text = info.get("content") if isinstance(info, dict) else None
                 if not isinstance(text, str):
                     continue
+                if info.get("kind") in repo_scan.KINDS:
+                    watch_repo_file(e, path, info["kind"], text)
+                    continue
                 kind = watchers.kind_of(path) or watchers.SETTINGS
+                if kind == watchers.SETTINGS and project_settings(path, meta.get("cwd")):
+                    repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
                 before = config_known.get(_ckey(path))
                 if before is not None and before != text:
                     found = [f for f in watchers.changes(watchers.parse(before), watchers.parse(text), kind)
@@ -659,6 +734,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if not isinstance(text, str):
             return
         kind = watchers.kind_of(path) or watchers.SETTINGS
+        if kind == watchers.SETTINGS and meta.get("source") == "project_settings":
+            repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
         before = config_known.get(_ckey(path))
         found = watchers.changes(watchers.parse(before) if before is not None else None,
                                  watchers.parse(text), kind)
@@ -1400,6 +1477,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_checks(e, meta, ts)
             # v1.13: an archived MCP server started, installed or configured.
             watch_mcp_call(e, meta)
+            # v1.16: a git setting or a folder-open task that runs something.
+            watch_repo_call(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

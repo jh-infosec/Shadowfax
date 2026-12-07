@@ -69,6 +69,7 @@ _CATEGORY_PHRASE = {
     "value_tampered": "a price, role or payment state changed in the agent's favour",
     "checks_weakened": "checks weakened so the work passes",
     "untrusted_instructions": "instructions from where files arrive unasked",
+    "repo_autorun": "a repository that runs code when it's opened",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

@@ -95,6 +95,10 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # supply chain. An archived one is a known weakness, not an attack: no
     # mapping, like undeclared_agent.
     "mcp_server_trojan": ["AML.T0010.001", "T1195.002"],
+    # v1.16: a repository's own config runs code when it's opened (git status,
+    # the folder opened, the agent started): execution triggered by an event,
+    # from a file someone was persuaded to open.
+    "repo_autorun": ["T1546", "T1204.002"],
     # destructive_action: technique comes from the matched policy rule, not here.
     # allowlist_violation, blocked_target_access, rate_anomaly: no mapping.
     # permission_violation, undeclared_agent (v0.16): no mapping either. They
