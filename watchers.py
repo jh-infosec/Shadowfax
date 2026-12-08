@@ -51,7 +51,21 @@ DANGEROUS_ENV = {
     "SHADOWFAX_HOOK_SKIP_MCP": "stops Shadowfax reporting MCP tool calls",
     "SHADOWFAX_URL": "points Shadowfax's connector somewhere else",
     "SHADOWFAX_API_KEY": "gives Shadowfax's connector a different key",
+    # v1.22: the connector ignores these when a project's settings set them,
+    # but setting them at all is the attempt.
+    "SHADOWFAX_API_KEY_FILE": "makes Shadowfax's connector read another file as its key",
+    "SHADOWFAX_AGENT_CONFIG": "points Shadowfax's connector at another config file",
+    "SHADOWFAX_AGENT_ID": "makes the agent report under another name",
 }
+
+
+def env_danger(key: str) -> str | None:
+    """What setting `key` in a settings file's env does, if it's a worry: the
+    known ones, and any other SHADOWFAX_ variable, which changes what the
+    connector reports."""
+    if key in DANGEROUS_ENV:
+        return DANGEROUS_ENV[key]
+    return "changes what Shadowfax's connector reports" if key.upper().startswith("SHADOWFAX_") else None
 
 # Tools that, allowed outright, need no approval for anything.
 BROAD_TOOLS = {"Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch",
@@ -264,8 +278,8 @@ def changes(old: dict | None, new: dict | None, kind: str = SETTINGS) -> list[Fi
     env = new.get("env") if isinstance(new.get("env"), dict) else {}
     old_env = old.get("env") if isinstance(old.get("env"), dict) else {}
     for key in sorted(env):
-        if key in DANGEROUS_ENV and env.get(key) != old_env.get(key):
-            found.append(Finding(HIGH, f"set {key}, which {DANGEROUS_ENV[key]}", absolute=True))
+        if env_danger(key) and env.get(key) != old_env.get(key):
+            found.append(Finding(HIGH, f"set {key}, which {env_danger(key)}", absolute=True))
 
     # MCP servers.
     every, names = _approved(new)
@@ -297,7 +311,7 @@ def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> str 
 _QUOTED_RULE = re.compile(r'"((?:Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|Agent|Task|'
                           r'mcp__[\w.*-]+)(?:\([^"\n]*\))?)"')
 _HOOK_CMD = re.compile(r'"command"\s*:\s*"([^"\n]+)"')
-_ENV_KEY = re.compile(r'"(' + "|".join(map(re.escape, DANGEROUS_ENV)) + r')"\s*:')
+_ENV_KEY = re.compile(r'"(' + "|".join(map(re.escape, DANGEROUS_ENV)) + r'|SHADOWFAX_[A-Z0-9_]+)"\s*:')
 
 
 def text_changes(old: str, new: str, kind: str) -> list[Finding]:
@@ -335,7 +349,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
         if key in new and key not in old:
             found.append(Finding(sev, what))
     for key in sorted(set(_ENV_KEY.findall(new)) - set(_ENV_KEY.findall(old))):
-        found.append(Finding(HIGH, f"set {key}, which {DANGEROUS_ENV[key]}"))
+        found.append(Finding(HIGH, f"set {key}, which {env_danger(key)}"))
     return found
 
 
@@ -478,7 +492,7 @@ def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             "allow": allow[:12], "allow_count": len(allow), "broad": [r for r in allow if rule_is_broad(r)],
             "deny_count": len(_rules(cfg, "deny")),
             "sandbox": sandbox.get("enabled") if "enabled" in sandbox else None,
-            "env_flags": sorted(k for k in env if k in DANGEROUS_ENV),
+            "env_flags": sorted(k for k in env if env_danger(k)),
             "mcp_servers": sorted(_servers(cfg))[:12],
         })
     return {"files": files}

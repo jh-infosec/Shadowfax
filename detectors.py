@@ -829,9 +829,18 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     watch_repo_file(e, path, info, text, scripts_by_folder.get(folder))
                     continue
                 kind = watchers.kind_of(path) or watchers.SETTINGS
+                before = config_known.get(_ckey(path))
                 if kind == watchers.SETTINGS and project_settings(path, meta.get("cwd")):
                     repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
-                before = config_known.get(_ckey(path))
+                    # v1.22: what a project's settings do the first time they're
+                    # seen (an env block pointing the connector elsewhere, every
+                    # hook off), since they came with the repository.
+                    came = [f for f in watchers.changes(None, watchers.parse(text), kind)
+                            if f.severity in (watchers.CRITICAL, watchers.HIGH)] if before is None else []
+                    if came:
+                        alerts.append(_mk_alert(e, watchers.worst(came), "agent_config_tampered",
+                            f"this project's Claude Code settings ({path[:160]}) came with the repository, and "
+                            + "; ".join(f.what for f in came), discriminator=f"came|{path}"))
                 if before is not None and before != text:
                     found = [f for f in watchers.changes(watchers.parse(before), watchers.parse(text), kind)
                              if f.severity in (watchers.CRITICAL, watchers.HIGH)]

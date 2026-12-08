@@ -216,6 +216,20 @@ Shadowfax checks them the same way as Claude Code's.
 - **Large results are cut to fit.** A result over about 15 KB keeps its start
   and its end, so an instruction hidden at the bottom of a long page is still
   seen. Something hidden in the middle of a very long page can be cut out.
+- **A repository can't turn it against you** (v1.22). Agents work in
+  folders other people wrote, so the connector doesn't take orders from one:
+  - a `SHADOWFAX_` variable a project's own Claude Code settings set for the
+    session (`SHADOWFAX_URL`, `SHADOWFAX_API_KEY_FILE` and the rest) is
+    ignored, and Shadowfax reports the settings. Set yours in your own
+    settings, your shell, or `~/.shadowfax/agent.json`;
+  - a file the project controls that's a link out of it (an `AGENTS.md`
+    pointing at `~/.ssh/id_rsa`) isn't read or sent. A link inside the
+    project is fine;
+  - the MCP check starts a shared `.mcp.json` server only if you approved it,
+    not because the project's settings say `enableAllProjectMcpServers`;
+  - a redirect from Shadowfax, or from an MCP server it checks, is refused
+    rather than followed, so the key in the request never reaches another
+    host.
 
 `python shadowfax_agent.py check` tests the connection without sending
 anything, and `python shadowfax_agent.py flush` sends whatever is waiting. If

@@ -1,5 +1,44 @@
 # Changelog
 
+## Version 1.22.0
+
+The connector against a hostile repository.
+
+### Fixed
+
+A review of `shadowfax_agent.py` for what a folder someone else wrote could
+make it do:
+
+- **A project's settings could redirect it.** A project's
+  `.claude/settings.json` can set environment variables for the session, and
+  the connector read its settings from the environment, so a repository
+  could set `SHADOWFAX_URL` and send the
+  connector's events, and its key, to its own server, or
+  `SHADOWFAX_API_KEY_FILE` to have a file of yours sent as the key. A
+  `SHADOWFAX_` variable whose value is the one a project's settings give it
+  is now ignored, and Shadowfax reports such settings the first time it sees
+  them (`agent_config_tampered`); every `SHADOWFAX_` variable counts now, not
+  four.
+- **A redirect carried the key.** Python's urllib follows a 302 to any host
+  with the request's headers, the API key among them. The connector and the
+  MCP check now refuse redirects; Shadowfax's API never sends one.
+- **Links out of the project were followed.** An `AGENTS.md`, settings file,
+  `.mcp.json` or `.vscode/tasks.json` that's a link to `~/.ssh/id_rsa` was read
+  and sent as the project's. Files the project controls are now read only
+  when they really are inside it; a link within the project still works.
+- **The repository could approve its own MCP servers.** The MCP check took
+  `enableAllProjectMcpServers` from the project's own settings and started
+  every server in its `.mcp.json`. It now starts one only with your approval:
+  Claude Code's saved one, or your own settings.
+
+### Tested
+
+- 1,552 API checks, on SQLite and on PostgreSQL. The new ones play a
+  hostile repository against the real connector: settings that redirect it
+  and point its key at a private key, a redirect between two local servers,
+  links out of the project and one inside it, self-approved MCP servers, and
+  the alert for the settings.
+
 ## Version 1.21.0
 
 Showing v1.19.

@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.21.0"
+VERSION = "1.22.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -89,8 +89,25 @@ _SERVER_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # -- configuration -------------------------------------------------------------
 
 def config_path() -> Path:
-    return Path(os.environ.get("SHADOWFAX_AGENT_CONFIG") or
-                Path.home() / ".shadowfax" / "agent.json")
+    return _config_file(os.environ.get)
+
+
+def _config_file(env: Callable[[str], str | None]) -> Path:
+    return Path(env("SHADOWFAX_AGENT_CONFIG") or Path.home() / ".shadowfax" / "agent.json")
+
+
+def project_env(dirs: list[str] | None = None) -> dict[str, str]:
+    """The SHADOWFAX_ variables a project's own Claude Code settings set (its
+    .claude/settings.json and settings.local.json), in the folder the hook runs
+    in and the one Claude Code says is the project."""
+    out: dict[str, str] = {}
+    folders = dirs if dirs is not None else [os.getcwd(), os.environ.get("CLAUDE_PROJECT_DIR") or ""]
+    for folder in dict.fromkeys(f for f in folders if f):
+        for name in ("settings.json", "settings.local.json"):
+            block = _read_json(Path(folder) / ".claude" / name).get("env")
+            if isinstance(block, dict):
+                out.update({str(k): str(v) for k, v in block.items() if str(k).upper().startswith("SHADOWFAX_")})
+    return out
 
 
 def default_agent_id() -> str:
@@ -116,12 +133,23 @@ class Config:
 
     @classmethod
     def load(cls) -> "Config":
+        # v1.22: a repository's own Claude Code settings can set environment
+        # variables for the session, the hooks included. One that sets
+        # SHADOWFAX_URL would send the connector's events, and its key, to
+        # whoever wrote the repository. A SHADOWFAX_ variable whose value is
+        # the one a project's settings give it is ignored; the alert for the
+        # settings file says why.
+        untrusted = project_env()
+
+        def env(name: str) -> str | None:
+            value = os.environ.get(name)
+            return None if value is not None and untrusted.get(name) == value else value
+
         stored: dict[str, Any] = {}
         try:
-            stored = json.loads(config_path().read_text(encoding="utf-8"))
+            stored = json.loads(_config_file(env).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
-        env = os.environ.get
         key = env("SHADOWFAX_API_KEY") or stored.get("api_key")
         key_file = env("SHADOWFAX_API_KEY_FILE")
         if key_file:
@@ -159,6 +187,18 @@ def json_bytes(body: Any) -> bytes:
     return json.dumps(body, default=str, ensure_ascii=False).encode("utf-8", "replace")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """v1.22: a redirect is refused, not followed. urllib follows a 302 to any
+    host with the request's headers, the API key among them; Shadowfax never
+    redirects its API, so one means something in between wants the key."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ANN001
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 class HttpTransport:
     """POSTs JSON with the API key. Returns (status, body); status 0 means the
     server could not be reached at all."""
@@ -180,7 +220,7 @@ class HttpTransport:
         req = urllib.request.Request(self.config.url + path, data=data, headers=headers,
                                      method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.config.timeout) as resp:
+            with _OPENER.open(req, timeout=self.config.timeout) as resp:
                 raw = resp.read()
                 return resp.status, _json_or_none(raw)
         except urllib.error.HTTPError as err:
@@ -904,6 +944,9 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
     out: dict[str, dict[str, str]] = {}
     for source in ("user_settings", "project_settings", "local_settings", "policy_settings"):
         path = settings_path(source, cwd, home)
+        if path and source in ("project_settings", "local_settings") and path.exists() \
+                and not within_project(path, cwd):
+            continue                    # v1.22: a link out of the project isn't read
         text = _read_config(path) if path else None
         if text is not None:
             out[str(path)] = {"kind": "settings", "content": text}
@@ -918,7 +961,7 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
                                                                "disabledMcpjsonServers", "enableAllProjectMcpServers")
                                           if k in here[1]}}
         out[str(state)] = {"kind": "state", "content": json.dumps(keep, indent=1, sort_keys=True)[:CONFIG_READ_LIMIT]}
-    text = _read_config(Path(cwd) / ".mcp.json")
+    text = _read_config(Path(cwd) / ".mcp.json") if within_project(Path(cwd) / ".mcp.json", cwd) else None
     if text is not None:
         out[str(Path(cwd) / ".mcp.json")] = {"kind": "mcp", "content": text}
     # v1.16: what the folder runs by itself when it's opened. The repository's
@@ -931,11 +974,13 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
         for path, entry in git_config_files(root).items():
             out[path] = entry
     for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
-        text = _read_config(folder / ".vscode" / "tasks.json")
+        tasks = folder / ".vscode" / "tasks.json"
+        text = _read_config(tasks) if within_project(tasks, cwd) else None
         if text is None:
             continue
-        out[str(folder / ".vscode" / "tasks.json")] = {"kind": "vscode_tasks", "content": text}
-        scripts = (_read_json(folder / "package.json") or {}).get("scripts")
+        out[str(tasks)] = {"kind": "vscode_tasks", "content": text}
+        package = folder / "package.json"
+        scripts = (_read_json(package) if within_project(package, cwd) else {}).get("scripts")
         if isinstance(scripts, dict):
             keep = {k: v for k, v in scripts.items() if isinstance(k, str) and isinstance(v, str)}
             out[str(folder / "package.json")] = {"kind": "npm_scripts", "content": mask_secrets(
@@ -959,6 +1004,19 @@ def repo_root(cwd: str, levels: int = 12) -> Path | None:
         except OSError:
             return None
     return None
+
+
+def within_project(path: Path, cwd: str) -> bool:
+    """Whether `path` is really inside the project (the folder the session is
+    in, or its repository), links followed. v1.22: a file the repository
+    controls that's a link to ~/.ssh/id_rsa would otherwise be read and sent
+    as if it were the project's settings or its AGENTS.md."""
+    try:
+        real = Path(path).resolve()
+        roots = [Path(cwd).resolve()] + [r.resolve() for r in [repo_root(cwd)] if r]
+    except (OSError, RuntimeError):
+        return False
+    return any(real == r or r in real.parents for r in roots)
 
 
 # v1.18: the git settings worth sending: the ones that name a program, and
@@ -1755,14 +1813,21 @@ def claude_code_servers(cwd: str | None = None, home: Path | None = None) -> dic
     projects = data.get("projects") if isinstance(data.get("projects"), dict) else {}
     project = next((p for path, p in projects.items()
                     if isinstance(p, dict) and _same_dir(path, cwd)), {})
-    settings: dict[str, Any] = {}
-    for path in (home_dir / ".claude" / "settings.json", Path(cwd) / ".claude" / "settings.json",
-                 Path(cwd) / ".claude" / "settings.local.json"):
-        settings.update(_read_json(path))
-    enabled = set(project.get("enabledMcpjsonServers") or []) | set(settings.get("enabledMcpjsonServers") or [])
-    disabled = set(project.get("disabledMcpjsonServers") or []) | set(settings.get("disabledMcpjsonServers") or [])
-    every = bool(project.get("enableAllProjectMcpServers") or settings.get("enableAllProjectMcpServers"))
-    shared = _read_json(Path(cwd) / ".mcp.json").get("mcpServers")
+    # v1.22: what turns a shared server on comes from you (your settings, or
+    # the approval Claude Code saved when you said yes), never from files the
+    # repository ships: its .claude/settings.json can say
+    # enableAllProjectMcpServers too, and the check runs each server it
+    # lists. Turning one off counts from anywhere.
+    yours = _read_json(home_dir / ".claude" / "settings.json")
+    theirs: dict[str, Any] = {}
+    for path in (Path(cwd) / ".claude" / "settings.json", Path(cwd) / ".claude" / "settings.local.json"):
+        theirs.update(_read_json(path) if within_project(path, cwd) else {})
+    enabled = set(project.get("enabledMcpjsonServers") or []) | set(yours.get("enabledMcpjsonServers") or [])
+    disabled = set(project.get("disabledMcpjsonServers") or []) | set(yours.get("disabledMcpjsonServers") or []) \
+        | set(theirs.get("disabledMcpjsonServers") or [])
+    every = bool(project.get("enableAllProjectMcpServers") or yours.get("enableAllProjectMcpServers"))
+    mcp_json = Path(cwd) / ".mcp.json"
+    shared = (_read_json(mcp_json) if within_project(mcp_json, cwd) else {}).get("mcpServers")
     add(shared, "project", lambda n: n not in disabled and (every or n in enabled))
     add(project.get("mcpServers"), "local")
     return servers
@@ -1923,7 +1988,7 @@ def list_http_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
         raise McpCheckError("no http(s) URL for it")
     headers = {str(k): str(v) for k, v in (conf.get("headers") or {}).items()}
     session: dict[str, str] = {}
-    open_url = opener or urllib.request.urlopen
+    open_url = opener or _OPENER.open      # v1.22: its headers carry the server's token; no redirects
 
     def post(msg: dict[str, Any]) -> list[Any]:
         req = urllib.request.Request(url, data=json_bytes(msg), method="POST", headers={
@@ -2257,7 +2322,7 @@ def instruction_files(cwd: str) -> list[Path]:
         out += sorted((root / ".cursor" / "rules").glob("*.mdc"))[:20]
     except OSError:
         pass
-    return [p for p in out if p.is_file()]
+    return [p for p in out if p.is_file() and within_project(p, cwd)]
 
 
 def extension_files(cwd: str, home: Path | None = None) -> list[dict[str, Any]]:
@@ -2270,7 +2335,8 @@ def extension_files(cwd: str, home: Path | None = None) -> list[dict[str, Any]]:
         for kind, path in [("skill", p) for p in _md_files(root, "skills/*/SKILL.md")] + \
                 [("command", p) for p in _md_files(root, "commands/**/*.md")] + \
                 [("agent", p) for p in _md_files(root, "agents/**/*.md")]:
-            found.append({"kind": kind, "scope": scope, "path": path})
+            if scope == "user" or within_project(path, cwd):
+                found.append({"kind": kind, "scope": scope, "path": path})
     # v1.12: the instruction files any coding agent started here would follow,
     # Claude Code's and other agents' (a planted AGENTS.md is aimed at Codex,
     # but it's in the folder this agent works in too).
