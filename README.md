@@ -109,7 +109,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,547 API checks on SQLite and again on
+- **Tests:** every push runs 1,552 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.14 | Housekeeping: CI's actions on Node 24, React 19, and updated dependencies |
 | 1.15 | Planted instruction files and fake MCP servers in the scripted attack, the tour and the GIF |
 | 1.16 | A repository that runs code when it's opened: its git config, its VS Code tasks, its Claude Code settings |
 | 1.17 | The project that runs code when it's opened in the scripted attack, the tour and the GIF |
@@ -242,6 +241,7 @@ recent versions:
 | 1.19 | An agent setting up a way back in: an SSH key, the SSH server, cron, a scheduled task, a service, a Run key, a shell profile, a new account |
 | 1.20 | The credential write rule counts writes, not reads |
 | 1.21 | An agent setting up a way back in, in the scripted attack, the tour and the GIF |
+| 1.22 | The connector against a hostile repository: its settings, its links, its MCP servers, and redirects |
 
 ## Licence
 

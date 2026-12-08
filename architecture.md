@@ -1151,6 +1151,25 @@ In `detectors`, `watch_persistence` runs on every tool call after
 Write's or Edit's new text with its path. `persistence_planted` passes the
 finding's techniques to `_mk_alert`; once per (mechanism, hash of the text).
 
+#### The connector against a hostile repository (v1.22)
+
+`Config.load` reads `project_env()` (the `SHADOWFAX_` keys in the `env`
+blocks of `.claude/settings.json` and `settings.local.json` in the working
+folder and `CLAUDE_PROJECT_DIR`) and ignores an environment variable whose
+value is the one a project gives it; `SHADOWFAX_AGENT_CONFIG` goes through the
+same filter (`_config_file`). `HttpTransport` and `list_http_tools` open URLs
+with `_OPENER`, whose `_NoRedirect` refuses every redirect (urllib otherwise
+follows a 302 to any host with the request's headers). `within_project(path,
+cwd)` resolves links and checks the result is under the working folder or its
+repository; `config_files`, `instruction_files`, `extension_files` (project
+scope) and `claude_code_servers` skip what isn't. `claude_code_servers` takes
+approvals (`enabledMcpjsonServers`, `enableAllProjectMcpServers`) from
+`~/.claude.json`'s project entry and `~/.claude/settings.json` only, and
+disables from anywhere. In `watchers`, `env_danger` covers every `SHADOWFAX_`
+variable, and `detectors` reports a project's settings' absolute findings the
+first time a snapshot shows them (`agent_config_tampered`, "came with the
+repository").
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
