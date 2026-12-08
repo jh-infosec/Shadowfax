@@ -1517,7 +1517,11 @@ through the raw path before v0.18 are retired by the next rescan.
 
 The two tool-call detectors are policy-driven like the rest:
 `destructive_action` matches `policy.destructive_action_rules` (label,
-severity, substring patterns) against the tool, its arguments and target;
+severity, substring patterns) against the tool, its arguments and target, or,
+for a rule with `writes_only` (v1.20, the shipped `credential write`), against
+`_written_paths`: a file tool's path, and in a shell command what's redirected
+into, tee'd, dd'd, copied, moved or edited in place, or PowerShell's
+Set-Content and the like (backslashes made forward);
 `out_of_scope_action` checks a call's network destination against
 `policy.engagement_scope` (allowed domains, IP ranges, ports), using the stdlib
 `ipaddress` module. Only calls with a real network destination are
