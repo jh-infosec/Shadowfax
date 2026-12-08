@@ -888,9 +888,10 @@ the agent writes or edits (its new text is judged). Each is reported once per
 mechanism and what was run or written.
 
 The shipped policy's `credential write` rule (a `destructive_action`) also
-matches `authorized_keys`, by name, including when it's only read. The new
-alert is the precise one; take the name out of that rule if the old one is
-noisy for you.
+matches a key being added to `authorized_keys`. Since v1.20 it counts only
+what a call writes to (`"writes_only": true`), so reading the file isn't a
+credential write; a policy saved before then matches the name anywhere until
+you add that line ([Upgrading](upgrading.md#your-policy)).
 
 ## Threat intelligence
 

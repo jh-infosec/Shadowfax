@@ -1,5 +1,31 @@
 # Changelog
 
+## Version 1.20.0
+
+A credential write is a write.
+
+### Fixed
+
+- **The shipped `credential write` rule fired on reads.** It matched
+  `authorized_keys`, `.aws/credentials`, `/etc/shadow` and `id_rsa` anywhere
+  in a tool call, so `grep ssh-ed25519 ~/.ssh/authorized_keys` was a critical
+  `destructive_action`. Rules can now say `"writes_only": true`, and the
+  shipped one does: a pattern then counts only in what the call writes to (a
+  file tool's path; in a shell command what's redirected into, tee'd, dd'd,
+  copied, moved or edited in place; PowerShell's `Set-Content`,
+  `Add-Content`, `Out-File`). Writing a key is still critical.
+- A policy you saved before keeps matching by name, since upgrades never
+  change your policy. [Upgrading](docs/upgrading.md#your-policy) has the line
+  to add, and the 1.18 `repo_autorun_allow` setting that wasn't listed there.
+
+### Tested
+
+- 1,546 API checks, on SQLite and on PostgreSQL. The new ones cover what
+  counts as writing and what doesn't, the shipped rule on a write and on a
+  read, an older saved policy, and the seed scenario's key write.
+- The noise run now reads a key file (in place of a service's status): no
+  alert, and the numbers are as they were.
+
 ## Version 1.19.0
 
 An agent setting up a way back in.

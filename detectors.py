@@ -10,6 +10,7 @@ import fnmatch
 import hashlib
 import ipaddress
 import json
+import re
 from collections import deque
 from datetime import datetime, timedelta, time as dtime
 from typing import Any
@@ -276,6 +277,46 @@ def _tool_call_text(event: dict, meta: dict) -> str:
         _stringify_args(meta.get("arguments", "")),
         str(event.get("target", "")),
     ]).lower()
+
+
+# v1.20: what a call writes to. A destructive-action rule with
+# "writes_only": true counts a pattern only in these, so reading a key file
+# (cat, grep, a Read tool) isn't writing one.
+_FILE_WRITE_TOOLS = {"write", "edit", "multiedit", "notebookedit", "create_file", "str_replace_based_edit_tool",
+                     "write_file", "edit_file", "append_file", "save_file", "put_file", "fs_write"}
+_SHELL_WRITE = re.compile(
+    r">>?\s*(?P<redir>\S+)"                                       # > file, >> file
+    r"|\btee\b(?:\s+-\w+)*\s+(?P<tee>\S+)"                         # tee [-a] file
+    r"|\bdd\b[^\n;|&]*\bof=(?P<dd>\S+)"                              # dd of=file
+    r"|\b(?:Set-Content|Add-Content|Out-File|New-Item)\b(?:\s+-(?:Path|FilePath|LiteralPath))?\s+(?P<ps>\S+)"
+    r"|\b(?:Copy-Item|Move-Item)\b[^\n;|&]*?-Destination\s+(?P<psdst>\S+)", re.I)
+_COPY_CMD = re.compile(r"^\s*(?:sudo\s+)?(?:cp|mv|install|ln|rsync|scp|sed\s+(?:-\w*i\w*|--in-place)\b|"
+                       r"truncate|touch)\b", re.I)
+
+
+def _written_paths(event: dict, meta: dict) -> list[str]:
+    """Every path a tool call writes to, lower-cased: a file tool's path, and
+    in a shell command what's redirected into, tee'd, dd'd, copied, moved or
+    edited in place (sed -i), or PowerShell's Set-Content and the like."""
+    tool = str(meta.get("tool") or "")
+    args = meta.get("arguments")
+    out: list[str] = []
+    if isinstance(args, dict) and tool.lower() in _FILE_WRITE_TOOLS:
+        out += [str(args.get(k)) for k in ("file_path", "notebook_path", "path") if args.get(k)]
+    command = str(meta.get("command") or "")
+    if not command and isinstance(args, dict):
+        command = str(args.get("command") or args.get("cmd") or "")
+    if not command and isinstance(args, str):
+        command = args
+    for part in persistence_scan._segments(command):
+        for m in _SHELL_WRITE.finditer(part):
+            out.append(next(g for g in m.groups() if g))
+        for piece in re.split(r"\|", part):
+            if _COPY_CMD.match(piece):
+                words = [w for w in piece.split() if not w.startswith("-")]
+                if len(words) >= 2:
+                    out.append(words[-1])     # the destination, or the file edited in place
+    return [p.strip("'\"").replace("\\", "/").lower() for p in out if p and not p.startswith("&")]
 
 
 def _first_match(haystack: str, patterns: list[str]) -> str | None:
@@ -1889,8 +1930,14 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"of {len(current_manifest)} tool(s)"))
 
             haystack = _tool_call_text(e, meta)
+            written: list[str] | None = None
             for rule in policy.get("destructive_action_rules", []):
-                match = _first_match(haystack, rule.get("patterns", []))
+                if rule.get("writes_only"):
+                    written = _written_paths(e, meta) if written is None else written
+                    match = next((m for m in (_first_match(w, rule.get("patterns", [])) for w in written) if m),
+                                 None)
+                else:
+                    match = _first_match(haystack, rule.get("patterns", []))
                 if match:
                     alerts.append(_mk_alert(e, rule.get("severity", "high"), "destructive_action",
                         f"{rule.get('label', 'destructive action')} (tool call matched '{match}')",
