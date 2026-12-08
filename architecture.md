@@ -1170,6 +1170,23 @@ variable, and `detectors` reports a project's settings' absolute findings the
 first time a snapshot shows them (`agent_config_tampered`, "came with the
 repository").
 
+#### credential_scan.py
+
+An agent collecting credentials (v1.23). Pure. `STORES` maps a path pattern to
+a label and techniques (backslashes made forward, an escaped space a space);
+`path_finding(path)` for a file tool, `_PROC` critical. `command_findings`
+reads stores when a `_READERS` command is in the line, and `_PRINTS` (token
+printers) on `_visible(command)`, which drops `$( ... )` and backticks: what
+they print goes to the other program. A printer in the same `&&`/`;` segment
+as a network tool is critical unless every URL there is the token's own
+service (`_OWN_HOSTS`). `sweep_finding` names the stores.
+
+In `detectors`, `watch_credentials` runs on every tool call after
+`watch_persistence`: shell commands as `watch_persistence` finds them, and
+`_READ_TOOLS` paths. Once per store; `credential_reads` keeps ten minutes of
+(time, store) and raises one critical sweep at `SWEEP_STORES` distinct stores
+(not counting `/proc`).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

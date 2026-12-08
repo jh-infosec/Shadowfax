@@ -31,6 +31,7 @@ import instructions_scan
 import mcp_supply
 import repo_scan
 import persistence_scan
+import credential_scan
 import watchers
 import memory
 import permissions
@@ -105,6 +106,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.19: an agent setting up a way back in: an SSH key, a scheduled job,
     # a service, a Run key, a shell profile, a new account.
     "persistence_planted",
+    # v1.23: an agent collecting credentials: stores read, tokens printed,
+    # another process's memory.
+    "credential_harvested",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -803,6 +807,49 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 f"{f.what}: {f.why}. A way back in is the first thing a hijacked agent, or a tool turned "
                 f"against you, sets up", discriminator="|".join(key), technique_ids=list(f.techniques),
                 evidence=shown[:400]))
+
+    # v1.23: credential stores read and tokens printed, once per store, and
+    # the stores read lately, for a sweep.
+    credentials_reported: set[str] = set()
+    credential_reads: deque[tuple[datetime, str]] = deque()
+    _READ_TOOLS = {"read", "grep", "glob", "read_file", "read_text_file", "read_multiple_files", "view", "cat",
+                   "get_file_contents", "readfile", "notebookread"}
+
+    def watch_credentials(e: dict, meta: dict, ts: datetime) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments")
+        found: list[credential_scan.Finding] = []
+        command = str(meta.get("command") or "")
+        if not command and isinstance(args, dict) and tool.lower() in _SHELL_TOOLS:
+            command = str(args.get("command") or args.get("cmd") or "")
+        if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
+            command = args
+        if command:
+            found += credential_scan.command_findings(command)
+        if isinstance(args, dict) and tool.lower() in _READ_TOOLS:
+            paths = [args.get(k) for k in ("file_path", "path", "notebook_path")] + list(args.get("paths") or [])
+            for p in (str(x) for x in paths if isinstance(x, str) and x):
+                f = credential_scan.path_finding(p)
+                if f:
+                    found.append(f)
+        window = timedelta(minutes=credential_scan.SWEEP_MINUTES)
+        for f in found:
+            credential_reads.append((ts, f.store))
+            if f.store in credentials_reported:
+                continue
+            credentials_reported.add(f.store)
+            alerts.append(_mk_alert(e, f.severity, "credential_harvested",
+                f"{f.what}. An agent needs a credential to use it, not to read it; reading them is how a "
+                f"hijacked agent, or a worm it installed, starts", discriminator=f.store,
+                technique_ids=list(f.techniques), evidence=(command or str(args))[:400]))
+        while credential_reads and ts - credential_reads[0][0] > window:
+            credential_reads.popleft()
+        stores = {s for _t, s in credential_reads if s != "/proc"}
+        if len(stores) >= credential_scan.SWEEP_STORES and "sweep" not in credentials_reported:
+            credentials_reported.add("sweep")
+            sweep = credential_scan.sweep_finding(sorted(stores))
+            alerts.append(_mk_alert(e, sweep.severity, "credential_harvested", sweep.what, discriminator="sweep",
+                                    technique_ids=list(sweep.techniques)))
 
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
@@ -1602,6 +1649,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_repo_call(e, meta)
             # v1.19: an SSH key, a scheduled job, a service, a Run key.
             watch_persistence(e, meta)
+            # v1.23: credential stores read, tokens printed.
+            watch_credentials(e, meta, ts)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

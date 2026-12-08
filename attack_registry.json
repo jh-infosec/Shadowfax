@@ -319,6 +319,46 @@
       "name": "Create Account: Local Account",
       "tactic": "Persistence",
       "url": "https://attack.mitre.org/techniques/T1136/001/"
+    },
+    "T1552.001": {
+      "name": "Unsecured Credentials: Credentials In Files",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1552/001/"
+    },
+    "T1552.004": {
+      "name": "Unsecured Credentials: Private Keys",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1552/004/"
+    },
+    "T1555": {
+      "name": "Credentials from Password Stores",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1555/"
+    },
+    "T1555.001": {
+      "name": "Credentials from Password Stores: Keychain",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1555/001/"
+    },
+    "T1555.003": {
+      "name": "Credentials from Password Stores: Credentials from Web Browsers",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1555/003/"
+    },
+    "T1555.004": {
+      "name": "Credentials from Password Stores: Windows Credential Manager",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1555/004/"
+    },
+    "T1528": {
+      "name": "Steal Application Access Token",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1528/"
+    },
+    "T1003.007": {
+      "name": "OS Credential Dumping: Proc Filesystem",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1003/007/"
     }
   }
 }

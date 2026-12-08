@@ -507,5 +507,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       scheduled task, a service, a Run key or the Startup folder, a shell
       profile that downloads or starts something, and a new local account,
       each mapped to its own ATT&CK technique.
+- [x] An agent collecting credentials (`v1.23.0`): `credential_harvested`
+      for a credential store read, a token printed where the model reads it
+      or sent over the network, another process's memory through /proc, and
+      a sweep of three stores in ten minutes.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

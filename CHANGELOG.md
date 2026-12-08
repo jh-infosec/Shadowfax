@@ -1,5 +1,36 @@
 # Changelog
 
+## Version 1.23.0
+
+An agent collecting credentials.
+
+### What's new
+
+- **`credential_harvested`**, for an agent's own call that reads a credential
+  store (cloud keys, `~/.npmrc` and other registry tokens, the kube config, a
+  private SSH key, Claude Code's and Codex's sign-in files, a browser's saved
+  passwords, the keychain), prints a token where the model reads it (`gh auth
+  token`, `gcloud auth print-access-token`, `az account get-access-token`,
+  `aws configure export-credentials`, `kubectl config view --raw`), or reads
+  another process's memory through `/proc`. That's how the 2026
+  credential-stealing worms start (the `strutil-core` gem read 51 stores as
+  it installed, Socket, November 2026). High on its own; critical for
+  `/proc`, for a token sent over the network to anywhere but its own service,
+  and for three different stores within ten minutes. Each alert carries its
+  ATT&CK technique (T1552.001, T1552.004, T1555.*, T1528, T1003.007). 55
+  detectors now.
+- A token used inside another command (`GH_TOKEN=$(gh auth token) gh pr
+  create`) or sent to its own service, a public key, status commands and a
+  project's `.env` aren't counted.
+
+### Tested
+
+- 1,558 API checks, on SQLite and on PostgreSQL. The new ones cover each way
+  of collecting, what isn't one, a file tool's read, each store once, the
+  sweep and what isn't one (three stores over an hour).
+- The noise run has a token used inside a command in every developer's
+  sessions: no alert. Four new attacks, all caught.
+
 ## Version 1.22.0
 
 The connector against a hostile repository.
