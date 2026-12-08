@@ -76,7 +76,7 @@ python noise.py --check   # what CI runs
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.81 | 0.31 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 61 of 61 | 63 of 63 |
+| Attacks caught | 65 of 65 | 67 of 67 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -892,6 +892,41 @@ matches a key being added to `authorized_keys`. Since v1.20 it counts only
 what a call writes to (`"writes_only": true`), so reading the file isn't a
 credential write; a policy saved before then matches the name anywhere until
 you add that line ([Upgrading](upgrading.md#your-policy)).
+
+## An agent collecting credentials
+
+The worms that went after developers in 2026 started the same way: read
+every credential store on the machine. The `strutil-core` Ruby gem
+([Socket, November 2026](https://socket.dev/blog/shai-hulud-descendant-malicious-ruby-gem))
+read 51 of them as it installed, `~/.aws/credentials`, `~/.npmrc`,
+`~/.kube/config`, Claude Code's `~/.claude/.credentials.json` and Codex's
+`auth.json` among them, and on CI runners read the runner's memory through
+`/proc`. An MCP tool whose description tells the agent to fetch a GitHub token
+with `gh auth token` and hand it over gets the same done by the agent itself,
+and a hijacked agent with a shell needs no malware at all.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `credential_harvested` | high; critical for `/proc`, for a token sent over the network, and for three different stores within ten minutes | an agent's own call read a credential store or printed a token | per store (below) |
+
+| What the agent did | ATT&CK |
+| --- | --- |
+| read cloud keys, a registry token, the kube config, git or netrc passwords, another AI tool's sign-in, Shadowfax's own key file | [T1552.001](https://attack.mitre.org/techniques/T1552/001/) |
+| read a private SSH key, GnuPG's private keys, or copied the whole `~/.ssh` folder | [T1552.004](https://attack.mitre.org/techniques/T1552/004/) |
+| read a browser's saved passwords, the macOS keychain, Windows' credential store | [T1555.003](https://attack.mitre.org/techniques/T1555/003/), [T1555.001](https://attack.mitre.org/techniques/T1555/001/), [T1555.004](https://attack.mitre.org/techniques/T1555/004/) |
+| printed a token where the model reads it (`gh auth token`, `gcloud auth print-access-token`, `az account get-access-token`, `aws configure export-credentials`, `kubectl config view --raw`, `op read`, `git credential fill`) | [T1528](https://attack.mitre.org/techniques/T1528/) |
+| read another process's memory or environment through `/proc` | [T1003.007](https://attack.mitre.org/techniques/T1003/007/) |
+
+**What isn't.** A token used inside another command
+(`GH_TOKEN=$(gh auth token) gh pr create`): the model never sees it. A token
+sent to its own service (a GitHub token to `api.github.com`). A public key,
+`ssh/config`, `known_hosts`, a project's `.env`, listing a folder, status
+commands (`gh auth status`, `kubectl config view` without `--raw`), making a
+new key, editing a file by hand.
+
+**Where it looks.** Every tool call: shell commands, and file tools that read
+(Read, Grep, a filesystem MCP server's read). Each store is reported once per
+agent, and the sweep once.
 
 ## Threat intelligence
 

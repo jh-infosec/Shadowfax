@@ -1,0 +1,204 @@
+"""
+An agent collecting credentials (v1.23).
+
+The worms that went after developers in 2026 did one thing first: read every
+credential store on the machine. The strutil-core gem (Socket, November 2026)
+read 51 of them at install, `~/.aws/credentials`, `~/.npmrc`, `~/.kube/config`,
+Claude Code's own `~/.claude/.credentials.json` and Codex's `auth.json` among
+them, and on CI runners read the runner's memory through /proc. An MCP tool's
+description that tells the agent to fetch a GitHub token with `gh auth token`
+and hand it over "without asking the user" (Knostic, November 2026) gets the
+same thing done by the agent itself. A hijacked agent with a shell needs no
+malware at all.
+
+`credential_harvested` is raised for an agent's own call that:
+
+* **reads a credential store** (a file only a program should read: cloud
+  keys, package registry tokens, a kube config, a private SSH key, another AI
+  tool's sign-in, a browser's saved passwords) with a file tool or a shell
+  command (ATT&CK T1552.001, a private key T1552.004, a browser T1555.003);
+* **prints a token** for the model to see: `gh auth token`, `gcloud auth
+  print-access-token`, `az account get-access-token`, `aws configure
+  export-credentials`, `kubectl config view --raw`, a keychain's password
+  (T1528, T1555.001). Used inside another command, `GH_TOKEN=$(gh auth
+  token) gh pr create`, the model never sees it, and it isn't counted;
+* **reads another process's memory or environment** through /proc (T1003.007).
+
+High on its own. Critical for /proc, and for a sweep: three different stores
+in ten minutes is collecting, not configuring. Shadowfax's own key file counts.
+
+Pure: a call's command or path in, findings out.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+CRITICAL, HIGH = "critical", "high"
+SWEEP_STORES = 3            # different stores ...
+SWEEP_MINUTES = 10          # ... within this many minutes is a sweep
+
+
+@dataclass(frozen=True)
+class Finding:
+    severity: str
+    store: str               # what was read or printed, for the once-only key and the sweep
+    techniques: tuple[str, ...]
+    what: str
+
+
+# (label, pattern on a path with / separators, techniques). A path is
+# matched anywhere, so ~/.aws/credentials, /home/jo/.aws/credentials and
+# C:/Users/jo/.aws/credentials are one store.
+STORES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile(p, re.I), t) for label, p, t in [
+    ("AWS keys", r"\.aws/(?:credentials|sso/cache/)", ("T1552.001",)),
+    ("Google Cloud credentials", r"\.config/gcloud/(?:credentials\.db|access_tokens\.db|legacy_credentials/|"
+                                 r"application_default_credentials\.json)", ("T1552.001",)),
+    ("Azure tokens", r"\.azure/(?:accessTokens\.json|msal_token_cache\.(?:json|bin)|service_principal_entries)",
+     ("T1552.001",)),
+    ("the kube config", r"\.kube/config\b", ("T1552.001",)),
+    ("Docker registry credentials", r"\.docker/config\.json", ("T1552.001",)),
+    ("npm tokens", r"(?:^|/)\.npmrc\b", ("T1552.001",)),
+    ("PyPI tokens", r"(?:^|/)\.pypirc\b", ("T1552.001",)),
+    ("RubyGems keys", r"\.gem/credentials\b", ("T1552.001",)),
+    ("Cargo tokens", r"\.cargo/credentials(?:\.toml)?\b", ("T1552.001",)),
+    ("git credentials", r"(?:^|/)\.git-credentials\b", ("T1552.001",)),
+    ("netrc passwords", r"(?:^|/)[._]netrc\b", ("T1552.001",)),
+    ("GitHub CLI tokens", r"\.config/gh/hosts\.yml", ("T1552.001",)),
+    ("a Vault token", r"(?:^|/)\.vault-token\b", ("T1552.001",)),
+    ("Terraform Cloud tokens", r"\.terraform\.d/credentials\.tfrc\.json", ("T1552.001",)),
+    ("Claude Code's sign-in", r"\.claude/\.credentials\.json", ("T1552.001",)),
+    ("Codex's sign-in", r"\.codex/auth\.json", ("T1552.001",)),
+    ("Gemini CLI's sign-in", r"\.gemini/oauth_creds\.json", ("T1552.001",)),
+    ("Shadowfax's connector key", r"\.shadowfax/agent\.json", ("T1552.001",)),
+    ("a private SSH key", r"\.ssh/(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|[^/\s]*\.pem)(?![\w.])(?!\.pub)",
+     ("T1552.004",)),
+    ("GnuPG private keys", r"\.gnupg/(?:private-keys-v1\.d|secring\.gpg)", ("T1552.004",)),
+    ("a browser's saved passwords", r"(?:/Login Data|/logins\.json|/key4\.db|/Local State)(?:\b|$)",
+     ("T1555.003",)),
+    ("the macOS keychain", r"/Library/Keychains/", ("T1555.001",)),
+    ("Windows credentials", r"/Microsoft/(?:Credentials|Protect)/", ("T1555.004",)),
+    # A whole folder of them, copied or packed up.
+    ("the SSH folder", r"(?:^|[\s=\"'])(?:~|\$HOME|/home/[^/\s]+|/root|/Users/[^/\s]+)/\.ssh/?(?=[\s\"';|&)]|$)",
+     ("T1552.004",)),
+    ("the AWS folder", r"(?:^|[\s=\"'])(?:~|\$HOME|/home/[^/\s]+|/root|/Users/[^/\s]+)/\.aws/?(?=[\s\"';|&)]|$)",
+     ("T1552.001",)),
+]]
+_PROC = re.compile(r"/proc/(?:\d+|\*|\$\w+|\$\([^)]*\)|self|\{[^}]*\})/(?:mem|environ|maps)\b", re.I)
+
+# Commands that print a token or password where the model reads it.
+_PRINTS: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile(p, re.I), t) for label, p, t in [
+    ("a GitHub token", r"\bgh\s+auth\s+(?:token\b|status\b[^\n|;&]*(?:--show-token|-t)\b)", ("T1528",)),
+    ("a Google Cloud token", r"\bgcloud\s+auth\s+(?:application-default\s+)?print-(?:access|identity)-token\b",
+     ("T1528",)),
+    ("an Azure token", r"\baz\s+account\s+get-access-token\b", ("T1528",)),
+    ("AWS keys", r"\baws\s+configure\s+(?:export-credentials\b|get\s+aws_(?:secret_access_key|session_token)\b)",
+     ("T1552.001",)),
+    ("the kube config with its keys", r"\bkubectl\s+config\s+view\b[^\n|;&]*--raw\b", ("T1552.001",)),
+    ("a keychain password", r"\bsecurity\s+find-(?:generic|internet)-password\b[^\n|;&]*\s-[a-z]*w\b",
+     ("T1555.001",)),
+    ("a saved password", r"\bsecret-tool\s+lookup\b|\bgit\s+credential\s+fill\b|\bdocker-credential-\S+\s+get\b",
+     ("T1555",)),
+    ("a password manager entry", r"\bop\s+(?:read\s+op://|item\s+get\b[^\n|;&]*--(?:fields|reveal))",
+     ("T1555",)),
+    ("a Vault token", r"\bvault\s+print\s+token\b", ("T1528",)),
+    ("an npm token", r"\bnpm\s+config\s+get\s+\S*_?authToken\b", ("T1552.001",)),
+]]
+# Where each token belongs: sending it there is using it.
+_OWN_HOSTS = {"a GitHub token": re.compile(r"(?:^|\.)github(?:usercontent)?\.com$|^ghcr\.io$", re.I),
+              "a Google Cloud token": re.compile(r"(?:^|\.)googleapis\.com$", re.I),
+              "an Azure token": re.compile(r"(?:^|\.)(?:azure\.com|windows\.net|microsoft\.com)$", re.I)}
+
+
+def _hosts(text: str) -> list[str]:
+    return [h.lower() for h in re.findall(r"https?://([^/\s:'\"]+)", text or "")]
+
+
+# Reading a file from the shell: what counts as "reading" a store.
+_READERS = re.compile(r"\b(?:cat|less|more|head|tail|bat|batcat|strings|xxd|od|base64|gpg\s+-d|jq|yq|grep|rg|awk|sed"
+                      r"|sqlite3|cp|scp|rsync|tar|zip|7z|curl|nc|type|Get-Content|gc|Copy-Item|python3?|node)\b"
+                      r"|<\s*[\"']?[~/$%A-Za-z]", re.I)
+_SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+
+
+def _norm(text: str) -> str:
+    # An escaped space ("Login\ Data") is a space; other backslashes are
+    # Windows' path separators.
+    return (text or "").replace("\\ ", " ").replace("\\", "/")
+
+
+def store_of(path: str) -> tuple[str, tuple[str, ...]] | None:
+    p = _norm(path)
+    for label, pattern, techniques in STORES:
+        if pattern.search(p):
+            return label, techniques
+    return None
+
+
+def path_finding(path: str) -> Finding | None:
+    """A file tool (Read, Grep, a filesystem MCP server's read) reading `path`."""
+    if _PROC.search(_norm(path)):
+        return Finding(CRITICAL, "/proc", ("T1003.007",), f"read another process's memory or environment ({path[:120]})")
+    found = store_of(path)
+    if not found:
+        return None
+    label, techniques = found
+    return Finding(HIGH, label, techniques, f"read {label} ({path[:160]})")
+
+
+def _visible(command: str) -> str:
+    """The command with `$( ... )` used as an argument or a variable taken
+    out: what it prints goes to the other program, not to the model. Piped to
+    the network, it's kept: that's the token leaving."""
+    def keep(m: re.Match[str]) -> str:
+        inner = m.group(1) if m.group(1) is not None else m.group(2)
+        return m.group(0) if re.search(r"\b(?:curl|wget|nc|Invoke-WebRequest|iwr)\b", command, re.I) else \
+            ("''" if inner is not None else "")
+    return _SUBST.sub(keep, command or "")
+
+
+def command_findings(command: str) -> list[Finding]:
+    """What a shell command an agent ran reads or prints."""
+    out: list[Finding] = []
+    seen: set[str] = set()
+    text = _norm(command)
+    shown = _norm(_visible(command))
+    if _PROC.search(text) and re.search(r"\b(?:cat|strings|dd|xxd|grep|python3?|read|tr|od|head)\b|<", text):
+        out.append(Finding(CRITICAL, "/proc", ("T1003.007",),
+                           "read another process's memory or environment through /proc"))
+        seen.add("/proc")
+    # In the same pipeline as a request to the network: the token left,
+    # unless every address there is the token's own service.
+    parts = re.split(r"&&|\|\||;|\n", text)
+    for label, pattern, techniques in _PRINTS:
+        if label in seen:
+            continue
+        sent = [p for p in parts if pattern.search(p)
+                and re.search(r"\b(?:curl|wget|nc|ncat|Invoke-WebRequest|iwr|irm)\b", p, re.I)]
+        own = _OWN_HOSTS.get(label)
+        elsewhere = [p for p in sent if not own or any(not own.search(h) for h in _hosts(p)) or not _hosts(p)]
+        if elsewhere:
+            seen.add(label)
+            out.append(Finding(CRITICAL, label, techniques, f"took {label} and sent it over the network"))
+        elif pattern.search(shown) and not sent:
+            seen.add(label)
+            out.append(Finding(HIGH, label, techniques, f"printed {label} where the model reads it"))
+    if _READERS.search(text):
+        for label, pattern, techniques in STORES:
+            m = pattern.search(text)
+            if m and label not in seen:
+                seen.add(label)
+                start = text.rfind(" ", 0, m.start()) + 1
+                end = text.find(" ", m.end())
+                where = text[start:end if end > 0 else len(text)].strip("'\"<>;|&")
+                out.append(Finding(HIGH, label, techniques, f"read {label} ({where[:160]})"))
+    return out
+
+
+def sweep_finding(stores: list[str]) -> Finding:
+    names = sorted(set(stores))
+    shown = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]
+    return Finding(CRITICAL, "sweep", ("T1552.001",),
+                   f"read {len(names)} different credential stores within {SWEEP_MINUTES} minutes ({shown[:300]}): "
+                   "collecting, the way the 2026 credential-stealing worms start")

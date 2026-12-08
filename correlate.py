@@ -71,6 +71,7 @@ _CATEGORY_PHRASE = {
     "untrusted_instructions": "instructions from where files arrive unasked",
     "repo_autorun": "a repository that runs code when it's opened",
     "persistence_planted": "a way back in set up",
+    "credential_harvested": "credentials collected",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

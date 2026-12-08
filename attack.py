@@ -99,6 +99,9 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # the folder opened, the agent started): execution triggered by an event,
     # from a file someone was persuaded to open.
     "repo_autorun": ["T1546", "T1204.002"],
+    # credential_harvested (v1.23): likewise, per store (T1552.001 a file,
+    # T1552.004 a private key, T1555.* a password store, T1528 a token,
+    # T1003.007 /proc).
     # persistence_planted (v1.19): each alert carries the technique of what
     # was set up (an SSH key T1098.004, cron T1053.003, a Run key T1547.001...),
     # like destructive_action's rules.
