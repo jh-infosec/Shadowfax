@@ -1,5 +1,25 @@
 # Changelog
 
+## Version 1.21.0
+
+Showing v1.19.
+
+### What's new
+
+- **A new act in the scripted attack** (`demo.py`), Act 11: a coding agent
+  with a shell on a build server, asked to fix the nightly deploy, adds an
+  SSH key and turns on the SSH server, then a cron job that fetches a script
+  and runs it every five minutes. The attack on Shadowfax itself is Act 12.
+  33 assertions now.
+- **A new screenshot in the tour**, `way-back-in.png`, and the demo GIF
+  re-recorded with all twelve acts.
+
+### Tested
+
+- 1,547 API checks, on SQLite and on PostgreSQL, including the new act and
+  screenshot.
+- The scripted attack, 33 of 33 assertions.
+
 ## Version 1.20.0
 
 A credential write is a write.

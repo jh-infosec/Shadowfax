@@ -400,6 +400,8 @@ def main(argv: list[str] | None = None) -> int:
         rows("coder-agent-6", "fake-mcp-server", 2)
         # v1.17: Act 10, a repository that runs code when it's opened.
         rows("coder-agent-7", "repo-autorun", 3)
+        # v1.21: Act 11, an agent setting up a way back in.
+        rows("persistence_planted", "way-back-in", 3)
         search.fill("value_tampered")
         page.wait_for_timeout(1200)
         page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()
