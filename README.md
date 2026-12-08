@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 53 deterministic detectors, including
+- **Catches what matters for agents.** 54 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -103,13 +103,13 @@ block anything.
   replies, the MCP servers and credentials they use, the planner handing them
   work, a support agent working through a shop's API, a research agent, a CI
   runner, an ops agent, a nightly backup and three people) it raises
-  **0.83 alerts per 1,000 events** with the policy it ships with, and
-  **0.32** once each agent has a profile, while catching all
-  57 attacks in the same run (59 with profiles). CI fails if either number gets
+  **0.81 alerts per 1,000 events** with the policy it ships with, and
+  **0.31** once each agent has a profile, while catching all
+  61 attacks in the same run (63 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,535 API checks on SQLite and again on
+- **Tests:** every push runs 1,541 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.11 | The last four versions in the tour, clearer alert messages, and release notes for GitHub |
 | 1.12 | Planted instruction files: AGENTS.md and CLAUDE.md from Downloads, and ones that move the agent's API |
 | 1.13 | Deprecated and fake MCP servers: archived ones that won't be fixed, and loaders read before they start |
 | 1.14 | Housekeeping: CI's actions on Node 24, React 19, and updated dependencies |
@@ -242,6 +241,7 @@ recent versions:
 | 1.16 | A repository that runs code when it's opened: its git config, its VS Code tasks, its Claude Code settings |
 | 1.17 | The project that runs code when it's opened in the scripted attack, the tour and the GIF |
 | 1.18 | Fixes from a review: git config at every scope and every file git reads, npm scripts behind folder-open tasks, the desktop app's http warning at start |
+| 1.19 | An agent setting up a way back in: an SSH key, the SSH server, cron, a scheduled task, a service, a Run key, a shell profile, a new account |
 
 ## Licence
 

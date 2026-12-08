@@ -1128,6 +1128,29 @@ the limits, is sent as `unreadable` with `included_from`, which `detectors`
 reports as medium. With a tasks file it sends `package.json`'s scripts as
 `kind: npm_scripts`, matched to the tasks by folder.
 
+#### persistence_scan.py
+
+An agent setting up a way back in (v1.19). Pure. `command_findings(command)`
+splits a command line at `&&`, `||`, `;` and new lines outside quotes
+(`_segments`), skips read-only parts (`_READ_ONLY`, unless they redirect),
+blanks quoted text that has a space in it (an echo's text, a commit message;
+a single quoted word stays, as a path or registry key), and matches `_RULES`
+in order, each once per command: an SSH key, the SSH server, cron, a
+scheduled task, a Windows service, a Run key, a systemd user unit, a launchd
+agent, a local account (critical with `_ADMIN` anywhere in the command). A
+write into a shell's startup file goes to `profile_added`, which judges the
+quoted text written (or the command): `signs` critical, `_BACKGROUND` high,
+anything else nothing. `file_findings(path, added)` matches `_FILES` (an
+authorized_keys file only when a key is added, cron, systemd, launchd, the
+Startup folder) and `_PROFILE_PATH`. `signs`: `_FETCH_RUN`, the skill
+scanner's `_BAD_HOST`, `_TEMP`. Each `Finding` carries its ATT&CK ids.
+
+In `detectors`, `watch_persistence` runs on every tool call after
+`watch_repo_call`: the command from `meta.command`, or a shell tool's
+`arguments` (a dict's `command` or a plain string, `_SHELL_TOOLS`), and a
+Write's or Edit's new text with its path. `persistence_planted` passes the
+finding's techniques to `_mk_alert`; once per (mechanism, hash of the text).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

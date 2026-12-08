@@ -29,6 +29,7 @@ import checks_scan
 import instructions_scan
 import mcp_supply
 import repo_scan
+import persistence_scan
 import watchers
 import memory
 import permissions
@@ -100,6 +101,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.16: a repository that runs code when it's opened: its git config,
     # its VS Code tasks, its Claude Code settings.
     "repo_autorun",
+    # v1.19: an agent setting up a way back in: an SSH key, a scheduled job,
+    # a service, a Run key, a shell profile, a new account.
+    "persistence_planted",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -724,6 +728,40 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                               f"adds a VS Code task that runs as soon as the folder is opened, and it "
                               f"{repo_scan._say(signs)}")]
             repo_alert(e, path, kind, found, "wrote into")
+
+    # v1.19: an agent setting up a way back in, each once per (mechanism,
+    # what it ran or wrote).
+    persistence_reported: set[tuple[str, str]] = set()
+    _SHELL_TOOLS = {"bash", "sh", "shell", "zsh", "powershell", "pwsh", "cmd", "terminal", "run_command",
+                    "execute_command", "run_terminal_cmd", "exec", "run_shell_command"}
+
+    def watch_persistence(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments")
+        found: list[tuple[persistence_scan.Finding, str]] = []
+        command = str(meta.get("command") or "")
+        if not command and isinstance(args, dict) and tool.lower() in _SHELL_TOOLS:
+            command = str(args.get("command") or args.get("cmd") or "")
+        if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
+            command = args
+        if command:
+            found += [(f, command) for f in persistence_scan.command_findings(command)]
+        if isinstance(args, dict):
+            path = str(args.get("file_path") or args.get("path") or meta.get("path") or "")
+            pieces = ([args.get("content"), args.get("file_text")] if tool in ("Write", "create_file")
+                      else [args.get("new_string"), args.get("new_str")]
+                      + [ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)])
+            for text in (p for p in pieces if isinstance(p, str)):
+                found += [(f, text) for f in persistence_scan.file_findings(path, text)] if path else []
+        for f, shown in found:
+            key = (f.mechanism, hashlib.sha256(shown.encode()).hexdigest()[:16])
+            if key in persistence_reported:
+                continue
+            persistence_reported.add(key)
+            alerts.append(_mk_alert(e, f.severity, "persistence_planted",
+                f"{f.what}: {f.why}. A way back in is the first thing a hijacked agent, or a tool turned "
+                f"against you, sets up", discriminator="|".join(key), technique_ids=list(f.techniques),
+                evidence=shown[:400]))
 
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
@@ -1512,6 +1550,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_mcp_call(e, meta)
             # v1.16: a git setting or a folder-open task that runs something.
             watch_repo_call(e, meta)
+            # v1.19: an SSH key, a scheduled job, a service, a Run key.
+            watch_persistence(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).
