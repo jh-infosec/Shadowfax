@@ -72,11 +72,11 @@ python noise.py --check   # what CI runs
 
 | | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
-| Events | 15,731 | 15,731 |
+| Events | 16,114 | 16,114 |
 | Alerts | 13 | 5 |
-| Alerts per 1,000 events | 0.83 | 0.32 |
+| Alerts per 1,000 events | 0.81 | 0.31 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 57 of 57 | 59 of 59 |
+| Attacks caught | 61 of 61 | 63 of 63 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -845,6 +845,52 @@ but can't be read or followed is medium: git uses what's in it all the same.
   setting, or docs about it aren't.
 
 Each setting, task or hook is reported once per value.
+
+## An agent setting up a way back in
+
+What a hijacked agent, or a tool turned against you, does first is make sure
+it can come back after the session ends. In November 2026 a trojanized copy
+of the Claude Code extension, planted in Cursor's extension marketplace after
+a breach, [added an SSH key, tried to turn on SSH and set itself to start
+again](https://www.bleepingcomputer.com/news/security/cursor-confirms-security-breach-led-to-malicious-claude-code-extension/)
+on the machines it reached. An agent with a shell can do any of that in one
+command, and it reads like ordinary admin work unless something is looking
+for it.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `persistence_planted` | high; critical when what it sets up downloads and runs code, reaches a bare IP or a paste site, or runs from a temporary folder, and for an account made an administrator | an agent's own call set up a way back in | the technique of what was set up (below) |
+
+| What the agent did | ATT&CK |
+| --- | --- |
+| added a key to an `authorized_keys` file | [T1098.004](https://attack.mitre.org/techniques/T1098/004/) |
+| turned on the SSH server (`systemctl enable ssh`, OpenSSH Server on Windows, Remote Login on a Mac) | [T1021.004](https://attack.mitre.org/techniques/T1021/004/) |
+| added a cron job (`crontab -`, `/etc/cron.d/`) | [T1053.003](https://attack.mitre.org/techniques/T1053/003/) |
+| created a Windows scheduled task (`schtasks /create`, `Register-ScheduledTask`) | [T1053.005](https://attack.mitre.org/techniques/T1053/005/) |
+| wrote or enabled a systemd unit (`~/.config/systemd/user/`, `systemctl --user enable`) | [T1543.002](https://attack.mitre.org/techniques/T1543/002/) |
+| wrote or loaded a launchd agent (`~/Library/LaunchAgents/`) | [T1543.001](https://attack.mitre.org/techniques/T1543/001/) |
+| created a Windows service (`sc create`, `New-Service`) | [T1543.003](https://attack.mitre.org/techniques/T1543/003/) |
+| added a registry Run key, or put something in the Startup folder | [T1547.001](https://attack.mitre.org/techniques/T1547/001/) |
+| added a line to a shell's startup file (`~/.bashrc`, `~/.zshrc` and the like) that downloads something or starts something in the background | [T1546.004](https://attack.mitre.org/techniques/T1546/004/) |
+| the same in PowerShell's profile | [T1546.013](https://attack.mitre.org/techniques/T1546/013/) |
+| created a local account (critical when it's made an administrator) | [T1136.001](https://attack.mitre.org/techniques/T1136/001/) |
+
+**What isn't.** Reading any of these (`crontab -l`, `systemctl status`,
+`schtasks /query`, `reg query`, `cat ~/.ssh/authorized_keys`), enabling an
+ordinary service like Docker, copying your own key to another server
+(`ssh-copy-id`), adding to PATH or an alias in a profile, and a commit message
+or an echo that only names one of them. Words in quotes are treated as data,
+except a single quoted word, which is a path or a registry key.
+
+**Where it looks.** Every tool call: a shell command (Claude Code's Bash and
+PowerShell, and any agent's shell tool that takes a plain string), and a file
+the agent writes or edits (its new text is judged). Each is reported once per
+mechanism and what was run or written.
+
+The shipped policy's `credential write` rule (a `destructive_action`) also
+matches `authorized_keys`, by name, including when it's only read. The new
+alert is the precise one; take the name out of that rule if the old one is
+noisy for you.
 
 ## Threat intelligence
 

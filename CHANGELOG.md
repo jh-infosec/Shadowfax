@@ -1,5 +1,39 @@
 # Changelog
 
+## Version 1.19.0
+
+An agent setting up a way back in.
+
+### What's new
+
+- **`persistence_planted`**, for an agent's own call that sets up a way to
+  come back after the session ends: an SSH key added to an authorized_keys
+  file, the SSH server turned on, a cron job, a Windows scheduled task or
+  service, a systemd unit or launchd agent, a registry Run key or the
+  Startup folder, a shell's startup file made to download or start
+  something, or a new local account. That's what the trojanized Claude Code
+  extension in Cursor's marketplace did (November 2026): it added an SSH key,
+  tried to turn on SSH and set itself to start again. High on its own;
+  critical when what it sets up downloads and runs code, reaches a bare IP or
+  a paste site, or runs from a temporary folder, and for an account made an
+  administrator. Each alert carries the ATT&CK technique of what was set up
+  (T1098.004, T1021.004, T1053.003, T1053.005, T1543.001, T1543.002,
+  T1543.003, T1547.001, T1546.004, T1546.013, T1136.001). 54 detectors now.
+- Read from shell commands (Claude Code's and any agent's shell tool) and
+  from files the agent writes or edits. Reading any of these, enabling an
+  ordinary service, copying your key to another server, PATH and aliases in a
+  profile, and a commit message naming one aren't.
+
+### Tested
+
+- 1,541 API checks, on SQLite and on PostgreSQL. The new ones cover each way
+  back in from the command line and from a file, what isn't one, each alert
+  once with its technique, and an agent whose shell tool takes a plain
+  string.
+- The noise run has admin work a coding agent does (listing cron, enabling
+  Docker, a service's status, adding to PATH): no alert. Four new attacks,
+  all caught.
+
 ## Version 1.18.0
 
 Fixes from a review of v1.16 and the desktop app.
