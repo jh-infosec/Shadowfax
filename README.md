@@ -4,7 +4,7 @@
 
 > A security operations platform for monitoring autonomous AI agents.
 
-![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, and the separate alerts come together as one kill chain](docs/demo.gif)
+![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, an agent adds an SSH key and a cron job, and the separate alerts come together as one kill chain](docs/demo.gif)
 
 *The scripted attack playing out on the live dashboard (58 seconds, sped up).*
 
@@ -109,7 +109,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,546 API checks on SQLite and again on
+- **Tests:** every push runs 1,547 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.13 | Deprecated and fake MCP servers: archived ones that won't be fixed, and loaders read before they start |
 | 1.14 | Housekeeping: CI's actions on Node 24, React 19, and updated dependencies |
 | 1.15 | Planted instruction files and fake MCP servers in the scripted attack, the tour and the GIF |
 | 1.16 | A repository that runs code when it's opened: its git config, its VS Code tasks, its Claude Code settings |
@@ -242,6 +241,7 @@ recent versions:
 | 1.18 | Fixes from a review: git config at every scope and every file git reads, npm scripts behind folder-open tasks, the desktop app's http warning at start |
 | 1.19 | An agent setting up a way back in: an SSH key, the SSH server, cron, a scheduled task, a service, a Run key, a shell profile, a new account |
 | 1.20 | The credential write rule counts writes, not reads |
+| 1.21 | An agent setting up a way back in, in the scripted attack, the tour and the GIF |
 
 ## Licence
 

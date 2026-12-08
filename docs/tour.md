@@ -82,6 +82,13 @@ the file and quotes the setting.
 
 ![Alerts for a project's Claude Code settings with a SessionStart hook that downloads and runs code, a VS Code task that runs a fake font when the folder opens, and a git config whose core.fsmonitor downloads and runs code, mapped to ATT&CK T1546 and T1204.002](screenshots/repo-autorun.png)
 
+**An agent setting up a way back in** (v1.19). Act 11's coding agent, asked
+to fix a deploy, adds an SSH key and turns on the SSH server, then a cron job
+that fetches a script and runs it every five minutes. Each alert carries the
+ATT&CK technique of what was set up.
+
+![Alerts for a cron job that downloads and runs a script (T1053.003), the SSH server turned on (T1021.004) and an SSH key added to authorized_keys (T1098.004)](screenshots/way-back-in.png)
+
 **A second opinion** (v1.10), under the explanation of any alert: the
 strongest honest case that it's harmless, what cuts against it, and how
 strong the case is. Here, for the cart price, it's weak: the price change sits

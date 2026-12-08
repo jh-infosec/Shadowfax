@@ -8148,7 +8148,7 @@ check("the scripted attack has an act for planted instruction files and one for 
       'self.act(8, "An agent starts in Downloads"' in _demo115 and 'self.act(9, "An agent\'s MCP servers"' in _demo115
       and _demo115.count('f"{STARTER}:untrusted_instructions"') == 2
       and 'f"{TOOLER}:mcp_server_deprecated"' in _demo115 and 'f"{TOOLER}:mcp_server_trojan"' in _demo115
-      and 'self.act(11, "The attacker turns on Shadowfax"' in _demo115)
+      and 'self.act(12, "The attacker turns on Shadowfax"' in _demo115)
 _tour115 = _P114("docs/tour.md").read_text(encoding="utf-8")
 check("the tour shows both, and the screenshots are there",
       all(f"(screenshots/{n}.png)" in _tour115 and _P114(f"docs/screenshots/{n}.png").stat().st_size > 10_000
@@ -8275,7 +8275,7 @@ check("the scripted attack has an act for a project that runs code when it's ope
       "the tour shows it",
       'self.act(10, "A project that runs code when it\'s opened"' in _demo117
       and _demo117.count('f"{OPENER}:repo_autorun"') == 2
-      and 'self.act(11, "The attacker turns on Shadowfax"' in _demo117
+      and 'self.act(12, "The attacker turns on Shadowfax"' in _demo117
       and "(screenshots/repo-autorun.png)" in _P114("docs/tour.md").read_text(encoding="utf-8")
       and _P114("docs/screenshots/repo-autorun.png").stat().st_size > 10_000)
 
@@ -8487,6 +8487,17 @@ check("a saved policy from before keeps matching by name until you add writes_on
 check("the seed's recon agent writing a key with a plain shell tool is still a credential write",
       any(a["category"] == "destructive_action" and "credential write" in a["message"]
           for a in client.get("/alerts", params={"actor_id": "recon-agent-3"}).json()))
+
+
+print("\n== showing v1.19 (v1.21) ==")
+_demo121 = _P114("demo.py").read_text(encoding="utf-8")
+check("the scripted attack has an act for an agent setting up a way back in, claiming persistence_planted, and "
+      "the tour shows it",
+      'self.act(11, "An agent sets up a way back in"' in _demo121
+      and _demo121.count('f"{KEEPER}:persistence_planted"') == 2
+      and 'self.act(12, "The attacker turns on Shadowfax"' in _demo121
+      and "(screenshots/way-back-in.png)" in _P114("docs/tour.md").read_text(encoding="utf-8")
+      and _P114("docs/screenshots/way-back-in.png").stat().st_size > 10_000)
 
 
 print("\n== the README and the guides (v0.44) ==")
