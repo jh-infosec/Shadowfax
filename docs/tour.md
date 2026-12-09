@@ -12,6 +12,13 @@ end of the line.
 
 ![The Shadowfax dashboard after the scripted attack, one line per alert, each tagged with its ATT&CK technique](screenshots/dashboard.png)
 
+**The detection meter** (v1.32), top right: open alerts by severity, each
+with a level bar, and how many are about machines (AI agents, service
+accounts) and how many about people. When the engine raises something new,
+its level lights, its number counts up with a "+1", the meter's edge takes
+the colour of the worst one, and a short tone plays for critical, high and
+medium. The speaker turns the tone off, and the dashboard remembers.
+
 **One alert, in full** (v1.31). A click on a row opens it: the whole message,
 the agent, the target, the evidence, every technique with its name and
 tactic, where it came from and its status, what you can do about it, and the

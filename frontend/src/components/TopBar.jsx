@@ -1,5 +1,6 @@
 import React from "react";
 import LedgerBadge from "./LedgerBadge.jsx";
+import ThreatMeter from "./ThreatMeter.jsx";
 
 export default function TopBar({ stats, connected, onReset, canReset, user, onLogout, onChangePassword,
                                  onTwoFactor }) {
@@ -32,17 +33,9 @@ export default function TopBar({ stats, connected, onReset, canReset, user, onLo
         </button>
       )}
 
-      <div className="stats">
-        <div className="stat crit">CRIT <b>{stats?.alert_counts?.critical ?? 0}</b></div>
-        <div className="stat high">HIGH <b>{stats?.alert_counts?.high ?? 0}</b></div>
-        <div className="stat med">MED <b>{stats?.alert_counts?.medium ?? 0}</b></div>
-        <div className="stat low">LOW <b>{stats?.alert_counts?.low ?? 0}</b></div>
-        {/* Only shown when there are any: info arrives over the findings
-            envelope, so an install with no emitters never sees an empty box. */}
-        {(stats?.alert_counts?.info ?? 0) > 0 && (
-          <div className="stat info">INFO <b>{stats.alert_counts.info}</b></div>
-        )}
-      </div>
+      {/* v1.32: open alerts by severity, machine and human, and a cue when
+          something new is detected. */}
+      <ThreatMeter counts={stats?.alert_counts} origins={stats?.alert_origins} connected={connected} />
 
       {user && (
         <div className="user-box">

@@ -922,6 +922,20 @@ def alert_counts(conn: sqlite3.Connection) -> dict[str, int]:
     return counts
 
 
+def alert_origin_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    """Alerts about machines (AI agents and service accounts) and about
+    people, leaving out muted ones (v1.32): the two kinds of actor Shadowfax
+    watches, for the top bar."""
+    rows = conn.execute(f"SELECT actor_type, COUNT(*) as n FROM alerts a WHERE {_SUPPRESSED_BY} IS NULL "
+                        "GROUP BY actor_type", (_now_iso(),)).fetchall()
+    counts = {"machine": 0, "human": 0, "other": 0}
+    for r in rows:
+        kind = ("machine" if r["actor_type"] in ("ai_agent", "service_account")
+                else "human" if r["actor_type"] == "human" else "other")
+        counts[kind] += r["n"]
+    return counts
+
+
 def actor_risk_scores(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
     # `info` weighs nothing. The shared severity ladder carries five levels and
     # an informational finding is context, not risk -- a hundred of them must not

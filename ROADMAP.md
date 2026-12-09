@@ -535,6 +535,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] A cleaner console (`v1.31.0`): one line per alert with the whole
       alert in a panel, a mark of its own (the radar in ShadowSnip's corner
       brackets) on the icons, the favicon and the brand, dark desktop windows.
+- [x] The detection meter (`v1.32.0`): open alerts by severity with level
+      bars, machine against human, and a light, a count-up and a tone (that
+      can be switched off) for each new detection.
 - [ ] An overview strip above the table: severity counts, alerts over time,
       the busiest agents, open incidents.
 - [ ] A cleaner top bar and sidebar: one top bar with a user menu, the
