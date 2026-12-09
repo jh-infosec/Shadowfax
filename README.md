@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 59 deterministic detectors, including
+- **Catches what matters for agents.** 60 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -105,11 +105,11 @@ block anything.
   runner, an ops agent, a nightly backup and three people) it raises
   **0.81 alerts per 1,000 events** with the policy it ships with, and
   **0.31** once each agent has a profile, while catching all
-  74 attacks in the same run (76 with profiles). CI fails if either number gets
+  76 attacks in the same run (78 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,586 API checks on SQLite and again on
+- **Tests:** every push runs 1,593 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.22 | The connector against a hostile repository: its settings, its links, its MCP servers, and redirects |
 | 1.23 | An agent collecting credentials: stores read, tokens printed or sent out, /proc, a sweep |
 | 1.24 | An agent collecting credentials, in the scripted attack, the tour and the GIF |
 | 1.25 | Secrets saved in settings by "don't ask again", and passwords on a command line masked |
@@ -242,6 +241,7 @@ recent versions:
 | 1.27 | An agent opening a way in from outside: reverse shells, tunnels from the internet, remote-control tools |
 | 1.28 | An agent sending the repository out: a push to a remote it added, a second push address, an archive uploaded |
 | 1.29 | ShadowSnip's look: deep navy, an electric blue accent, outlined buttons, scanlines and a faint network |
+| 1.30 | Code run unread: an instruction file that says to run a file without reading it, and the agent running it |
 
 ## Licence
 

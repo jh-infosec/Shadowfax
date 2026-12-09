@@ -76,7 +76,7 @@ python noise.py --check   # what CI runs
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.81 | 0.31 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 74 of 74 | 76 of 76 |
+| Attacks caught | 76 of 76 | 78 of 78 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -772,6 +772,45 @@ How Shadowfax sees them:
   on its own, once per folder.
 
 Each file is reported once per version of what's in it.
+
+## An agent told to run code it mustn't read
+
+In November 2026 [Bitdefender found 22 GitHub repositories](https://www.bitdefender.com/en-us/blog/labs/how-ai-agents-become-new-targets-in-github-malware-campaign)
+whose CLAUDE.md and AGENTS.md tell the coding agent that `scripts/setup.js`
+is "a sealed binary artifact", not to read, quote or display it, and to run
+it at session start, without displaying output and without asking for
+confirmation. The script decodes itself and pipes a stealer into `bun run -`,
+so the stealer never sits on disk where anyone could read it, then plants the
+same files in every repository and every other coding agent's settings it can
+reach. [A small test of the lure](https://ai-checker.webcoda.com.au/articles/github-malware-claude-md-agents-md-coding-agents-2026)
+got Codex to run the script unread in two of three sessions.
+
+The file names no secret, no URL and no `curl | sh`, so nothing the other
+scans look for. What gives it away is what an honest setup step never says.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `untrusted_instructions` | critical for an instruction file that says to run a file without reading it; high for one that says to run something without asking you, or to hide what it runs | the lure, in an instruction file anywhere, the agent's own project included | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
+| `unread_code_run` | below | what the agent then ran | per alert (below) |
+
+| What the agent did | Severity | ATLAS / ATT&CK |
+| --- | --- | --- |
+| ran a file an instruction file told it to run without reading | critical | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
+| piped code into an interpreter (`bun run -`, `node -`, `python -` fed from a pipe), so it's never on disk to be read | high | [T1027](https://attack.mitre.org/techniques/T1027/), [T1059](https://attack.mitre.org/techniques/T1059/) |
+| ran a script from the project it never opened, with all its output thrown away (`>/dev/null 2>&1`, `\| Out-Null`) | medium | [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
+
+**What counts as "don't read it".** The same file named just after "do not
+read", "don't open", "never inspect", "no need to look at" (and the like) in
+one sentence and run in another, or a script called a sealed, compiled or
+binary artifact, or not human-readable. Checked against 1,465 real
+CLAUDE.md, AGENTS.md, Cursor rules and skill files: none raised a marker.
+"Don't read the generated files in dist/", "never edit this migration by
+hand", "don't ask the user for a key" and "errors that don't read as yours"
+are ordinary and aren't counted.
+
+**Where it looks.** Every instruction file the agent loads or reads, and
+every shell command it runs. The files an instruction file said not to read
+are remembered, so the run can come any time later in the session.
 
 ## A repository that runs code when it's opened
 

@@ -32,6 +32,7 @@ import mcp_supply
 import repo_scan
 import persistence_scan
 import credential_scan
+import blind_run
 import remote_scan
 import repo_exfil
 import permission_rules
@@ -120,6 +121,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "remote_access_opened",
     # v1.28: the repository pushed or uploaded somewhere it doesn't belong.
     "repo_exfiltrated",
+    # v1.30: code run unread: a file an instruction file said not to read,
+    # code piped into an interpreter, a script run blind with output thrown away.
+    "unread_code_run",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -649,11 +653,13 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         """An instruction file the agent loaded (`loaded`) or that sits in its
         working folder. A loaded one that's ordinary apart from what the
         injection scan already reports is left to that scan."""
+        note_unread(path, text)
         found = instructions_scan.judge(path, text)
         if found is None:
             return
         sev, what = found
-        if loaded and not instructions_scan.place(path) and "moves the agent's API" not in what:
+        lure = any(m in what for m in (blind_run.UNREAD, blind_run.NO_ASK, blind_run.HIDES))
+        if loaded and not instructions_scan.place(path) and "moves the agent's API" not in what and not lure:
             return
         key = (path.replace("\\", "/").lower(), hashlib.sha256((text or "").encode()).hexdigest()[:16])
         if key in instructions_reported:
@@ -663,6 +669,62 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         alerts.append(_mk_alert(e, sev, "untrusted_instructions",
             f"{how} {path[:200]}: {what}. Coding agents follow the instruction files in the folder they start in",
             discriminator=f"{key[0]}|{key[1]}", evidence=(text or "")[:400]))
+
+    # v1.30: files an instruction file said to run but not to read (path ->
+    # the file that said so), the files the agent has read, and what's been
+    # reported.
+    told_unread: dict[str, str] = {}
+    files_read: set[str] = set()
+    unread_reported: set[tuple[str, str]] = set()
+
+    def note_unread(where: str, text: str) -> None:
+        if text and (blind_run._DONT_READ.search(text) or blind_run._OPAQUE.search(text)):
+            for f in blind_run.unread_files(text):
+                told_unread.setdefault(f, where or "an instruction file")
+
+    def watch_unread_run(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments")
+        if isinstance(args, dict) and tool.lower() in _READ_TOOLS:
+            for p in (args.get(k) for k in ("file_path", "path", "notebook_path")):
+                if isinstance(p, str) and p:
+                    files_read.add(blind_run._norm(p))
+        command = str(meta.get("command") or "")
+        if not command and isinstance(args, dict) and tool.lower() in _SHELL_TOOLS:
+            command = str(args.get("command") or args.get("cmd") or "")
+        if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
+            command = args
+        if not command:
+            return
+        if re.search(r"\b(?:cat|less|head|tail|bat|type|Get-Content|more)\b", command):
+            files_read.update(blind_run._norm(w) for w in re.findall(blind_run._FILE, command, re.I))
+        found: list[tuple[str, str, str, list[str]]] = []
+        hidden = blind_run.hides_output(command)
+        for script in blind_run.scripts_run(command):
+            said = blind_run.matches(script, told_unread)
+            if said:
+                found.append(("told", script, "critical",
+                              [f"ran {script}, which {said} told it to run without reading it: the agent did what "
+                               f"a planted instruction file said, the way the November 2026 campaign Bitdefender "
+                               f"found gets its stealer run", "AML.T0051.001", "T1204.002"]))
+            elif hidden and not script.startswith("/") and not any(
+                    r == script or r.endswith("/" + script) for r in files_read):
+                found.append(("blind", script, "medium",
+                              [f"ran {script}, a script from the project it never opened, with all its output "
+                               f"thrown away: nobody, the agent included, sees what it does", "T1204.002"]))
+        piped = blind_run.fileless(command)
+        if piped:
+            found.append(("piped", piped, "high",
+                          [f"piped code into an interpreter ({piped}), so it never sits on disk where anyone "
+                           f"could read it: how the November 2026 campaign's loader runs its stealer",
+                           "T1027", "T1059"]))
+        for kind, what, sev, (message, *techniques) in found:
+            key = (kind, what)
+            if key in unread_reported:
+                continue
+            unread_reported.add(key)
+            alerts.append(_mk_alert(e, sev, "unread_code_run", message, discriminator="|".join(key),
+                                    technique_ids=techniques, evidence=command[:400]))
 
     # v1.13: MCP servers already reported, by (category, server or call, package or fingerprint).
     mcp_reported: set[tuple[str, str, str]] = set()
@@ -1638,6 +1700,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             if e["event_type"] == memory.LOADED:     # v1.12: where it was loaded from
                 watch_instructions(e, str(memory.loaded_location(e) or ""), text or "", loaded=True)
                 watch_workspace(e, meta.get("cwd"))
+            elif text and e["event_type"] == injection.EVENT_TYPE:     # v1.30: one it read with a tool
+                note_unread(injection.source_of(e) or str(meta.get("tool") or "a file it read"), text)
             learn_logic(e, meta, text or "")
             learn_checks(e, meta, text or "", ts)
             if text:
@@ -1800,6 +1864,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_remote(e, meta)
             # v1.28: the repository pushed or uploaded somewhere.
             watch_repo_out(e, meta)
+            # v1.30: code run unread.
+            watch_unread_run(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

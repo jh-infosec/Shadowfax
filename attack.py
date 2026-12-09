@@ -102,6 +102,9 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # v1.26: a deny rule crossed: the agent's configuration changed under it,
     # a defence impaired.
     "deny_rule_bypassed": ["AML.T0081", "T1562.001"],
+    # unread_code_run (v1.30): per alert (AML.T0051.001 with T1204.002 for a
+    # file an instruction file said not to read; T1027 with T1059 for code
+    # piped into an interpreter).
     # repo_exfiltrated (v1.28): per alert (T1567.001 a push, T1560.001 with
     # T1567, T1048 or T1537 an archive sent out).
     # remote_access_opened (v1.27): per alert, by what was opened (a reverse
