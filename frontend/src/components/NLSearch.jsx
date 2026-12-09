@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Natural-language alert search (v0.5.2). The analyst types a plain-English
 // request; the backend's assistant translates it into a validated filter and
@@ -43,14 +44,16 @@ export default function NLSearch({ result, onResult, onClear }) {
   return (
     <div className="nlsearch">
       <form className="nlsearch-form" onSubmit={run}>
-        <span className="nlsearch-spark">✦</span>
-        <input
-          className="nlsearch-input"
-          placeholder="Ask in plain English — e.g. critical destructive actions by AI agents last week"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-        />
-        <button className="btn" type="submit" disabled={loading}>
+        <label className="nlsearch-field">
+          <span className="nlsearch-spark"><Icon name="spark" /></span>
+          <input
+            className="nlsearch-input"
+            placeholder="Ask in plain English, like: critical destructive actions by AI agents last week"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <button className="btn primary" type="submit" disabled={loading}>
           {loading ? "Searching…" : "Search"}
         </button>
         {result && (

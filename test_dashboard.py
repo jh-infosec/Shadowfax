@@ -204,6 +204,33 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("the top bar's counts are not all zero",
           any(ch.isdigit() and ch != "0" for ch in stats_text))
 
+    # -- the page's layout (v1.33) -------------------------------------------
+    def box(sel):
+        return page.locator(sel).first.bounding_box()
+    main_b, query_b, filt_b, table_b = box(".main"), box(".query-panel"), box(".filterbar"), box(".table-panel")
+    left = {round(b["x"]) for b in (query_b, filt_b, table_b)}
+    right = {round(b["x"] + b["width"]) for b in (query_b, table_b)}
+    check("the question box, the filters and the table line up on both sides, inside the page's margin",
+          len(left) == 1 and len(right) == 1 and query_b["x"] - main_b["x"] >= 20
+          and (main_b["x"] + main_b["width"]) - (query_b["x"] + query_b["width"]) >= 20,
+          f"left {sorted(left)}, right {sorted(right)}")
+    gaps = [round(filt_b["y"] - (query_b["y"] + query_b["height"])), round(table_b["y"] - (filt_b["y"] + filt_b["height"]))]
+    check("with the same gap between them", gaps[0] == gaps[1] and gaps[0] >= 12, f"gaps {gaps}")
+    pill = page.locator(".table-wrap tbody tr").first.locator(".sev-pill").bounding_box()
+    check("a row's severity sits clear of the table's edge", pill["x"] - table_b["x"] >= 14,
+          f"{pill['x'] - table_b['x']:.0f}px")
+    page.click(".fb-pop button:has-text('Severity')")
+    listed = page.locator(".fb-panel .check-row").count()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    check("a filter opens its list above the table, and Escape closes it",
+          listed == 5 and page.locator(".fb-panel").count() == 0, f"{listed} levels listed")
+    page.click(".user-box")
+    check("the account menu holds the account's actions",
+          page.locator(".menu button:has-text('Sign out')").count() == 1
+          and page.locator(".menu button:has-text('Change password')").count() == 1)
+    page.click(".user-box")
+
     # -- the detection meter (v1.32) ------------------------------------------
     origin = page.inner_text(".meter-origin").upper()
     check("the meter shows each level with its bar, and alerts about machines against people",
@@ -834,7 +861,8 @@ def _run_two_factor_checks(browser, url: str) -> None:
     page.fill('input[type="password"]', pw)
     page.click('button[type="submit"]')
     page.wait_for_selector(".topbar", timeout=15000)
-    page.click("button:has-text('Two-factor')")
+    page.click(".user-box")
+    page.click(".menu button:has-text('Two-factor')")
     page.click(".twofactor-modal button:has-text('Turn on')")
     page.fill(".twofactor-modal input[type='password']", pw)
     page.click(".twofactor-modal button:has-text('Continue')")
@@ -857,7 +885,8 @@ def _run_two_factor_checks(browser, url: str) -> None:
     page.wait_for_timeout(500)
     check("the account now shows two-factor on", "on" in page.inner_text(".twofactor-modal .tf-on"))
     page.click(".twofactor-modal .drawer-close")
-    page.click("button:has-text('Sign out')")
+    page.click(".user-box")
+    page.click(".menu button:has-text('Sign out')")
     page.wait_for_selector('input[type="password"]', timeout=10000)
 
     page.fill('input[autocomplete="username"]', name)
@@ -879,7 +908,8 @@ def _run_two_factor_checks(browser, url: str) -> None:
     listed = next(u for u in _api(url, "GET", "/users", None, admin) if u["username"] == name)
     check("and the server agrees two-factor is on", bool(listed["totp_enabled"]))
     # v0.27: new recovery codes, with the password and a fresh code.
-    page.click("button:has-text('Two-factor')")
+    page.click(".user-box")
+    page.click(".menu button:has-text('Two-factor')")
     page.click(".twofactor-modal button:has-text('New recovery codes')")
     page.fill(".twofactor-modal input[type='password']", pw)
     # A code works once, so wait for a step after the one used to sign in.
@@ -931,7 +961,8 @@ def run_required_2fa(url: str, headed: bool) -> int:
             page.wait_for_timeout(1500)
             check("once it is on, the dashboard loads with data",
                   page.locator(".table-wrap tbody tr").count() > 0)
-            page.click("button:has-text('Two-factor')")
+            page.click(".user-box")
+            page.click(".menu button:has-text('Two-factor')")
             page.wait_for_selector(".twofactor-modal .tf-on", timeout=10000)
             body = page.inner_text(".twofactor-modal")
             check("and it cannot be turned off from the dashboard while required",
@@ -1056,11 +1087,14 @@ def run_public_demo(url: str, headed: bool) -> int:
                   "resets every" in page.inner_text(".demo-banner"))
             check("signed in as the read-only visitor",
                   "visitor" in page.inner_text(".user-box") and "viewer" in page.inner_text(".user-box").lower())
+            page.click(".user-box")
             check("with nothing to change: no acknowledge, mute, policy, password or two-factor buttons",
                   page.locator(".ack-btn, .mute-btn").count() == 0
                   and page.locator("button:has-text('Edit policy')").count() == 0
                   and page.locator("button:has-text('Change password')").count() == 0
-                  and page.locator("button:has-text('Two-factor')").count() == 0)
+                  and page.locator("button:has-text('Two-factor')").count() == 0
+                  and page.locator(".menu button:has-text('Sign out')").count() == 1)
+            page.click(".user-box")
             page.click("text=Incidents")
             page.wait_for_selector(".drawer .incident-row", timeout=10000)
             check("and the incidents, kill chain included, are there to explore",
@@ -1119,6 +1153,7 @@ def _run_reset_checks(browser, url: str) -> None:
     page.click("text=Continue")
     page.wait_for_selector(".topbar", timeout=15000)
     page.wait_for_timeout(1500)
+    page.click(".user-box")
     check("once changed, the dashboard loads with data",
           page.locator(".table-wrap tbody tr").count() > 0
           and page.locator("button", has_text="Change password").count() == 1)

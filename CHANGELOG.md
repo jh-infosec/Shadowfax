@@ -1,5 +1,41 @@
 # Changelog
 
+## Version 1.33.0
+
+An Elastic-style page.
+
+### What's new
+
+- **Laid out the way Elastic lays out its security app.** One header row:
+  the mark, the connection and ledger status behind a divider, the
+  detection meter, and the account. Navigation on the left in two sections,
+  Investigate (Alerts, Triage digest, Incidents, Agent map, Subjects, Threat
+  intel) and Manage (Muted alerts, Edit policy, Front door, Accounts), each
+  with a line icon, the current page marked, counts beside it.
+- **The page has a shape:** a title with the time of the last refresh, the
+  plain-English question box in its own panel, a filter bar, and the table
+  in a panel with a toolbar saying how many alerts it holds. They line up on
+  both sides, inside the page's margin, with the same gap between each.
+- **A filter bar instead of a column of checkboxes:** a search box, then one
+  button each for severity, actor and category that says what it's set to
+  (all, 3 of 5) and opens its list; the category list has its own search
+  box for its long list. Then "show muted" and "reset filters".
+- **The account in a menu:** the avatar, name and role in the header's
+  corner, opening Change password, Two-factor, Reset to sample data (for
+  admins) and Sign out.
+- **One spacing scale** (4, 8, 12, 16, 24 and 32 pixels) and one control
+  height. The table's first and last columns sit clear of its edges, and the
+  meter fits the header.
+
+### Tested
+
+- 1,603 API checks, on SQLite and on PostgreSQL.
+- The browser checks: the question box, the filters and the table line up
+  on both sides with the same gap between them, a row's severity sits clear
+  of the edge, a filter's list opens and Escape closes it, and the account
+  menu holds the account's actions. The checks that used the old buttons go
+  through the menu and the navigation now.
+
 ## Version 1.32.0
 
 The detection meter.

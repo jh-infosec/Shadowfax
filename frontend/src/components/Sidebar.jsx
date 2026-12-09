@@ -1,140 +1,46 @@
 import React from "react";
-import { SEVERITIES, ACTOR_TYPES, SEVERITY_COLOUR } from "../constants.js";
+import Icon from "./icons.jsx";
 
-export default function Sidebar({ filters, onFiltersChange, categories, onOpenPolicy,
-                                  canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenAgentMap,
-                                  onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, showMuted, onShowMuted }) {
-  const toggle = (group, value) => {
-    const set = new Set(filters[group]);
-    set.has(value) ? set.delete(value) : set.add(value);
-    onFiltersChange({ ...filters, [group]: set });
-  };
+// The navigation (v1.33), Elastic Security style: where you are and where you
+// can go, in two sections, and nothing else. The filters moved above the
+// table, beside what they filter.
 
-  const resetFilters = () => {
-    onFiltersChange({
-      severity: new Set(SEVERITIES),
-      actorType: new Set(ACTOR_TYPES),
-      category: new Set(),
-      search: "",
-    });
-  };
-
+function NavItem({ icon, label, onClick, active, count, primary, className }) {
   return (
-    <div className="sidebar">
-      <div className="filter-group">
-        <div className="filter-title">Severity</div>
-        {SEVERITIES.map((s) => (
-          <label className="check-row" key={s}>
-            <input
-              type="checkbox"
-              checked={filters.severity.has(s)}
-              onChange={() => toggle("severity", s)}
-            />
-            <span className="dot" style={{ background: SEVERITY_COLOUR[s] }} />
-            {s}
-          </label>
-        ))}
+    <button className={`nav-item${active ? " active" : ""}${primary ? " primary" : ""}${className ? ` ${className}` : ""}`} onClick={onClick}
+            aria-current={active ? "page" : undefined}>
+      <Icon name={icon} />
+      <span className="nav-label">{label}</span>
+      {count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}
+    </button>
+  );
+}
+
+export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects,
+                                  onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
+                                  onOpenMuted, mutedCount, alertCount }) {
+  return (
+    <nav className="sidebar nav" aria-label="Shadowfax">
+      <div className="nav-section">
+        <div className="nav-heading">Investigate</div>
+        <NavItem icon="alerts" label="Alerts" active count={alertCount} onClick={() => window.scrollTo(0, 0)} />
+        <NavItem icon="digest" label="Triage digest" onClick={onOpenDigest} />
+        <NavItem icon="incidents" label="Incidents" onClick={onOpenIncidents} />
+        <NavItem icon="map" label="Agent map" className="agent-map-btn" onClick={onOpenAgentMap} />
+        <NavItem icon="subjects" label="Subjects" onClick={onOpenSubjects} />
+        <NavItem icon="intel" label="Threat intel" onClick={onOpenIntel} />
       </div>
-
-      <div className="filter-group">
-        <div className="filter-title">Actor type</div>
-        {ACTOR_TYPES.map((t) => (
-          <label className="check-row" key={t}>
-            <input
-              type="checkbox"
-              checked={filters.actorType.has(t)}
-              onChange={() => toggle("actorType", t)}
-            />
-            {t.replace("_", " ")}
-          </label>
-        ))}
+      <div className="nav-section">
+        <div className="nav-heading">Manage</div>
+        <NavItem icon="muted" label="Muted alerts" count={mutedCount} onClick={onOpenMuted} />
+        {canEditPolicy && <NavItem icon="policy" label="Edit policy" onClick={onOpenPolicy} />}
+        {canEditPolicy && canSeeLockouts && <NavItem icon="door" label="Front door" onClick={onOpenLockouts} />}
+        {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
       </div>
-
-      <div className="filter-group">
-        <div className="filter-title">Search</div>
-        <input
-          className="search"
-          type="text"
-          placeholder="actor, target, category…"
-          value={filters.search}
-          onChange={(e) => onFiltersChange({ ...filters, search: e.target.value })}
-        />
+      <div className="nav-foot">
+        <span className="nav-foot-dot" />
+        Deterministic detectors, every alert explained
       </div>
-
-      <div className="filter-group">
-        <div className="filter-title">Category</div>
-        {categories.length === 0 ? (
-          <div style={{ fontSize: 11, color: "var(--muted-2)", fontFamily: "var(--mono)", lineHeight: 1.7 }}>
-            none yet
-          </div>
-        ) : (
-          <>
-            {categories.map((c) => (
-              <label className="check-row" key={c}>
-                <input
-                  type="checkbox"
-                  checked={filters.category.has(c)}
-                  onChange={() => toggle("category", c)}
-                />
-                {c.replace(/_/g, " ")}
-              </label>
-            ))}
-            <div style={{ fontSize: 11, color: "var(--muted-2)", lineHeight: 1.6, marginTop: 4 }}>
-              none selected shows all categories
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* v0.42: alerts an active rule mutes are left out unless asked for. */}
-      <div className="filter-group">
-        <label className="check-row show-muted">
-          <input type="checkbox" checked={showMuted} onChange={(e) => onShowMuted(e.target.checked)} />
-          show muted{mutedCount ? ` (${mutedCount})` : ""}
-        </label>
-      </div>
-
-      <button className="clear-link" onClick={resetFilters}>Reset filters</button>
-
-      <div className="filter-group" style={{ marginTop: 24 }}>
-        <button className="btn primary" style={{ width: "100%" }} onClick={onOpenDigest}>
-          Triage digest
-        </button>
-        <button className="btn" style={{ width: "100%" }} onClick={onOpenIncidents}>
-          Incidents
-        </button>
-        <button className="btn agent-map-btn" style={{ width: "100%" }} onClick={onOpenAgentMap}>
-          Agent map
-        </button>
-        <button className="btn" style={{ width: "100%" }} onClick={onOpenSubjects}>
-          Subjects
-        </button>
-        <button className="btn" style={{ width: "100%" }} onClick={onOpenIntel}>
-          Threat intel
-        </button>
-        <button className="btn" style={{ width: "100%" }} onClick={onOpenMuted}>
-          Muted alerts
-        </button>
-      </div>
-
-      {canEditPolicy && (
-        <div className="filter-group" style={{ marginTop: 24 }}>
-          <button className="btn" style={{ width: "100%" }} onClick={onOpenPolicy}>
-            Edit policy
-          </button>
-          {canSeeLockouts && (
-            <button className="btn" style={{ width: "100%" }} onClick={onOpenLockouts}>
-              Front door
-            </button>
-          )}
-          {canSeeLockouts && (
-            <button className="btn" style={{ width: "100%" }} onClick={onOpenAccounts}>
-              Accounts
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+    </nav>
   );
 }

@@ -540,8 +540,10 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       can be switched off) for each new detection.
 - [ ] An overview strip above the table: severity counts, alerts over time,
       the busiest agents, open incidents.
-- [ ] A cleaner top bar and sidebar: one top bar with a user menu, the
-      category filters grouped by family with a search box.
+- [x] A cleaner top bar and sidebar (`v1.33.0`): one header with an
+      account menu, navigation on the left, the filters in a bar above the
+      table with a search box for categories, one spacing scale.
+- [ ] The category filter grouped by family (secrets, persistence, MCP...).
 - [ ] Icons and typography: one icon set, sans-serif for text and monospace
       only for commands and ids, one spacing scale.
 - [ ] The README and the docs, with the same care.

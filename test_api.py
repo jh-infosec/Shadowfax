@@ -9131,6 +9131,27 @@ check("the meter: news is a count that went up since the last look (never the fi
       and "<ThreatMeter" in (_root131 / "frontend/src/components/TopBar.jsx").read_text(encoding="utf-8"))
 
 
+print("\n== an Elastic-style page (v1.33) ==")
+_src133 = {n: (_root131 / f"frontend/src/components/{n}.jsx").read_text(encoding="utf-8")
+           for n in ("Sidebar", "FilterBar", "TopBar", "icons", "NLSearch")}
+check("the left is navigation only, in two sections, each item with an icon and the counts beside them; the "
+      "filters are a bar above the table: a search, one button per filter that says what it's set to, the switch",
+      'className="sidebar nav"' in _src133["Sidebar"] and "Investigate" in _src133["Sidebar"]
+      and "Manage" in _src133["Sidebar"] and "checkbox" not in _src133["Sidebar"]
+      and 'className="filterbar"' in _src133["FilterBar"] and 'label="Severity"' in _src133["FilterBar"]
+      and 'label="Category"' in _src133["FilterBar"] and "Find a category" in _src133["FilterBar"]
+      and "show-muted" in _src133["FilterBar"])
+check("the account's actions are one menu in the header's corner; the visitor's has only Sign out",
+      "function UserMenu" in _src133["TopBar"] and "!visitor && item(\"key\", \"Change password\"" in _src133["TopBar"]
+      and 'item("out", "Sign out", onLogout)' in _src133["TopBar"])
+check("one spacing scale, used for the page: a title, the question panel, the filter bar, the table panel with "
+      "its toolbar",
+      "--s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;" in _css131
+      and all(c in _app131 or c in (_root131 / "frontend/src/App.jsx").read_text(encoding="utf-8")
+              for c in ('className="page-title"', 'className="panel query-panel"', "<FilterBar",
+                        'className="panel table-panel"', 'className="table-toolbar"')))
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44
