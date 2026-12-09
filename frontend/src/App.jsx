@@ -3,6 +3,7 @@ import TopBar from "./components/TopBar.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import AlertTable from "./components/AlertTable.jsx";
 import AlertPanel from "./components/AlertPanel.jsx";
+import FilterBar from "./components/FilterBar.jsx";
 import ActorDrawer from "./components/ActorDrawer.jsx";
 import PolicyEditor from "./components/PolicyEditor.jsx";
 import PasswordModal from "./components/PasswordModal.jsx";
@@ -46,6 +47,7 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
 
   const [stats, setStats] = useState(null);
+  const [updatedAt, setUpdatedAt] = useState(null);
   const [alerts, setAlerts] = useState([]);
   const [connected, setConnected] = useState(true);
   const [error, setError] = useState(null);
@@ -152,6 +154,7 @@ export default function App() {
       ]);
       setStats(statsResult);
       setAlerts(alertsResult);
+      setUpdatedAt(new Date());
       setConnected(true);
       setError(null);
     } catch (err) {
@@ -456,9 +459,7 @@ export default function App() {
 
       <div className="body">
         <Sidebar
-          filters={filters}
-          onFiltersChange={setFilters}
-          categories={knownCategories}
+          alertCount={stats ? Object.values(stats.alert_counts || {}).reduce((a, b) => a + b, 0) : 0}
           onOpenPolicy={handleOpenPolicy}
           canEditPolicy={canAnalyst}
           onOpenIncidents={() => setIncidentsOpen(true)}
@@ -468,18 +469,38 @@ export default function App() {
           onOpenIntel={() => setIntelOpen(true)}
           onOpenMuted={() => { setMuteDraft(null); setMuteOpen(true); }}
           mutedCount={stats ? stats.muted_count : 0}
-          showMuted={showMuted}
-          onShowMuted={setShowMuted}
           onOpenLockouts={() => setLockoutsOpen(true)}
           onOpenAccounts={() => setAccountsOpen(true)}
           canSeeLockouts={canAdmin}
         />
-        <div className="main">
-          <NLSearch
-            result={nlResult}
-            onResult={setNlResult}
-            onClear={() => setNlResult(null)}
-          />
+        <main className="main">
+          {/* v1.33: a page, Elastic style: its title and when it was last
+              updated, the question box, the filters, then the table in a
+              panel with its own toolbar. */}
+          <header className="page-head">
+            <div>
+              <h1 className="page-title">Alerts</h1>
+              <p className="page-sub">What the detectors raised, newest first. Open an alert for all of it, or its agent for the whole story.</p>
+            </div>
+            <div className="page-meta">
+              {updatedAt && <span>Updated {updatedAt.toTimeString().slice(0, 8)}</span>}
+            </div>
+          </header>
+          <section className="panel query-panel" aria-label="Ask about the alerts">
+            <NLSearch
+              result={nlResult}
+              onResult={setNlResult}
+              onClear={() => setNlResult(null)}
+            />
+          </section>
+          <FilterBar filters={filters} onFiltersChange={setFilters} categories={knownCategories}
+                     showMuted={showMuted} onShowMuted={setShowMuted} mutedCount={stats ? stats.muted_count : 0} />
+          <section className="panel table-panel" aria-label="Alerts">
+          <div className="table-toolbar">
+            <span className="tt-count"><b>{(nlResult ? nlResult.alerts : alerts).length}</b>
+              {nlResult ? " alerts match the question" : " alerts"}</span>
+            <span className="tt-hint">Click a row to open the alert · click an agent to open the agent</span>
+          </div>
           <div className="table-wrap">
             <AlertTable
               alerts={nlResult ? nlResult.alerts : alerts}
@@ -493,7 +514,8 @@ export default function App() {
               canAct={canAnalyst}
             />
           </div>
-        </div>
+          </section>
+        </main>
       </div>
 
       {panelAlertId && (

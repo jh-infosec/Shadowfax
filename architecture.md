@@ -1869,6 +1869,23 @@ alerts. The banner states the interpretation (the exact filters that ran) and
 whether a model or the keyword parser read the query, with a Clear control back
 to the live filtered view.
 
+#### The page (v1.33)
+
+Laid out after Elastic's security app. `TopBar` is one row: the brand, the
+status group (connection and ledger, behind a divider), the meter, and
+`UserMenu` (avatar, name and role; a menu with Change password, Two-factor,
+Reset to sample data for admins, and Sign out; the visitor gets Sign out
+only). `Sidebar` is navigation only (`NavItem`s with `icons.jsx` line icons in
+Investigate and Manage, counts beside Alerts and Muted alerts, hidden from
+the accessible name so a button is still called what it says). `App`'s main
+area is a page: `page-head` (title, a line on what it is, the time of the
+last refresh), the question box in `query-panel`, `FilterBar` (a search box,
+`Popover`s for severity, actor and category, the category one with its own
+search, "show muted", reset; a popover's Escape is taken in the capture phase
+so it closes only itself), and `table-panel` (a toolbar, then the table,
+scrolling inside the panel so its header stays put). Spacing comes from
+`--s1` to `--s6` (4 to 32 pixels); controls are 32 pixels high.
+
 #### src/components/ThreatMeter.jsx
 
 The detection meter in the top bar (v1.32). It takes `/stats`'
