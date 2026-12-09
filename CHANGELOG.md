@@ -1,5 +1,36 @@
 # Changelog
 
+## Version 1.32.0
+
+The detection meter.
+
+### What's new
+
+- **The top bar's counts are a meter now.** Open alerts by severity, each a
+  label, a number and a level bar showing its share, in a framed panel with
+  ShadowSnip's corner brackets. A live light says the stream is connected.
+  Underneath, how many open alerts are about machines (AI agents and service
+  accounts) and how many about people, side by side: what Shadowfax watches.
+- **A new detection shows.** Its level lights with a ring, its number counts
+  up and a "+1" rises beside it, and for critical and high the meter's edge
+  takes the level's colour while a scan line crosses it. Reduced motion
+  keeps the colours and drops the movement.
+- **And sounds,** if you want: a short pair of tones for critical, one for
+  high, a soft one for medium, nothing for low and info, never more than one
+  every second and a half. The speaker in the meter turns it off (or on, and
+  plays the soft tone so you know), and the dashboard remembers the choice.
+- `/stats` has `alert_origins`: open alerts about machines and about people.
+- Severity labels in the table are flatter, without the glow.
+
+### Tested
+
+- 1,600 API checks, on SQLite and on PostgreSQL, including the new counts
+  against the alerts themselves.
+- The browser checks: every level and the machine and human split on
+  screen, a critical detection sent while the page is open lighting its level
+  with "+1" and turning the meter's edge red, the sound switch flipping and
+  being remembered, and the light fading by itself.
+
 ## Version 1.31.0
 
 A cleaner console.

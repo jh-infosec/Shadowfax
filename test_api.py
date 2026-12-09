@@ -9108,6 +9108,29 @@ check("the tour shows the panel",
       and _P114("docs/screenshots/alert-panel.png").stat().st_size > 10_000)
 
 
+print("\n== the detection meter (v1.32) ==")
+_st132 = client.get("/stats").json()
+_all132 = client.get("/alerts", params={"limit": 5000}).json()
+_m132 = sum(a["actor_type"] in ("ai_agent", "service_account") for a in _all132)
+_h132 = sum(a["actor_type"] == "human" for a in _all132)
+check("/stats counts open alerts about machines (AI agents, service accounts) and about people",
+      set(_st132["alert_origins"]) == {"machine", "human", "other"}
+      and _st132["alert_origins"]["machine"] == _m132 and _st132["alert_origins"]["human"] == _h132
+      and sum(_st132["alert_origins"].values()) == sum(_st132["alert_counts"].values()))
+_meter132 = (_root131 / "frontend/src/components/ThreatMeter.jsx").read_text(encoding="utf-8")
+check("the meter: news is a count that went up since the last look (never the first look, never a reset); "
+      "critical, high and medium each have a cue, low and info none, at most one every 1.5 seconds; the sound "
+      "switch is remembered where storage works and holds for the visit where it doesn't; motion respects "
+      "reduced-motion",
+      "if (!before) return undefined;" in _meter132 and "if (n > 0) fresh[k]" in _meter132
+      and 'severity === "critical"' in _meter132 and 'severity === "high"' in _meter132
+      and 'severity === "medium"' in _meter132 and "now - lastCue.current > 1500" in _meter132
+      and "localStorage.getItem(SOUND_KEY)" in _meter132 and "} catch {" in _meter132
+      and "prefers-reduced-motion: reduce" in _meter132
+      and ".meter-scan, .meter-delta { display: none; }" in _css131 + (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
+      and "<ThreatMeter" in (_root131 / "frontend/src/components/TopBar.jsx").read_text(encoding="utf-8"))
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

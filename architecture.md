@@ -1869,6 +1869,21 @@ alerts. The banner states the interpretation (the exact filters that ran) and
 whether a model or the keyword parser read the query, with a Clear control back
 to the live filtered view.
 
+#### src/components/ThreatMeter.jsx
+
+The detection meter in the top bar (v1.32). It takes `/stats`'
+`alert_counts` and `alert_origins` (`db.alert_origin_counts`: open alerts
+about `ai_agent` and `service_account` actors as machine, `human` as human).
+It keeps the counts it last saw; a count that went up is news (the first
+look and a reset never are), which marks that level `hit` for 2.2 seconds
+(a ring, a "+N", the number counting up over 700 ms), flashes the meter in
+the worst level's colour with one scan across it, and plays `playCue`: tones
+made with Web Audio, a pair for critical, one for high, a soft one for
+medium, none for low and info, at most one every 1.5 seconds. The speaker
+switch is kept in localStorage (`shadowfax.sound`), read and written inside
+try/catch so the meter works where storage doesn't. Reduced motion turns the
+animation off and keeps the colours.
+
 #### src/components/AlertTable.jsx + AlertPanel.jsx
 
 The alert list and one alert in full (v1.31). The table has fixed columns

@@ -1105,3 +1105,99 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
 .ap-value .muted-badge { margin-left: 8px; }
 .ap-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 6px; }
 .ap-section { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------------------------------------------------------------------------
+   v1.32: the detection meter in the top bar.
+   --------------------------------------------------------------------------- */
+.meter {
+  position: relative; margin-left: auto; display: grid; grid-template-columns: auto; gap: 5px;
+  padding: 7px 12px 8px; min-width: 330px; overflow: hidden;
+  background: linear-gradient(180deg, rgba(10, 22, 40, 0.75), rgba(4, 9, 17, 0.75));
+  border: 1px solid var(--hair);
+  --b: rgba(77, 141, 255, 0.75); --l: 8px; --w: 1px;
+  background-image:
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(180deg, rgba(10, 22, 40, 0.75), rgba(4, 9, 17, 0.75));
+  background-size:
+    var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l),
+    var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l), 100% 100%;
+  background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right, 0 0;
+  background-repeat: no-repeat;
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.meter-head { display: flex; align-items: center; gap: 7px; }
+.meter-title { font-family: var(--mono); font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
+.meter-live { width: 5px; height: 5px; border-radius: 50%; background: var(--muted-2); }
+.meter-live.on { background: #4dd6a8; box-shadow: 0 0 6px #4dd6a8; animation: meter-breathe 3.2s ease-in-out infinite; }
+@keyframes meter-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+.meter-sound {
+  margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 18px;
+  padding: 0; border-radius: 3px; background: transparent; border: 1px solid transparent; color: var(--muted-2);
+}
+.meter-sound.on { color: var(--accent-hi); }
+.meter-sound:hover { border-color: var(--hair-strong); color: #ffffff; }
+
+.meter-levels { display: flex; gap: 14px; }
+.meter-level { position: relative; display: grid; grid-template-rows: auto auto auto; min-width: 48px; }
+.meter-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+.meter-count {
+  font-family: var(--mono); font-size: 19px; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums;
+  color: var(--lvl); transition: text-shadow 0.4s;
+}
+.meter-bar { display: block; height: 2px; margin-top: 3px; background: color-mix(in srgb, var(--lvl) 18%, transparent); }
+.meter-bar > span { display: block; height: 100%; background: var(--lvl); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
+.meter-level.critical { --lvl: var(--crit); }
+.meter-level.high { --lvl: var(--high); }
+.meter-level.medium { --lvl: var(--med); }
+.meter-level.low { --lvl: var(--low); }
+.meter-level.info { --lvl: var(--info); }
+.meter-level.zero .meter-count { color: var(--muted-2); }
+.meter-level.zero .meter-bar { background: rgba(255, 255, 255, 0.05); }
+
+/* Something new: its level lights, the number counts up, "+N" rises. */
+.meter-level.hit .meter-count { text-shadow: 0 0 12px var(--lvl); }
+.meter-level.hit .meter-label { color: var(--lvl); }
+.meter-level.hit::after {
+  content: ""; position: absolute; inset: -4px -6px; border: 1px solid var(--lvl); border-radius: 3px;
+  animation: meter-ring 2.2s ease-out forwards; pointer-events: none;
+}
+@keyframes meter-ring { 0% { opacity: 0; transform: scale(0.94); } 12% { opacity: 0.9; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.04); } }
+.meter-delta {
+  display: inline-block; margin-left: 5px; vertical-align: top; font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+  color: var(--lvl); animation: meter-rise 2.2s ease-out forwards; pointer-events: none;
+}
+@keyframes meter-rise { 0% { opacity: 0; transform: translateY(4px); } 15% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-8px); } }
+
+/* The whole meter, for critical and high: its edge, and one scan across it. */
+.meter.flash.critical { border-color: rgba(239, 74, 82, 0.7); box-shadow: 0 0 22px rgba(239, 74, 82, 0.18), inset 0 0 18px rgba(239, 74, 82, 0.08); --b: var(--crit); }
+.meter.flash.high { border-color: rgba(240, 150, 74, 0.6); box-shadow: 0 0 18px rgba(240, 150, 74, 0.14); --b: var(--high); }
+.meter-scan {
+  position: absolute; top: 0; bottom: 0; width: 60px; left: -60px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(157, 192, 255, 0.16), transparent);
+  animation: meter-scan 1.1s ease-in-out forwards;
+}
+.meter.flash.critical .meter-scan { background: linear-gradient(90deg, transparent, rgba(239, 74, 82, 0.22), transparent); }
+@keyframes meter-scan { to { left: 100%; } }
+
+/* Machine and human: what Shadowfax watches, side by side. */
+.meter-origin { display: flex; align-items: center; gap: 8px; }
+.meter-origin-label { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted-2); white-space: nowrap; }
+.meter-origin-label b { color: var(--muted); font-weight: 600; letter-spacing: 0; }
+.meter-origin-bar { flex: 1; height: 2px; background: rgba(213, 225, 244, 0.35); position: relative; }
+.meter-origin-bar > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent);
+  box-shadow: 0 0 6px rgba(77, 141, 255, 0.6); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .meter-live.on, .meter-level.hit::after, .meter-delta, .meter-scan { animation: none; }
+  .meter-scan, .meter-delta { display: none; }
+}
+
+/* Quieter severity pills: a flat tint and a fine edge, no glow. */
+.sev-pill { border-width: 1px; border-color: color-mix(in srgb, currentColor 55%, transparent); font-size: 9.5px; }
+.sev-pill.critical { box-shadow: none; }
