@@ -974,3 +974,134 @@ body {
 ::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
 
 @media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }
+
+/* ---------------------------------------------------------------------------
+   v1.31: a cleaner console. One line per alert, the alert panel, the mark.
+   --------------------------------------------------------------------------- */
+
+/* The mark: the radar in a viewfinder's corner brackets, ShadowSnip's frame. */
+.brand .radar {
+  width: 32px; height: 32px;
+  --b: var(--accent); --l: 8px; --w: 1.5px;
+  background:
+    linear-gradient(var(--b), var(--b)) top left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) top left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) top right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) top right / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom right / var(--w) var(--l) no-repeat;
+}
+.brand .radar-ring, .brand .radar-sweep { inset: 5px; }
+.brand-name { font-size: 16px; letter-spacing: 0.08em; }
+
+/* The table: one line per alert, a severity edge, quiet until hovered. */
+table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
+.alert-table.compact col.c-sev { width: 100px; }
+.alert-table.compact col.c-cat { width: 188px; }
+.alert-table.compact col.c-actor { width: 140px; }
+.alert-table.compact col.c-target { width: 19%; }
+.alert-table.compact col.c-msg { width: auto; }
+.alert-table.compact col.c-tech { width: 112px; }
+.alert-table.compact col.c-time { width: 106px; }
+.alert-table.compact col.c-act { width: 124px; }
+.alert-table.compact thead th { padding: 10px 12px; font-size: 10px; letter-spacing: 0.09em; }
+.alert-table.compact thead th.sortable:hover { color: var(--accent-hi); }
+.sort-arrow { margin-left: 5px; font-size: 8px; color: var(--accent); }
+.alert-table.compact tbody tr { border-bottom: 1px solid var(--border-soft); }
+.alert-table.compact tbody tr td:first-child { box-shadow: inset 3px 0 0 var(--sev); }
+.alert-table.compact td {
+  padding: 9px 10px; vertical-align: middle;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.alert-table.compact tbody tr:hover { background: rgba(77, 141, 255, 0.07); }
+.alert-table.compact tbody tr.selected { background: var(--accent-bg); }
+.alert-table.compact tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--sev), 0 0 0 0 transparent; }
+.alert-table.compact tbody tr.selected td { border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+.alert-table.compact .msg-cell { color: var(--muted); max-width: none; }
+.alert-table.compact .target-cell { color: var(--text); font-family: var(--mono); font-size: 12px; }
+.alert-table.compact .time-cell { color: var(--muted); font-size: 11.5px; }
+.alert-table.compact .cat-badge { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+.alert-table.compact .cat-badge .src-badge, .alert-table.compact .cat-badge .muted-badge {
+  display: inline-block; margin: 0 0 0 6px; font-size: 9.5px; padding: 0 5px;
+}
+
+.sev-pill {
+  display: inline-block; min-width: 62px; text-align: center; padding: 2px 8px; border-radius: 3px;
+  font-family: var(--mono); font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--sev, var(--text)); border: 1px solid currentColor; background: rgba(0, 0, 0, 0.25);
+}
+.sev-pill.critical { color: var(--crit); background: var(--crit-dim); box-shadow: 0 0 10px rgba(239, 74, 82, 0.25); }
+.sev-pill.high { color: var(--high); background: var(--high-dim); }
+.sev-pill.medium { color: var(--med); background: var(--med-dim); }
+.sev-pill.low { color: var(--low); background: var(--low-dim); }
+.sev-pill.info { color: var(--info); background: var(--info-dim); }
+
+.actor-link {
+  background: none; border: 0; padding: 0; font-family: var(--mono); font-size: 12px; color: var(--accent-hi);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-align: left;
+}
+.actor-link:hover { color: #ffffff; text-decoration: underline; text-decoration-color: var(--accent); }
+.tech-cell .attack-badge { margin: 0; }
+.tech-more { margin-left: 5px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+.status-cell { text-align: right; }
+.alert-table.compact .status-cell { min-width: 0; max-width: none; line-height: 1; overflow: visible; text-overflow: clip; padding-left: 4px; }
+.row-state:not(:empty) { margin-right: 6px; }
+.row-state { font-family: var(--mono); font-size: 10.5px; }
+.row-state .ack-badge.static { padding: 1px 6px; }
+.row-state .assigned-tag { margin-left: 4px; }
+.row-actions { display: inline-flex; gap: 3px; opacity: 0.45; transition: opacity 0.15s; }
+.alert-table.compact tbody tr:hover .row-actions, .alert-table.compact tbody tr.selected .row-actions { opacity: 1; }
+.icon-btn {
+  min-width: 22px; height: 22px; padding: 0 4px; border-radius: 4px; font-size: 11px; line-height: 20px;
+  background: transparent; border: 1px solid var(--hair-strong); color: var(--accent-hi);
+}
+.icon-btn:hover { background: rgba(77, 141, 255, 0.14); border-color: var(--accent); color: #ffffff; }
+.icon-btn.has-notes { color: var(--accent); border-color: var(--accent); text-transform: none; }
+.alert-table.compact .explain-link { font-size: 11px; }
+
+/* The alert panel: a case file for one alert. */
+.ap-overlay { position: fixed; inset: 0; background: rgba(2, 6, 13, 0.45); z-index: 40; }
+.alert-panel {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); z-index: 41; overflow-y: auto;
+  background: rgba(7, 16, 30, 0.98); border-left: 1px solid var(--hair-strong);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, 0.45); padding: 0 22px 24px;
+  animation: ap-in 0.16s ease-out;
+}
+@keyframes ap-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .alert-panel { animation: none; } }
+.ap-band { height: 3px; margin: 0 -22px 18px; background: var(--sev); box-shadow: 0 0 14px var(--sev); }
+.ap-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ap-kicker { display: flex; align-items: center; gap: 10px; }
+.ap-time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.ap-title { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 10px; color: var(--text);
+  overflow-wrap: anywhere; }
+.ap-close { background: none; border: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 2px 4px; }
+.ap-close:hover { color: var(--text); }
+.ap-message { font-size: 13.5px; line-height: 1.6; color: var(--text); margin: 14px 0 18px; }
+.ap-grid { display: grid; grid-template-columns: 112px 1fr; gap: 0; border-top: 1px solid var(--hair); }
+.ap-field { display: contents; }
+.ap-label, .ap-value { padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.ap-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted-2); font-weight: 700;
+  padding-top: 12px; }
+.ap-value { font-size: 13px; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.ap-value .actor-link { font-size: 13px; }
+.ap-value .actor-type-badge { margin-left: 8px; }
+.ap-code { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.ap-evidence {
+  margin: 0; padding: 10px 12px 10px 26px; position: relative; white-space: pre-wrap; word-break: break-word;
+  font-family: var(--mono); font-size: 12px; line-height: 1.55; color: #cfe0ff;
+  background: rgba(2, 6, 13, 0.75); border: 1px solid var(--hair); border-radius: 6px;
+}
+.ap-evidence::before { content: "›"; position: absolute; left: 11px; top: 9px; color: var(--accent); }
+.ap-tech { display: flex; flex-direction: column; gap: 6px; }
+.ap-tech-item { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: var(--text); }
+.ap-tech-item:hover .ap-tech-name { color: var(--accent-hi); }
+.ap-tech-item .attack-badge { margin: 0; }
+.ap-tech-name { font-size: 12.5px; }
+.ap-tech-tactic { font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.ap-value .muted-badge { margin-left: 8px; }
+.ap-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 6px; }
+.ap-section { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }

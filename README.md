@@ -109,7 +109,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,593 API checks on SQLite and again on
+- **Tests:** every push runs 1,598 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.23 | An agent collecting credentials: stores read, tokens printed or sent out, /proc, a sweep |
 | 1.24 | An agent collecting credentials, in the scripted attack, the tour and the GIF |
 | 1.25 | Secrets saved in settings by "don't ask again", and passwords on a command line masked |
 | 1.26 | Deny rules removed and crossed: a call a deny rule forbids, and a deny rule taken out of settings |
@@ -242,6 +241,7 @@ recent versions:
 | 1.28 | An agent sending the repository out: a push to a remote it added, a second push address, an archive uploaded |
 | 1.29 | ShadowSnip's look: deep navy, an electric blue accent, outlined buttons, scanlines and a faint network |
 | 1.30 | Code run unread: an instruction file that says to run a file without reading it, and the agent running it |
+| 1.31 | A cleaner console: one line per alert, the alert panel, the radar in ShadowSnip's brackets, dark desktop windows |
 
 ## Licence
 

@@ -9070,6 +9070,44 @@ check("the backdrop is make_backdrop.py's, the same in both places, and drawing 
       and _mb129.svg().count("<circle") == 61 and len(_mb129.svg()) < 40_000)
 
 
+print("\n== a cleaner console (v1.31) ==")
+_root131 = __import__("pathlib").Path(__file__).parent
+_table131 = (_root131 / "frontend/src/components/AlertTable.jsx").read_text(encoding="utf-8")
+_panel131 = (_root131 / "frontend/src/components/AlertPanel.jsx").read_text(encoding="utf-8")
+_app131 = (_root131 / "frontend/src/App.jsx").read_text(encoding="utf-8")
+_css131 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
+check("the alert table is one line per alert: fixed columns, nothing wraps, a row opens the alert panel and the "
+      "agent's name opens the agent",
+      'className="alert-table compact"' in _table131 and "onClick={() => onSelectAlert(a)}" in _table131
+      and 'className="actor-link"' in _table131 and "table-layout: fixed" in _css131
+      and "white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" in _css131
+      and "<AlertPanel" in _app131 and "else if (panelAlertId) setPanelAlertId(null);" in _app131)
+check("the panel has the whole alert: message, agent, target, evidence, every technique by name and tactic, "
+      "source, status, the actions, the explanation and the second opinion",
+      all(k in _panel131 for k in ('className="ap-message"', 'label="Agent"', 'label="Target"', 'label="Evidence"',
+                                   "ap-tech-name", "ap-tech-tactic", 'label="Source"', 'label="Status"',
+                                   "Acknowledge", "Assign to me", "Mute like this", "Open the agent",
+                                   "api.explainAlert", "api.secondOpinion")))
+_icons131 = (_root131 / "desktop/make_icons.py").read_text(encoding="utf-8")
+_fav131 = (_root131 / "frontend/public/favicon.svg").read_text(encoding="utf-8")
+check("the mark is the radar in ShadowSnip's corner brackets, in its blue: the desktop icons, the dashboard's "
+      "favicon and brand, the connect window",
+      "FRAME = " in _icons131 and "#38bdf8" not in _icons131 and "#4d8dff" in _icons131
+      and "#4d8dff" in _fav131 and "M9 19V9h10" in _fav131
+      and '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />'
+      in (_root131 / "frontend/index.html").read_text(encoding="utf-8")
+      and ".brand .radar {" in _css131 and "top left / var(--l) var(--w) no-repeat" in _css131
+      and ".radar::before" in (_root131 / "desktop/connect.css").read_text(encoding="utf-8")
+      and _P114("desktop/build/icon.png").stat().st_size > 10_000)
+check("the desktop app's windows are dark, title bar included, whatever the system theme; the connect window "
+      "says what Shadowfax is for",
+      'nativeTheme.themeSource = "dark";' in (_root131 / "desktop/main.js").read_text(encoding="utf-8")
+      and 'class="tagline"' in (_root131 / "desktop/connect.html").read_text(encoding="utf-8"))
+check("the tour shows the panel",
+      "(screenshots/alert-panel.png)" in _P114("docs/tour.md").read_text(encoding="utf-8")
+      and _P114("docs/screenshots/alert-panel.png").stat().st_size > 10_000)
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

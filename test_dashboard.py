@@ -314,6 +314,33 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           opinion[:200].replace("\n", " "))
     page.click(".explain-modal .drawer-close")
     page.wait_for_timeout(400)
+
+    # -- one line per alert, the whole alert in the panel (v1.31) ------------
+    row = page.locator(".table-wrap tbody tr").first
+    heights = {round(page.locator(".table-wrap tbody tr").nth(i).bounding_box()["height"])
+               for i in range(min(page.locator(".table-wrap tbody tr").count(), 8))}
+    check("each alert is one line in the table", max(heights) < 60, f"row heights {sorted(heights)}")
+    who = row.locator(".actor-link").inner_text().strip()
+    row.click()
+    page.wait_for_selector(".alert-panel", timeout=10000)
+    panel = page.inner_text(".alert-panel")
+    check("a click on a row opens the alert panel: the whole message, the agent, the target and every "
+          "technique by name",
+          "value_tampered" in panel and who and who in panel and "TARGET" in panel.upper()
+          and page.locator(".alert-panel .ap-tech-item").count() >= 1
+          and page.locator(".alert-panel .ap-tech-name").first.inner_text().strip() != "",
+          panel[:160].replace("\n", " "))
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    check("Escape closes the panel", page.locator(".alert-panel").count() == 0)
+    row.click()
+    page.wait_for_selector(".alert-panel", timeout=10000)
+    page.click(".alert-panel button:has-text('Open the agent')")
+    page.wait_for_selector(f".drawer-actor:has-text('{who}')", timeout=10000)
+    check("the panel's 'Open the agent' swaps it for the agent's drawer",
+          page.locator(".alert-panel").count() == 0 and page.locator(".drawer").count() == 1)
+    page.click(".drawer-close")
+    page.wait_for_timeout(400)
     search.fill("")
     page.wait_for_timeout(1200)
 
@@ -326,7 +353,7 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
         page.wait_for_timeout(1500)
         recon_rows = page.locator(".table-wrap tbody tr")
         if recon_rows.count():
-            recon_rows.first.click()
+            recon_rows.first.locator(".actor-link").click()
             page.wait_for_selector(".perm-panel", timeout=10000)
             panel = page.inner_text(".perm-panel")
             check("the actor drawer shows the profile that governs the agent",
@@ -480,7 +507,7 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     search = page.locator('input[placeholder*="actor"]')
     search.fill("recon-agent-3")
     page.wait_for_timeout(1500)
-    page.locator(".table-wrap tbody tr").first.click()
+    page.locator(".table-wrap tbody tr").first.locator(".actor-link").click()
     page.click("button:has-text('Draft a profile')")
     page.wait_for_selector(".draft-modal .draft-json", timeout=10000)
     body = page.inner_text(".draft-modal")
@@ -907,7 +934,7 @@ def _run_handoff_checks(browser, url: str) -> None:
     page.fill('input[type="password"]', PASSWORD)
     page.click('button[type="submit"]')
     page.wait_for_selector(".table-wrap tbody tr", timeout=15000)
-    page.locator(".alert-table tbody tr", has_text="injection_spread").first.click()
+    page.locator(".alert-table tbody tr", has_text="injection_spread").first.locator(".actor-link").click()
     page.wait_for_selector(".drawer .tl-handoff", timeout=10000)
     received = page.locator(".drawer .tl-handoff", has_text="work handed over by")
     check("the coder's timeline shows the hand-off it received, marked tainted",
@@ -922,7 +949,7 @@ def _run_handoff_checks(browser, url: str) -> None:
           and "prompt_injection" in page.inner_text(".drawer"))
     # v1.3: the scripted attack's rug pull, on the agent's declared capabilities.
     page.keyboard.press("Escape")
-    page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.click()
+    page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.locator(".actor-link").click()
     page.wait_for_selector(".drawer .caps-poisoned", timeout=10000)
     poisoned = page.inner_text(".drawer .caps-poisoned")
     check("a poisoned MCP tool's alert opens the agent, whose capabilities name the tool and what it asks for",
@@ -932,7 +959,7 @@ def _run_handoff_checks(browser, url: str) -> None:
           and "web 1.0.0" in page.inner_text(".caps-summary"))
     # v1.6: Act 5's agent, with its settings and its skills and plugins.
     page.keyboard.press("Escape")
-    page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.click()
+    page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.locator(".actor-link").click()
     page.wait_for_selector(".drawer .settings-panel", timeout=10000)
     settings = page.locator(".drawer .settings-panel")
     check("an agent's page shows Claude Code's settings as last reported, with Shadowfax's hooks in place",

@@ -1869,6 +1869,21 @@ alerts. The banner states the interpretation (the exact filters that ran) and
 whether a model or the keyword parser read the query, with a Clear control back
 to the live filtered view.
 
+#### src/components/AlertTable.jsx + AlertPanel.jsx
+
+The alert list and one alert in full (v1.31). The table has fixed columns
+(`table-layout: fixed`, every cell one line with an ellipsis, the full text
+in a `title`), a severity pill and a coloured left edge from `--sev`, the
+first technique and a count of the rest, and quick actions in the last cell
+(their clicks stop at the cell). A row click calls `onSelectAlert`; the
+agent's name (`.actor-link`) calls `onSelectActor`. `App` keeps the open
+alert by id (`panelAlertId`), so the panel shows its live state after an
+acknowledge or a note, and Escape closes it after the modals above it.
+`AlertPanel` is its own fixed aside (`.alert-panel`, not `.drawer`, so it
+never doubles up with the agent's drawer): a band in the severity colour,
+the message, a two-column grid of fields, the actions, and both
+`Explanation`s.
+
 #### src/styles.css
 
 All styling. CSS custom properties at the top define the palette, including
