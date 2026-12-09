@@ -532,5 +532,18 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       run a script without reading it, without asking and without showing
       its output, and `unread_code_run` for the agent running it, code piped
       into an interpreter, and a project script run blind.
+- [x] A cleaner console (`v1.31.0`): one line per alert with the whole
+      alert in a panel, a mark of its own (the radar in ShadowSnip's corner
+      brackets) on the icons, the favicon and the brand, dark desktop windows.
+- [ ] An overview strip above the table: severity counts, alerts over time,
+      the busiest agents, open incidents.
+- [ ] A cleaner top bar and sidebar: one top bar with a user menu, the
+      category filters grouped by family with a search box.
+- [ ] Icons and typography: one icon set, sans-serif for text and monospace
+      only for commands and ids, one spacing scale.
+- [ ] The README and the docs, with the same care.
+- [ ] Fixes from the v1.30 field test: zsh's TCP module, a decoded payload
+      piped into a shell, `git -c remote.x.url=... push`, `deno run`, and the
+      connector reading a settings file from disk before an agent rewrites it.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

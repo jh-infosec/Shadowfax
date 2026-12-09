@@ -22,7 +22,7 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const {
-  app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, session, shell,
+  app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell,
 } = require("electron");
 const sec = require("./security");
 const { Settings } = require("./settings");
@@ -90,7 +90,7 @@ function openConnect(message, warnFor) {
     if (message) connectWin.webContents.send("connect:message", String(message));
   } else {
     connectWin = new BrowserWindow({
-      width: 560, height: 540, resizable: false, show: false, title: "Shadowfax",
+      width: 560, height: 580, resizable: false, show: false, title: "Shadowfax",
       backgroundColor: "#04080f", icon: ICON, autoHideMenuBar: true,
       webPreferences: { ...BASE_PREFS, preload: path.join(__dirname, "connect-preload.js") },
     });
@@ -374,6 +374,9 @@ app.on("window-all-closed", () => {
 });
 
 app.whenReady().then(async () => {
+  // v1.31: dark window frames, the title bar included on Windows, to match
+  // the app inside them (and ShadowSnip beside it), whatever the system theme.
+  nativeTheme.themeSource = "dark";
   settings = new Settings(app.getPath("userData"));
   settings.load();
   installSessionGuards();

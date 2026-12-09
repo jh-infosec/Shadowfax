@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import TopBar from "./components/TopBar.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 import AlertTable from "./components/AlertTable.jsx";
+import AlertPanel from "./components/AlertPanel.jsx";
 import ActorDrawer from "./components/ActorDrawer.jsx";
 import PolicyEditor from "./components/PolicyEditor.jsx";
 import PasswordModal from "./components/PasswordModal.jsx";
@@ -91,6 +92,9 @@ export default function App() {
   const [draftAgent, setDraftAgent] = useState(null);
   // The alert whose explanation modal is open, or null.
   const [explainAlert, setExplainAlert] = useState(null);
+  // v1.31: the alert open in the panel, by id, so it shows the live state.
+  const [panelAlertId, setPanelAlertId] = useState(null);
+  const [panelFallback, setPanelFallback] = useState(null);
   const [notesAlert, setNotesAlert] = useState(null);
   // Active natural-language search result (snapshot), or null for the normal
   // filtered list. When set, the table shows these alerts with an interpretation
@@ -304,6 +308,7 @@ export default function App() {
       if (draftAgent) setDraftAgent(null);
       else if (notesAlert) setNotesAlert(null);
       else if (explainAlert) setExplainAlert(null);
+      else if (panelAlertId) setPanelAlertId(null);
       else if (accountsOpen) setAccountsOpen(false);
       else if (intelOpen) setIntelOpen(false);
       else if (muteOpen) setMuteOpen(false);
@@ -318,7 +323,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, accountsOpen, intelOpen, muteOpen, subjectsOpen, agentMapOpen, lockoutsOpen, digestOpen,
+  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, accountsOpen, intelOpen, muteOpen, subjectsOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
   const handleLogout = async () => {
@@ -478,9 +483,10 @@ export default function App() {
           <div className="table-wrap">
             <AlertTable
               alerts={nlResult ? nlResult.alerts : alerts}
+              selectedId={panelAlertId}
+              onSelectAlert={(a) => { setPanelFallback(a); setPanelAlertId(a.id); }}
               onSelectActor={setSelectedActorId}
               onAcknowledge={acknowledgeAlert}
-              onAssign={assignAlertToMe}
               onExplain={setExplainAlert}
               onNotes={setNotesAlert}
               onMute={(a) => { setMuteDraft({ category: a.category, actor: a.actor_id, target: "*" }); setMuteOpen(true); }}
@@ -489,6 +495,20 @@ export default function App() {
           </div>
         </div>
       </div>
+
+      {panelAlertId && (
+        <AlertPanel
+          alert={(nlResult ? nlResult.alerts : alerts).find((x) => x.id === panelAlertId)
+                 || alerts.find((x) => x.id === panelAlertId) || panelFallback}
+          onClose={() => setPanelAlertId(null)}
+          onSelectActor={(actor) => { setPanelAlertId(null); setSelectedActorId(actor); }}
+          onAcknowledge={acknowledgeAlert}
+          onAssign={assignAlertToMe}
+          onNotes={setNotesAlert}
+          onMute={(a) => { setPanelAlertId(null); setMuteDraft({ category: a.category, actor: a.actor_id, target: "*" }); setMuteOpen(true); }}
+          canAct={canAnalyst}
+        />
+      )}
 
       {actorDetail && (
         <ActorDrawer detail={actorDetail} onClose={() => setSelectedActorId(null)}

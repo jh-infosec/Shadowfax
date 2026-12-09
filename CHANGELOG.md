@@ -1,5 +1,36 @@
 # Changelog
 
+## Version 1.31.0
+
+A cleaner console.
+
+### What's new
+
+- **One line per alert.** The table shows each alert's severity (a pill and
+  a coloured edge), what it is, the agent, the target, what happened, its
+  ATT&CK or ATLAS technique and when, on one line that never wraps. Explain,
+  notes, acknowledge and mute sit at the end of the line, brighter when you
+  point at it. The agent's name opens the agent.
+- **The alert panel.** A click on a row opens the whole alert beside the
+  table: the full message, the agent, the target, the evidence, every
+  technique with its name and tactic, where it came from, its status, every
+  action, and the explanation and second opinion. "Open the agent" swaps it
+  for the agent's drawer; Escape closes it.
+- **A mark of its own.** The radar inside ShadowSnip's corner brackets, in
+  its electric blue: the desktop app's icon, tray and badge, a favicon for the
+  dashboard, the brand in the top bar and the connect window.
+- **The desktop app** keeps its windows dark, title bar included on Windows,
+  whatever the system theme, and the connect window says what Shadowfax is
+  for.
+
+### Tested
+
+- 1,598 API checks, on SQLite and on PostgreSQL, and the browser checks for
+  one line per alert, the panel's contents, Escape, and "Open the agent".
+  Rows that used to open the agent open it from the agent's name now.
+- The desktop app's unit and end-to-end checks, with the new windows.
+- Every screenshot and the GIF are new, and the tour shows the panel.
+
 ## Version 1.30.0
 
 Code run unread.

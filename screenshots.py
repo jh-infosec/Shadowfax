@@ -266,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         search = page.locator('input[placeholder*="actor"]')
         search.fill("recon-agent-3")
         page.wait_for_timeout(1200)
-        page.locator(".table-wrap tbody tr").first.click()
+        page.locator(".table-wrap tbody tr").first.locator(".actor-link").click()
         page.wait_for_selector(".caps-panel", timeout=10000)
         page.wait_for_timeout(500)
         save(page, "agent-permissions")
@@ -289,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         # v0.37: a Claude Code session, reported through the real hook path.
         search.fill(claude)
         page.wait_for_timeout(1200)
-        page.locator(".table-wrap tbody tr", has_text="injection_followed").first.click()
+        page.locator(".table-wrap tbody tr", has_text="injection_followed").first.locator(".actor-link").click()
         page.wait_for_selector(".drawer .tl-flag", timeout=10000)
         page.locator(".drawer .timeline-title").scroll_into_view_if_needed()
         page.wait_for_timeout(600)
@@ -333,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # v1.6: the scripted attack's Act 5 agent, with Claude Code's settings
         # and its skills and plugins on its page.
-        page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.click()
+        page.locator(".alert-table tbody tr", has_text="agent_config_tampered").first.locator(".actor-link").click()
         page.wait_for_selector(".drawer .ext-panel", timeout=10000)
         page.locator(".drawer .settings-panel").scroll_into_view_if_needed()
         page.wait_for_timeout(500)
@@ -348,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         page.wait_for_timeout(400)
 
         # v1.3: Act 3's rug pull, on the research agent's capabilities.
-        page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.click()
+        page.locator(".alert-table tbody tr", has_text="tool_poisoned").first.locator(".actor-link").click()
         page.wait_for_selector(".drawer .caps-poisoned", timeout=10000)
         page.locator(".drawer .caps-panel").first.scroll_into_view_if_needed()
         page.wait_for_timeout(500)
@@ -404,6 +404,15 @@ def main(argv: list[str] | None = None) -> int:
         rows("persistence_planted", "way-back-in", 3)
         # v1.24: Act 12, an agent collecting credentials.
         rows("coder-agent-9", "credentials", 4)
+        # v1.31: one alert, opened in the panel.
+        search.fill("coder-agent-9")
+        page.wait_for_timeout(1200)
+        page.locator(".table-wrap tbody tr", has_text="different credential stores").first.click()
+        page.wait_for_selector(".alert-panel .ap-tech-item", timeout=10000)
+        page.wait_for_timeout(500)
+        save(page, "alert-panel")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
         search.fill("value_tampered")
         page.wait_for_timeout(1200)
         page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()
