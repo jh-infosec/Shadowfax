@@ -145,6 +145,10 @@ python screenshots.py        # rewrites docs/screenshots/*.png
 python demo_gif.py           # records docs/demo.gif (needs ffmpeg)
 ```
 
+The faint network behind the dashboard is `backdrop.svg`, drawn by
+`python make_backdrop.py`. It writes the same file every time, so it only
+needs running if you change how it's drawn.
+
 The script adds a bit of data of its own (two scanners reporting on one host, a
 few accounts and a user with two-factor on) so every screen has something on
 it, so use an instance you don't mind adding to. The GIF script runs the demo

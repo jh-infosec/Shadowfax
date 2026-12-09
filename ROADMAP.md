@@ -525,5 +525,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       of everything to a remote the agent added, a second push address, a
       remote added at an outside host, an archive of the project uploaded,
       and a new public repository.
+- [x] ShadowSnip's look (`v1.29.0`): the dashboard and the desktop app's
+      connect window in ShadowSnip's Console skin, so the portfolio's apps
+      look like one family.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

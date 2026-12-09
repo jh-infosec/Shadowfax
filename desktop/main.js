@@ -91,7 +91,7 @@ function openConnect(message, warnFor) {
   } else {
     connectWin = new BrowserWindow({
       width: 560, height: 540, resizable: false, show: false, title: "Shadowfax",
-      backgroundColor: "#0b0f17", icon: ICON, autoHideMenuBar: true,
+      backgroundColor: "#04080f", icon: ICON, autoHideMenuBar: true,
       webPreferences: { ...BASE_PREFS, preload: path.join(__dirname, "connect-preload.js") },
     });
     const win = connectWin;
@@ -116,7 +116,7 @@ function openDashboard(serverOrigin) {
   settings.remember(serverOrigin);
   dashboard = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600, show: false,
-    backgroundColor: "#0b0f17", icon: ICON, title: "Shadowfax",
+    backgroundColor: "#04080f", icon: ICON, title: "Shadowfax",
     webPreferences: {
       ...BASE_PREFS,
       preload: path.join(__dirname, "preload.js"),

@@ -1846,7 +1846,23 @@ to the live filtered view.
 #### src/styles.css
 
 All styling. CSS custom properties at the top define the palette, including
-the severity colours that `constants.js` refers to by variable name.
+the severity colours that `constants.js` refers to by variable name. Since
+v1.29 the palette is ShadowSnip's Console skin (`skins.py` there): navy
+`#07101e` panels on a `#04080f` window, the accent `#4d8dff`, text
+`#d5e1f4`. The block at the end draws the window (a navy gradient, two blue
+glows, a vignette, scanlines every four pixels as a repeating gradient, and
+`backdrop.svg`'s network) and restyles buttons as outlines in the accent with
+the primary filled, fields as dark wells, panels as glass with an accent
+hairline, and thin accent scrollbars. The desktop app's `connect.css` uses the
+same colours and its own copy of the backdrop, since its content security
+policy allows images from its own files only.
+
+#### make_backdrop.py
+
+Draws `backdrop.svg` (v1.29), written to `frontend/src/` and `desktop/`: 61
+points from a fixed seed on a 1600 by 1000 canvas, each joined to the others
+within 16% of the width, fainter with distance, as ShadowSnip paints its
+Console background. The same seed draws the same file.
 
 ## Data Flow
 

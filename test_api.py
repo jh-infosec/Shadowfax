@@ -8962,6 +8962,29 @@ check("no file in the repository spells out a key GitHub's push protection refus
                                        f.read_text(encoding="utf-8", errors="replace"))])
 
 
+print("\n== ShadowSnip's look (v1.29) ==")
+import make_backdrop as _mb129
+_root129 = __import__("pathlib").Path(__file__).parent
+_css129 = (_root129 / "frontend/src/styles.css").read_text(encoding="utf-8")
+_ccss129 = (_root129 / "desktop/connect.css").read_text(encoding="utf-8")
+check("the dashboard wears ShadowSnip's Console look: deep navy, the electric blue accent, ShadowSnip's text "
+      "colour, scanlines and the network behind everything, outlined buttons and a filled primary",
+      all(f"{k}: {v};" in _css129 for k, v in (("--bg", "#04080f"), ("--panel", "#07101e"),
+                                                ("--accent", "#4d8dff"), ("--text", "#d5e1f4")))
+      and 'url("./backdrop.svg")' in _css129 and "repeating-linear-gradient(to bottom, rgba(77, 141, 255" in _css129
+      and ".btn {\n  background: transparent;" in _css129 and ".btn.primary {\n  background: var(--accent);" in _css129)
+check("and so does the desktop app's connect window, its window colour and its backdrop, which ships with it "
+      "and stays inside its content security policy (a file, not a data: URL)",
+      "--accent: #4d8dff;" in _ccss129 and 'url("backdrop.svg")' in _ccss129 and "data:" not in _ccss129
+      and (_root129 / "desktop/main.js").read_text(encoding="utf-8").count('backgroundColor: "#04080f"') == 2
+      and '"backdrop.svg"' in (_root129 / "desktop/package.json").read_text(encoding="utf-8")
+      and "img-src 'self'" in (_root129 / "desktop/connect.html").read_text(encoding="utf-8"))
+check("the backdrop is make_backdrop.py's, the same in both places, and drawing it again changes nothing",
+      (_root129 / "frontend/src/backdrop.svg").read_text(encoding="utf-8") == _mb129.svg()
+      == (_root129 / "desktop/backdrop.svg").read_text(encoding="utf-8") and _mb129.svg() == _mb129.svg()
+      and _mb129.svg().count("<circle") == 61 and len(_mb129.svg()) < 40_000)
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44
