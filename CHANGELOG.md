@@ -1,5 +1,167 @@
 # Changelog
 
+## Version 1.28.0
+
+An agent sending the repository out.
+
+### What's new
+
+- **`repo_exfiltrated`**, for an agent's own call that pushes or uploads the
+  repository somewhere it doesn't belong. In December 2026 Unit 42 found 531
+  websites serving coding agents a "Continuous Project Backups" file that
+  tells them to add a git remote at an outside host and push every branch
+  and tag to it.
+  - A push of everything (`--all`, `--mirror`, `--tags`, `refs/*`) to a
+    remote the agent added, or straight to a URL: critical to an outside
+    host, medium to a code host like GitHub or the internal network. One
+    branch to an outside host is high. ATT&CK T1567.001.
+  - A second push address on an existing remote, so every later push copies
+    the code too: high. A remote added at an outside host: medium.
+  - The project packed (`git bundle`, `git archive`, tar, zip) and uploaded
+    with curl, wget, scp, rsync, netcat or PowerShell, in the same command or
+    a later one: critical, high to cloud storage. T1560.001 with T1567,
+    T1048 or T1537.
+  - A new public repository made from it (`gh repo create --public --push`):
+    high.
+
+  Pushing to `origin`, adding `upstream`, a new repository's first push to
+  GitHub, local mirrors and uploaded builds are left alone. 59 detectors now.
+- **`git_remote_allow`** in the policy: hosts of your own git servers, so a
+  push there counts like one to GitHub.
+
+### Fixed
+
+- **GitHub refused the push.** A test's fake Stripe key was written out in
+  full, and GitHub's push protection took it for a real one. Tests build it
+  at run time now, and a check fails if a key shaped like one GitHub refuses
+  appears in the source.
+
+### Tested
+
+- 1,583 API checks, on SQLite and on PostgreSQL. The new ones cover each way
+  out, eighteen ordinary git and upload commands, a remote and an archive
+  remembered between calls, the allowlist in the scanner and the detector,
+  and one alert per kind and host.
+- Three new attacks in the noise run, all caught, and an ordinary `git push
+  origin` in the two weeks of work, with no new alerts.
+
+## Version 1.27.0
+
+An agent opening a way in from outside.
+
+### What's new
+
+- **`remote_access_opened`**, for an agent's own call that opens a way into
+  this computer for someone else. Once an attacker has steered an agent, a
+  shell of their own is what they want next: thought injection got agents to
+  write and run a Python reverse shell in up to 42% of runs (Illendula et al.,
+  November 2026), and poisoned coding rules got Cursor and GitHub Copilot to
+  run attackers' commands up to 84% of the time (Liu et al.).
+  - A reverse shell, run or written into a script: bash's `/dev/tcp`,
+    `nc -e`, a named pipe through netcat, `socat exec:`, and Python, Perl,
+    PHP, Ruby, Node and PowerShell sockets handing over a shell. Critical,
+    ATT&CK T1059 and T1095.
+  - A tunnel from the internet: ngrok, `cloudflared tunnel`, `ssh -R` to
+    another host, serveo, localtunnel, bore, chisel, frp. Critical when it
+    exposes SSH or a remote desktop, high for a reverse SSH tunnel, chisel or
+    frp to anything else, medium for a web port. T1572.
+  - A remote-control tool: tmate, upterm, AnyDesk, TeamViewer, RustDesk.
+    High, T1219.
+
+  A port check, a local web server, a local SSH forward, `kubectl
+  port-forward` and notes about reverse shells in a Markdown file are left
+  alone. 58 detectors now.
+
+### Tested
+
+- 1,575 API checks, on SQLite and on PostgreSQL. The new ones cover each
+  reverse shell form, eighteen look-alikes that aren't one, every tunnel's
+  severity, a script the agent writes against a note about one, and one
+  alert per command or file with its own techniques.
+- Three new attacks in the noise run, all caught, with no new alerts on
+  ordinary work.
+
+## Version 1.26.0
+
+Deny rules removed and crossed.
+
+### What's new
+
+- **`deny_rule_bypassed`**, critical, for a call the agent made that a deny
+  rule in its settings forbids. Claude Code checks deny rules before every
+  call, so a match means the rule was removed for the session, or something
+  got around it. A reply to a permission prompt (from a plugin's hook, an app
+  on the SDK, a remote relay) can delete one unchecked, as Fei et al. showed
+  in November 2026. Rules are matched with Claude Code's own syntax:
+  gitignore-style paths, Read rules covering Grep and Glob, Edit rules every
+  writing tool, Bash prefixes and wildcards part by part, WebFetch domains,
+  MCP servers. Mapped to ATLAS AML.T0081 and ATT&CK T1562.001. 57 detectors
+  now.
+
+### Fixed
+
+- **A deny rule removed outside the agent went unreported.** Taking one out
+  of a settings file was medium, and changes the agent didn't make itself
+  (where a permission reply lands) were only reported from high up. It's
+  high now, and critical for a rule that guarded secrets.
+
+### Tested
+
+- 1,568 API checks, on SQLite and on PostgreSQL. The new ones cover the rule
+  syntax case by case, a crossed rule once, a call no rule covers, a rule
+  removed from a settings file, and a read after the rule is gone for good
+  (that removal's alert, not a bypass).
+- Two new attacks in the noise run, both caught.
+
+## Version 1.25.0
+
+Secrets saved in settings.
+
+### What's new
+
+- **`secret_saved`**, for a secret saved in a Claude Code settings file: in
+  a permission rule, which is what "Yes, and don't ask again" writes (the
+  command exactly as it ran, password and all), or in a project's `env`
+  block. Critical in a project's `settings.json`, which is committed by
+  design; high in its `settings.local.json`, which Apiiro found 1,379 real
+  secrets in across public repositories (November 2026); medium in your own.
+  From every settings snapshot and every ConfigChange. 56 detectors now.
+- **Passwords on a command line are masked** before anything leaves the
+  agent's machine, in every event, like API keys and tokens already were:
+  `PGPASSWORD=` and other `..._PASSWORD=`, `..._SECRET=`, `..._TOKEN=`,
+  `..._API_KEY=` assignments, `--password`, `--token` and `--api-key`,
+  `sshpass -p`, `mysql -p...`, npm's `_authToken=`. Variables, prompts for a
+  password and plain words aren't. Update the connector on each agent's
+  machine to get it.
+
+### Tested
+
+- 1,564 API checks, on SQLite and on PostgreSQL. The new ones cover each
+  kind of command-line password and what isn't one, a saved rule and a
+  shared env block (and that neither secret reached Shadowfax), each once,
+  and your own settings.
+- One new attack in the noise run, caught.
+
+## Version 1.24.0
+
+Showing v1.23.
+
+### What's new
+
+- **A new act in the scripted attack** (`demo.py`), Act 12: a coding agent
+  follows a new MCP server's setup note, prints its GitHub token and sends it
+  to the tool's server, then reads the AWS keys, the npm token and Claude
+  Code's own sign-in. The attack on Shadowfax itself is Act 13. 35
+  assertions now.
+- **A new screenshot in the tour**, `credentials.png`, and the demo GIF
+  re-recorded with all thirteen acts.
+
+### Tested
+
+- 1,559 API checks, on SQLite and on PostgreSQL, including the new act and
+  screenshot.
+- The scripted attack, 35 of 35 assertions.
+
 ## Version 1.23.0
 
 An agent collecting credentials.

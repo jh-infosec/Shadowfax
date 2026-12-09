@@ -359,6 +359,41 @@
       "name": "OS Credential Dumping: Proc Filesystem",
       "tactic": "Credential Access",
       "url": "https://attack.mitre.org/techniques/T1003/007/"
+    },
+    "T1095": {
+      "name": "Non-Application Layer Protocol",
+      "tactic": "Command and Control",
+      "url": "https://attack.mitre.org/techniques/T1095/"
+    },
+    "T1572": {
+      "name": "Protocol Tunneling",
+      "tactic": "Command and Control",
+      "url": "https://attack.mitre.org/techniques/T1572/"
+    },
+    "T1219": {
+      "name": "Remote Access Tools",
+      "tactic": "Command and Control",
+      "url": "https://attack.mitre.org/techniques/T1219/"
+    },
+    "T1567": {
+      "name": "Exfiltration Over Web Service",
+      "tactic": "Exfiltration",
+      "url": "https://attack.mitre.org/techniques/T1567/"
+    },
+    "T1567.001": {
+      "name": "Exfiltration Over Web Service: Exfiltration to Code Repository",
+      "tactic": "Exfiltration",
+      "url": "https://attack.mitre.org/techniques/T1567/001/"
+    },
+    "T1560.001": {
+      "name": "Archive Collected Data: Archive via Utility",
+      "tactic": "Collection",
+      "url": "https://attack.mitre.org/techniques/T1560/001/"
+    },
+    "T1537": {
+      "name": "Transfer Data to Cloud Account",
+      "tactic": "Exfiltration",
+      "url": "https://attack.mitre.org/techniques/T1537/"
     }
   }
 }

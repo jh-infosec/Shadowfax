@@ -103,6 +103,7 @@ version is yours to take or leave. Open **Edit policy** to change it.
 | 1.4 | `silence_after_tamper_minutes` | leave out | 30 minutes of quiet after an agent turns its hooks off is [`agent_went_silent`](detection.md#agents-turning-off-what-watches-them) |
 | 1.18 | `repo_autorun_allow` | leave out | add the names or paths of your own tools that git settings run, so they aren't [`repo_autorun`](detection.md#a-repository-that-runs-code-when-its-opened) |
 | 1.20 | `destructive_action_rules`, the `credential write` rule | add `"writes_only": true` | only writing to `authorized_keys`, `.aws/credentials`, `/etc/shadow` or a private key counts; reading one doesn't |
+| 1.28 | `git_remote_allow` | leave out | add the hosts of your own git servers (`git.example.com`, or `example.com` for every host under it), so a push there counts like one to GitHub in [`repo_exfiltrated`](detection.md#an-agent-sending-the-repository-out) |
 
 Settings a newer version added and your policy doesn't mention use their
 defaults automatically. The two from v0.43 are the exception, because they

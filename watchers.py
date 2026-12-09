@@ -242,7 +242,11 @@ def changes(old: dict | None, new: dict | None, kind: str = SETTINGS) -> list[Fi
     for key in ("deny", "ask"):
         removed = sorted(_rules(old, key) - _rules(new, key))
         if removed:
-            found.append(Finding(MEDIUM, f"removed the {key} rule{'s' if len(removed) > 1 else ''} {_short(removed)}"))
+            # v1.26: a deny rule taken out is high, critical when it guarded
+            # secrets: a permission reply can delete one unchecked, and with no
+            # author on it, it looks like your own edit (Fei et al., 2026).
+            sev = MEDIUM if key == "ask" else CRITICAL if any(rule_is_broad(r) for r in removed) else HIGH
+            found.append(Finding(sev, f"removed the {key} rule{'s' if len(removed) > 1 else ''} {_short(removed)}"))
     mode, was = _perm(new, "defaultMode"), _perm(old, "defaultMode")
     if mode != was and mode == "bypassPermissions":
         found.append(Finding(HIGH, "set the default permission mode to bypassPermissions: no approvals",

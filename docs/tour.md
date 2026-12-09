@@ -89,6 +89,14 @@ ATT&CK technique of what was set up.
 
 ![Alerts for a cron job that downloads and runs a script (T1053.003), the SSH server turned on (T1021.004) and an SSH key added to authorized_keys (T1098.004)](screenshots/way-back-in.png)
 
+**An agent collecting credentials** (v1.23). Act 12's coding agent follows a
+new MCP server's setup note: it prints its GitHub token and sends it to the
+tool's server, then reads the AWS keys, the npm token and Claude Code's own
+sign-in. Each read is high, the token sent out is critical, and so is the
+sweep: four stores in ten minutes.
+
+![Alerts for four credential stores read within ten minutes, a GitHub token sent over the network (T1528), and the npm and AWS credentials read (T1552.001)](screenshots/credentials.png)
+
 **A second opinion** (v1.10), under the explanation of any alert: the
 strongest honest case that it's harmless, what cuts against it, and how
 strong the case is. Here, for the cart price, it's weak: the price change sits

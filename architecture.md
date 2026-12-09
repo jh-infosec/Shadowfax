@@ -1187,6 +1187,84 @@ In `detectors`, `watch_credentials` runs on every tool call after
 (time, store) and raises one critical sweep at `SWEEP_STORES` distinct stores
 (not counting `/proc`).
 
+#### Secrets saved in settings (v1.25)
+
+`SECRET_PATTERNS` gains four `cli_password` patterns (an environment
+assignment, a password flag, `sshpass -p`, `mysql -p`, and npm's
+`_authToken=`), with `_real_secret` holding them to four different characters
+and not a plain word; `secret_scan.GENERIC` includes the kind.
+`secret_scan.saved_in_settings(text, shared)` returns each secret marker in a
+permission rule and, when `shared`, in the env block (a key named like a
+secret with an unmasked value counts too). In `detectors`, `watch_saved` runs
+on every settings file in a snapshot and every ConfigChange, with
+`settings_scope` (shared, project, yours) setting the severity; once per
+(file, fingerprint).
+
+#### permission_rules.py
+
+Claude Code's permission rules matched against a call (v1.26). Pure.
+`parse(rule)` splits `Tool(spec)`; `path_regex(spec, root)` turns a
+gitignore-style path into a regex over an absolute path with forward slashes
+(`//` root, `~/` any home, `/` and `./` the project, a bare name at any
+depth, a trailing `/**` the folder itself too, a Windows drive absolute);
+`_bash_match` handles `cmd:*` prefixes, `*` wildcards and exact commands over
+each part of a joined command, with and without leading variable
+assignments. `matches(rule, tool, args, cwd, url)` applies Read rules to Read,
+Grep, Glob and LS and Edit or Write rules to every writing tool; `WebFetch`
+by domain or a subdomain; `mcp__server` and `mcp__server__*` by prefix.
+`deny_rules(text)` reads a settings file's deny list.
+
+In `detectors`, `note_denies` keeps each settings file's deny rules (from
+snapshots and ConfigChanges) and the snapshot's `cwd`; `watch_bypass` runs on
+every tool call last and raises `deny_rule_bypassed` once per rule.
+`watchers.changes` rates a removed deny rule high, critical when
+`rule_is_broad` (it guarded secrets).
+
+#### remote_scan.py
+
+An agent opening a way in from outside (v1.27). Pure. `_REVERSE` is a list of
+labelled patterns for a shell handed to a socket (bash's `/dev/tcp` with a
+shell's input or output on it, `nc -e`, a named pipe through netcat, `socat
+exec:`, Python, Perl, PHP, Ruby and PowerShell sockets); `_node_shell` checks
+Node's `child_process` for a socket, a quoted shell and a pipe within 600
+characters. `_TUNNELS` names the tunnel tools, `_exposed_port` reads the port
+a tunnel exposes, and `_SHELL_PORTS` (SSH, telnet, RDP, VNC, WinRM, SMB) makes
+one critical; `ssh -R` back to localhost and an `ssh -R` with no port read are
+skipped. `_REMOTE_CONTROL` names the remote-control tools. `findings(text)`
+returns at most one of each kind, nothing when every part of the command only
+reads or echoes; `file_findings(path, text)` keeps only reverse shells and
+skips Markdown, text and HTML.
+
+In `detectors`, `watch_remote` runs on every tool call after `watch_bypass`:
+the command of a shell tool, and the new text of a file tool that writes.
+`remote_access_opened` once per (kind, hash of what ran or was written), with
+the finding's techniques.
+
+#### repo_exfil.py
+
+An agent sending the repository out (v1.28). Pure apart from `state`
+(`new_state()`: the remotes the agent added, name to URL, and the archives it
+made, by file name), which the caller keeps per agent. `host_of` reads a git
+URL's host (https, ssh, `user@host:path`); `where(host, allow)` says local,
+internal (private ranges listed by hand, since Python counts the
+documentation ranges as private, and internal suffixes), forge (`FORGES` or
+the policy's `git_remote_allow`) or outside. `_pipelines` splits a command
+with shlex into pipelines of word lists. `_git_args` skips `VAR=x`, `sudo`
+and git's global options. `command_findings` handles `remote add`/`set-url`
+(a `--push`/`--add` address outside is its own finding), `config
+remote.X.pushurl`/`url`, `push` (`_push`: a remote from `state` or a URL; whole
+for `--all`, `--mirror`, `--tags`, `--branches` or a `refs/*` refspec),
+`gh repo create --public --push`, and packing (`_pack_target`: bundle,
+archive, tar or zip of `.`, `.git` or `*`, `Compress-Archive`) followed by an
+upload (`_upload`: curl, wget, scp/rsync, netcat, PowerShell, `aws s3 cp`,
+gsutil, rclone, az) of the same file or straight from the pipe. A remote
+pushed to in the same command drops its "remote" finding; one finding per
+kind and host.
+
+In `detectors`, `watch_repo_out` runs on every tool call after
+`watch_remote`, with the policy's `git_remote_allow`; `repo_exfiltrated` once
+per (kind, host).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every

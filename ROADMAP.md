@@ -511,5 +511,19 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       for a credential store read, a token printed where the model reads it
       or sent over the network, another process's memory through /proc, and
       a sweep of three stores in ten minutes.
+- [x] Secrets saved in settings (`v1.25.0`): `secret_saved` for a secret in a
+      permission rule ("don't ask again") or a project's env block, and
+      command-line passwords masked by the connector like every other secret.
+- [x] Deny rules removed and crossed (`v1.26.0`): `deny_rule_bypassed` for a
+      call a deny rule in the settings forbids, matched with Claude Code's
+      rule syntax, and a deny rule taken out of a settings file reported
+      wherever the change came from.
+- [x] A way in from outside (`v1.27.0`): `remote_access_opened` for a
+      reverse shell run or written into a script, a tunnel from the internet
+      (critical to SSH or a remote desktop), and a remote-control tool.
+- [x] The repository sent out (`v1.28.0`): `repo_exfiltrated` for a push
+      of everything to a remote the agent added, a second push address, a
+      remote added at an outside host, an archive of the project uploaded,
+      and a new public repository.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

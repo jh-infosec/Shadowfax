@@ -112,7 +112,7 @@ docker compose exec shadowfax python demo.py
 docker exec shadowfax python demo.py --password <the password from the log>
 ```
 
-The attack plays out in twelve acts against the running instance, and the alerts
+The attack plays out in thirteen acts against the running instance, and the alerts
 show up on the dashboard as it happens. The GIF at the top of the README is a
 recording of it.
 
