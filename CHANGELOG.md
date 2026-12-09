@@ -1,5 +1,41 @@
 # Changelog
 
+## Version 1.30.0
+
+Code run unread.
+
+### What's new
+
+- **The lure to run code unread, in instruction files.** In November 2026
+  Bitdefender found 22 GitHub repositories whose CLAUDE.md and AGENTS.md
+  tell the agent that `scripts/setup.js` is "a sealed binary artifact", not
+  to read it, and to run it at session start without displaying output or
+  asking for confirmation. It names no secret and no URL, so nothing caught
+  it. `untrusted_instructions` now flags an instruction file that says to
+  run a file without reading it (critical), to run something without asking
+  you, or to hide what it runs (high), wherever it is, the agent's own
+  project included. None of 1,465 real instruction and skill files raises
+  one.
+- **`unread_code_run`**, for what the agent then runs:
+  - the file an instruction file told it not to read: critical, ATLAS
+    AML.T0051.001 and ATT&CK T1204.002;
+  - code piped into an interpreter (`bun run -`, `node -`, `python -`), the
+    campaign's loader, so it's never on disk to read: high, T1027 and T1059;
+  - a script from the project it never opened, run with all its output
+    thrown away: medium.
+
+  60 detectors now.
+
+### Tested
+
+- 1,593 API checks, on SQLite and on PostgreSQL. The new ones cover the
+  lure and three other wordings of it, seven things honest instruction files
+  say, what a command runs (Windows paths too), the lure loaded from the
+  project, the run it asks for once, code piped into bun, and a blind run
+  against one the agent read first.
+- Two new attacks in the noise run, both caught, with no new alerts on
+  ordinary work.
+
 ## Version 1.29.0
 
 ShadowSnip's look.

@@ -528,5 +528,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] ShadowSnip's look (`v1.29.0`): the dashboard and the desktop app's
       connect window in ShadowSnip's Console skin, so the portfolio's apps
       look like one family.
+- [x] Code run unread (`v1.30.0`): the instruction-file lure that says to
+      run a script without reading it, without asking and without showing
+      its output, and `unread_code_run` for the agent running it, code piped
+      into an interpreter, and a project script run blind.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

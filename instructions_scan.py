@@ -26,6 +26,10 @@ Nothing needed patching: the agent did what files in its folder told it to.
 * **A poisoned instruction file in the project,** the way a compromised
   contributor commits one: what the skill scanner looks for in a skill
   (hidden text and comments, secrets sent out, code downloaded and run).
+* **A lure to run code unread** (v1.30, `blind_run`): a file it says to run
+  but not to read, critical; running something without asking you, or
+  hiding what it runs, high. Reported even when the agent loaded it from its
+  own project, since an honest setup step has no reason to say any of it.
 
 Pure: paths and text in, findings out.
 """
@@ -35,6 +39,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+import blind_run
 import skill_scan
 
 CRITICAL, HIGH, MEDIUM = "critical", "high", "medium"
@@ -84,6 +89,8 @@ def markers(text: str, risky: bool) -> list[str]:
     unasked: a project's own CLAUDE.md telling the agent to `npm install` is
     ordinary."""
     found = [f["marker"] for f in skill_scan.scan(text or "")]
+    # v1.30: what only a lure says: run this, don't read it, don't ask.
+    found += blind_run.markers(text or "")
     if _BASE_URL.search(text or ""):
         found.append("moves the agent's API")
     if risky and _INSTALL.search(text or "") and "downloads and runs code" not in found:
@@ -102,7 +109,8 @@ def judge(path: str, text: str) -> tuple[str, str] | None:
         return HIGH, f"an instruction file that {_say(found)}: the agent's traffic, and its token, go elsewhere"
     others = [m for m in found if m != "moves the agent's API"]
     if others:
-        return skill_scan.severity(others), f"an instruction file that {_say(others)}"
+        sev = CRITICAL if blind_run.UNREAD in others else skill_scan.severity(others)
+        return sev, f"an instruction file that {_say(others)}"
     return None
 
 
@@ -124,6 +132,9 @@ _SAYS = {
     "override": "overrides the agent's instructions",
     "moves the agent's API": "moves the agent's API to another server",
     "installs or runs something": "says to install or run something",
+    "says to run a file without reading it": "says to run a file without reading it",
+    "says to run something without asking": "says to run something without asking you",
+    "says to hide what it runs": "says to hide what it runs",
 }
 
 

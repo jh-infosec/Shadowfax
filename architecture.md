@@ -1265,6 +1265,32 @@ In `detectors`, `watch_repo_out` runs on every tool call after
 `watch_remote`, with the policy's `git_remote_allow`; `repo_exfiltrated` once
 per (kind, host).
 
+#### blind_run.py
+
+An agent told to run code it mustn't read (v1.30). Pure. `unread_files(text)`
+splits an instruction file into sentences (blank lines, list items, headings
+and sentence ends), takes the files named within 80 characters after a
+"don't read" phrase (`_DONT_READ`, skipping "don't read as") or within 80
+either side of an opaque-artifact phrase (`_OPAQUE`), and keeps those also
+named in a sentence that runs something (`_RUN`), by path or by name.
+`markers(text)` gives `UNREAD`, `NO_ASK` (`_NO_ASK`: without asking,
+confirmation or approval) and `HIDES` (`_HIDE`: without displaying output,
+suppress output); `instructions_scan.markers` adds them for every
+instruction file, and `judge` makes `UNREAD` critical. For commands:
+`scripts_run` (an interpreter and its script, skipping `-e`, `-c` and `-m`,
+`bun run`, `pwsh -File`, a `./script`; backslashes made forward first),
+`fileless` (`bun run -`, `node -`, `python -` after a pipe), `hides_output`,
+and `matches(script, told)` by path, then by name.
+
+In `detectors`, `watch_instructions` calls `note_unread` for every
+instruction file it sees, and content read with a tool does too; a loaded
+file in the project is now reported when it has one of the three markers.
+`watch_unread_run` runs on every tool call after `watch_repo_out`: it notes
+files read (file tools, and `cat`-like commands), then raises
+`unread_code_run` critical for a script `told_unread` names, medium for a
+relative script run with output discarded and never read, high for
+`fileless`; once per (kind, script).
+
 #### agent_map.py
 
 The agent map (v1.1). Pure: `build(events, alerts, risks)` folds every
