@@ -1,5 +1,31 @@
 # Changelog
 
+## Version 1.29.0
+
+ShadowSnip's look.
+
+### What's new
+
+- **The dashboard and the desktop app look like ShadowSnip,** in its Console
+  skin: a deep navy window with two soft blue glows, faint scanlines and a
+  sparse network of points behind everything; navy glass panels with a thin
+  blue edge; buttons outlined in electric blue (`#4d8dff`), the main one
+  filled and glowing, and the dangerous ones in red; dark fields that light
+  up blue when you type in them; the name in a monospace font; thin blue
+  scrollbars. The severity colours are unchanged, so an alert reads the same.
+- **The desktop app's connect window** matches, and so does the colour the
+  window shows while it loads.
+- Every screenshot and the GIF are new.
+
+### Tested
+
+- 1,586 API checks, on SQLite and on PostgreSQL. The new ones check the
+  palette in both stylesheets, the backdrop the same in both places and
+  shipped with the desktop app, and the connect window's content security
+  policy still allowing only its own files.
+- 95 checks in a real browser and the desktop app's 11 unit and 28
+  end-to-end checks, on the new look.
+
 ## Version 1.28.0
 
 An agent sending the repository out.

@@ -1,27 +1,36 @@
 :root {
-  --bg: #0a0e14;
-  --panel: #11151f;
-  --panel-2: #161b26;
-  --border: #232939;
-  --border-soft: #1b2130;
-  --text: #e7e9f0;
-  --muted: #838ca3;
-  --muted-2: #5c6479;
-  --accent: #4fa7e0;
-  --accent-dim: #2c4f68;
+  /* v1.29: ShadowSnip's Console look. Deep navy, an electric blue accent,
+     outlined buttons with one filled primary, scanlines and a faint network
+     behind everything (the end of this file). */
+  --bg: #04080f;
+  --panel: #07101e;
+  --panel-2: #0b1729;
+  --inset: #050b14;
+  --border: #1c3662;
+  --border-soft: #10213b;
+  --hair: rgba(77, 141, 255, 0.16);
+  --hair-strong: rgba(77, 141, 255, 0.42);
+  --text: #d5e1f4;
+  --muted: #7e899a;
+  --muted-2: #5f6b7e;
+  --accent: #4d8dff;
+  --accent-hi: #9dc0ff;
+  --accent-dim: #203c6d;
+  --accent-bg: #142646;
   --crit: #ef4a52;
-  --crit-dim: #3a1c1f;
+  --crit-dim: #311a27;
   --high: #f0964a;
-  --high-dim: #3a2a17;
+  --high-dim: #312826;
   --med: #e8c14a;
-  --med-dim: #38321a;
+  --med-dim: #303026;
   --low: #5bb6d6;
-  --low-dim: #1c3038;
+  --low-dim: #162e3f;
   /* info (v0.11): the fifth rung of the shared ladder. Deliberately the
      quietest colour on the page -- it is context, not a call to action. */
   --info: #7a8499;
-  --info-dim: #22272f;
-  --mono: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", Consolas, monospace;
+  --info-dim: #1c2534;
+  --danger: #e5484d;
+  --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", "Roboto Mono", Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
@@ -883,3 +892,85 @@ table.alert-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .opinion-points { margin: 10px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; }
 .opinion-side { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; color: var(--muted); }
 .opinion-against .opinion-side { color: var(--crit, #f87171); }
+
+
+/* ---------------------------------------------------------------------------
+   The ShadowSnip Console look (v1.29), over everything above.
+   --------------------------------------------------------------------------- */
+
+/* The window: a navy gradient, two blue glows, a vignette, scanlines every
+   four pixels, and the network (backdrop.svg, drawn by make_backdrop.py). */
+html { background: #03060c; }
+body {
+  background:
+    repeating-linear-gradient(to bottom, rgba(77, 141, 255, 0.035) 0 1px, transparent 1px 4px),
+    url("./backdrop.svg") center / cover no-repeat,
+    radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.47) 100%),
+    radial-gradient(circle at 85% -10%, rgba(77, 141, 255, 0.16), rgba(77, 141, 255, 0.05) 30%, transparent 65%),
+    radial-gradient(circle at -10% 30%, rgba(77, 141, 255, 0.08), transparent 50%),
+    linear-gradient(to bottom, #060c17, #04080f 50%, #03060c);
+  background-attachment: fixed;
+  min-height: 100vh;
+}
+.login-screen, .password-screen { background: transparent; }
+.password-screen { background: rgba(3, 6, 12, 0.92); }
+
+/* Panels: glass over the backdrop, a hairline in the accent. */
+.topbar { background: rgba(7, 16, 30, 0.72); border-bottom: 1px solid var(--hair); }
+.sidebar { background: rgba(7, 16, 30, 0.66); border-right: 1px solid var(--hair); }
+.table-wrap { background: rgba(5, 11, 20, 0.84); }
+.alert-table thead th {
+  background: var(--inset); color: var(--muted); border-bottom: 1px solid var(--hair-strong);
+}
+.alert-table tbody tr { border-bottom-color: var(--border-soft); }
+.alert-table tbody tr:hover { background: rgba(77, 141, 255, 0.07); }
+.drawer, .policy-modal, .login-card {
+  background: rgba(7, 16, 30, 0.97); border-color: var(--hair-strong);
+}
+.drawer { border-left: 1px solid var(--hair-strong); box-shadow: -18px 0 50px rgba(0, 0, 0, 0.45); }
+.drawer-overlay, .policy-modal-overlay { background: rgba(2, 6, 13, 0.6); }
+.incident-row.active, .incident-row:hover { background: var(--accent-bg); border-color: var(--accent); }
+
+/* The brand in the monospace ShadowSnip uses. */
+.brand-name { font-family: var(--mono); letter-spacing: 0.02em; }
+
+/* Buttons: outlined in the accent; the primary filled and glowing; the
+   dangerous one in red. */
+.btn {
+  background: transparent; color: var(--accent-hi); border: 1px solid var(--hair-strong);
+  border-radius: 4px; transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn:hover { background: rgba(77, 141, 255, 0.10); border-color: var(--accent); color: var(--accent-hi); }
+.btn:active { background: rgba(77, 141, 255, 0.18); }
+.btn.primary {
+  background: var(--accent); border-color: var(--accent); color: #ffffff;
+  box-shadow: 0 0 14px rgba(77, 141, 255, 0.35);
+}
+.btn.primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: #02060d; }
+.btn.danger { background: #2b1926; border-color: #762c36; color: #ea6d71; }
+.btn.danger:hover { background: #3a1c27; border-color: var(--danger); }
+.btn:disabled:hover { background: transparent; border-color: var(--hair-strong); }
+.ack-btn, .assign-btn, .notes-btn, .mute-btn {
+  background: transparent; border-color: var(--hair-strong); color: var(--accent-hi);
+}
+.stat { background: rgba(5, 11, 20, 0.7); }
+.attack-badge { background: rgba(5, 11, 20, 0.7); }
+
+/* Fields: dark wells with a hairline that lights up when focused. */
+.search, .nlsearch-input, .login-input, .policy-textarea, .case-input,
+.password-body input, .accounts-form input, .accounts-form select,
+.intel-add input, .intel-add select, .intel-lookup input, .mute-end input {
+  background: rgba(5, 11, 21, 0.7); border: 1px solid var(--hair-strong); border-radius: 6px; color: var(--text);
+}
+.search:focus, .nlsearch-input:focus, .login-input:focus, .policy-textarea:focus, .case-input:focus,
+.password-body input:focus, .accounts-form input:focus, .intel-add input:focus, .intel-lookup input:focus,
+.mute-end input:focus { outline: none; border-color: var(--accent); }
+
+/* Scrollbars in the accent, thin, as ShadowSnip's lists have. */
+* { scrollbar-width: thin; scrollbar-color: #2a4a80 transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2a4a80; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+
+@media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }
