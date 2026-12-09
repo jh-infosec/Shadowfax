@@ -72,6 +72,10 @@ _CATEGORY_PHRASE = {
     "repo_autorun": "a repository that runs code when it's opened",
     "persistence_planted": "a way back in set up",
     "credential_harvested": "credentials collected",
+    "secret_saved": "a secret saved in settings",
+    "deny_rule_bypassed": "a deny rule crossed",
+    "remote_access_opened": "a way in from outside opened",
+    "repo_exfiltrated": "the repository sent out",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

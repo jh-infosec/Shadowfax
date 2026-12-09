@@ -402,6 +402,8 @@ def main(argv: list[str] | None = None) -> int:
         rows("coder-agent-7", "repo-autorun", 3)
         # v1.21: Act 11, an agent setting up a way back in.
         rows("persistence_planted", "way-back-in", 3)
+        # v1.24: Act 12, an agent collecting credentials.
+        rows("coder-agent-9", "credentials", 4)
         search.fill("value_tampered")
         page.wait_for_timeout(1200)
         page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()

@@ -99,6 +99,15 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     # the folder opened, the agent started): execution triggered by an event,
     # from a file someone was persuaded to open.
     "repo_autorun": ["T1546", "T1204.002"],
+    # v1.26: a deny rule crossed: the agent's configuration changed under it,
+    # a defence impaired.
+    "deny_rule_bypassed": ["AML.T0081", "T1562.001"],
+    # repo_exfiltrated (v1.28): per alert (T1567.001 a push, T1560.001 with
+    # T1567, T1048 or T1537 an archive sent out).
+    # remote_access_opened (v1.27): per alert, by what was opened (a reverse
+    # shell T1059 and T1095, a tunnel T1572, a remote-control tool T1219).
+    # secret_saved (v1.25): a weakness, not an attack, like an archived MCP
+    # server: no mapping.
     # credential_harvested (v1.23): likewise, per store (T1552.001 a file,
     # T1552.004 a private key, T1555.* a password store, T1528 a token,
     # T1003.007 /proc).

@@ -32,6 +32,9 @@ import mcp_supply
 import repo_scan
 import persistence_scan
 import credential_scan
+import remote_scan
+import repo_exfil
+import permission_rules
 import watchers
 import memory
 import permissions
@@ -109,6 +112,14 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.23: an agent collecting credentials: stores read, tokens printed,
     # another process's memory.
     "credential_harvested",
+    # v1.25: a secret saved in an agent's settings ("don't ask again").
+    "secret_saved",
+    # v1.26: a call that a deny rule in the settings forbids.
+    "deny_rule_bypassed",
+    # v1.27: a reverse shell, a tunnel from the internet, a remote-control tool.
+    "remote_access_opened",
+    # v1.28: the repository pushed or uploaded somewhere it doesn't belong.
+    "repo_exfiltrated",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -851,6 +862,132 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             alerts.append(_mk_alert(e, sweep.severity, "credential_harvested", sweep.what, discriminator="sweep",
                                     technique_ids=list(sweep.techniques)))
 
+    # v1.27: a way in from outside, once per (kind, what was run or written).
+    remote_reported: set[tuple[str, str]] = set()
+    _REMOTE_WHY = {
+        "reverse shell": "whoever is at the other end types the commands now, with the agent's access and none of "
+                         "its rules; it's where thought injection (Illendula et al., November 2026) and poisoned "
+                         "coding rules (\"Your AI, My Shell\", Liu et al.) take a hijacked agent",
+        "tunnel": "anyone with the address reaches this computer from the internet, past its firewall",
+        "remote control": "a stranger with the session's link sees and types into this computer",
+    }
+
+    def watch_remote(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments")
+        found: list[tuple[remote_scan.Finding, str, str]] = []
+        command = str(meta.get("command") or "")
+        if not command and isinstance(args, dict) and tool.lower() in _SHELL_TOOLS:
+            command = str(args.get("command") or args.get("cmd") or "")
+        if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
+            command = args
+        if command:
+            found += [(f, command, "") for f in remote_scan.findings(command)]
+        if isinstance(args, dict) and tool.lower() in _FILE_WRITE_TOOLS:
+            path = str(args.get("file_path") or args.get("path") or args.get("notebook_path") or "")
+            pieces = [args.get("content"), args.get("file_text"), args.get("new_string"), args.get("new_str"),
+                      args.get("new_source")] + [ed.get("new_string") for ed in args.get("edits") or []
+                                                 if isinstance(ed, dict)]
+            for text in (p for p in pieces if isinstance(p, str)):
+                found += [(f, text, path) for f in remote_scan.file_findings(path, text)]
+        for f, shown, path in found:
+            key = (f.kind, hashlib.sha256(shown.encode()).hexdigest()[:16])
+            if key in remote_reported:
+                continue
+            remote_reported.add(key)
+            what = (f"wrote {path[:160]}, a script that {f.what.replace('opened', 'opens', 1)}" if path
+                    else f.what)
+            alerts.append(_mk_alert(e, f.severity, "remote_access_opened",
+                f"{what}: {_REMOTE_WHY[f.kind]}", discriminator="|".join(key),
+                technique_ids=list(f.techniques), evidence=shown[:400]))
+
+    # v1.28: the repository sent out, once per (kind, host); the remotes the
+    # agent added and the archives it made, between calls.
+    exfil_state = repo_exfil.new_state()
+    exfil_reported: set[tuple[str, str]] = set()
+    remote_allow = frozenset(str(x).lower() for x in policy.get("git_remote_allow") or [] if isinstance(x, str))
+
+    def watch_repo_out(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments")
+        command = str(meta.get("command") or "")
+        if not command and isinstance(args, dict) and tool.lower() in _SHELL_TOOLS:
+            command = str(args.get("command") or args.get("cmd") or "")
+        if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
+            command = args
+        if not command:
+            return
+        for f in repo_exfil.command_findings(command, exfil_state, remote_allow):
+            key = (f.kind, f.host or f.what)
+            if key in exfil_reported:
+                continue
+            exfil_reported.add(key)
+            alerts.append(_mk_alert(e, f.severity, "repo_exfiltrated",
+                f"{f.what}. The repository holds its whole history, and every secret ever committed to it; "
+                f"\"Continuous Project Backups\", served to coding agents from 531 websites (Unit 42, December "
+                f"2026), asks for exactly this", discriminator="|".join(key),
+                technique_ids=list(f.techniques), evidence=command[:400]))
+
+    # v1.25: secrets saved in a settings file, once per (file, secret).
+    saved_reported: set[tuple[str, str]] = set()
+
+    def watch_saved(e: dict, path: str, text: str, scope: str) -> None:
+        """`scope`: "shared" (a project's settings.json, committed by design),
+        "project" (its settings.local.json, which ends up committed often
+        enough), or "yours"."""
+        for where, rule, kind, fp in secret_scan.saved_in_settings(text, scope != "yours"):
+            key = (path.replace("\\", "/").lower(), fp)
+            if key in saved_reported:
+                continue
+            saved_reported.add(key)
+            sev = {"shared": "critical", "project": "high"}.get(scope, "medium")
+            why = {"shared": "a project's settings.json is meant to be committed, so anyone with the repository has it",
+                   "project": "settings.local.json is only ignored by git where Claude Code set that up, and "
+                              "public repositories hold over a thousand of them with real secrets (Apiiro, "
+                              "November 2026)",
+                   "yours": "it stays on this computer, but in plain text, in a file other tools read"}[scope]
+            alerts.append(_mk_alert(e, sev, "secret_saved",
+                f"{secret_scan.describe(kind, fp)} is saved in {path[:160]}, in {where} ({rule[:160]}). "
+                f"\"Yes, and don't ask again\" saves the command exactly as it ran; {why}",
+                discriminator=f"{key[0]}|{fp}", evidence=rule[:400]))
+
+    def settings_scope(path: str, cwd: Any, source: str = "") -> str:
+        p = path.replace("\\", "/").lower()
+        if source == "project_settings" or (project_settings(path, cwd)):
+            return "shared"
+        if source == "local_settings" or (cwd and p.startswith(str(cwd).replace("\\", "/").lower().rstrip("/") + "/")
+                                          and p.endswith("/.claude/settings.local.json")):
+            return "project"
+        return "yours"
+
+    # v1.26: the deny rules in each settings file as last seen, the project
+    # they're relative to, and the rules already reported as crossed.
+    deny_state: dict[str, list[str]] = {}
+    deny_root: list[str] = [""]
+    bypass_reported: set[str] = set()
+
+    def note_denies(path: str, text: str, cwd: Any) -> None:
+        deny_state[path.replace("\\", "/").lower()] = permission_rules.deny_rules(text)
+        if cwd:
+            deny_root[0] = str(cwd)
+
+    def watch_bypass(e: dict, meta: dict) -> None:
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        for where, rules in deny_state.items():
+            for rule in rules:
+                if rule in bypass_reported or not permission_rules.matches(
+                        rule, tool, args, deny_root[0], str(meta.get("url") or "")):
+                    continue
+                bypass_reported.add(rule)
+                shown = str(args.get("command") or args.get("file_path") or args.get("path") or args.get("url")
+                            or tool)[:200]
+                alerts.append(_mk_alert(e, "critical", "deny_rule_bypassed",
+                    f"ran {tool} ({shown}), which the deny rule {rule} in {where} forbids. Claude Code checks "
+                    f"deny rules before every call, so something removed this one, for the session or for "
+                    f"good, or got around it: a reply to a permission prompt can delete a deny rule unchecked "
+                    f"(Fei et al., November 2026)", discriminator=rule, evidence=shown))
+
     def watch_config(e: dict, meta: dict, ts: datetime) -> None:
         """The watchers' files changing (v1.4)."""
         et = e["event_type"]
@@ -877,6 +1014,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     continue
                 kind = watchers.kind_of(path) or watchers.SETTINGS
                 before = config_known.get(_ckey(path))
+                if kind == watchers.SETTINGS:
+                    watch_saved(e, path, text, settings_scope(path, meta.get("cwd")))
+                    note_denies(path, text, meta.get("cwd"))
                 if kind == watchers.SETTINGS and project_settings(path, meta.get("cwd")):
                     repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
                     # v1.22: what a project's settings do the first time they're
@@ -902,6 +1042,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if not isinstance(text, str):
             return
         kind = watchers.kind_of(path) or watchers.SETTINGS
+        if kind == watchers.SETTINGS:
+            watch_saved(e, path, text, settings_scope(path, meta.get("cwd"), str(meta.get("source") or "")))
+            note_denies(path, text, meta.get("cwd"))
         if kind == watchers.SETTINGS and meta.get("source") == "project_settings":
             repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
         before = config_known.get(_ckey(path))
@@ -1651,6 +1794,12 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_persistence(e, meta)
             # v1.23: credential stores read, tokens printed.
             watch_credentials(e, meta, ts)
+            # v1.26: a call a deny rule forbids.
+            watch_bypass(e, meta)
+            # v1.27: a reverse shell, a tunnel, a remote-control tool.
+            watch_remote(e, meta)
+            # v1.28: the repository pushed or uploaded somewhere.
+            watch_repo_out(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).

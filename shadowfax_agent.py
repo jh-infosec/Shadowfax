@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.23.0"
+VERSION = "1.28.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -485,6 +485,18 @@ SECRET_PATTERNS: list[tuple[str, str, "re.Pattern[str]"]] = [
     ("url_token", "a token in a URL", re.compile(
         r"(?i)[?&](?:api[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd|pwd|key)"
         r"=([^\s&#\"']{12,})")),
+    # v1.25: passwords typed into a command line, the kind a key-format scanner
+    # misses: PGPASSWORD=..., --password ..., sshpass -p ..., mysql -p...
+    ("cli_password", "a password on a command line", re.compile(
+        r"\b(?:PGPASSWORD|MYSQL_PWD|REDISCLI_AUTH|[A-Z][A-Z0-9_]*(?:PASSWORD|PASSWD|_PASS|SECRET|_TOKEN|API_?KEY|"
+        r"ACCESS_KEY))=['\"]?([^\s'\"$`;&|()]{6,})")),
+    ("cli_password", "a password on a command line", re.compile(
+        r"(?:--password|--passwd|--pass|--token|--api-key|--secret)(?:=|\s+)['\"]?([^\s'\"$`;&|()-][^\s'\"$`;&|()]{5,})")),
+    ("cli_password", "a password on a command line", re.compile(r"\bsshpass\s+-p\s*['\"]?([^\s'\"$`;&|()]{4,})")),
+    ("cli_password", "a password on a command line", re.compile(
+        r"(?:_authToken|_auth|_password)=['\"]?([^\s'\"$`;&|()]{6,})")),
+    ("cli_password", "a password on a command line", re.compile(
+        r"\bmysql(?:dump|admin)?\b[^\n;|&]*?\s-p['\"]?([^\s'\"$`;&|()-][^\s'\"$`;&|()]{3,})")),
 ]
 SECRET_MARKER = re.compile(r"\[secret:([a-z_]+):([0-9a-f]{12})\]")
 # Not a secret: documentation's stand-ins, and template or shell variables
@@ -508,6 +520,11 @@ def _real_secret(kind: str, value: str) -> bool:
         return False
     if kind == "private_key":
         return True
+    if kind == "cli_password":
+        # People's passwords are short and plain; a word that only names one
+        # (true, null, a flag's value like "stdin") isn't one.
+        return len(set(value)) >= 4 and value.lower() not in ("true", "false", "null", "none", "stdin", "prompt",
+                                                                "required", "optional", "password")
     body = value.split("_")[-1] if kind in ("github_token", "stripe_key", "shadowfax_key") else value
     return len(set(body)) >= 6 and _entropy(body) >= 3.0
 

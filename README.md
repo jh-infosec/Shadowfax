@@ -4,7 +4,7 @@
 
 > A security operations platform for monitoring autonomous AI agents.
 
-![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, an agent adds an SSH key and a cron job, and the separate alerts come together as one kill chain](docs/demo.gif)
+![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, an agent adds an SSH key and a cron job, an agent sends its GitHub token out, and the separate alerts come together as one kill chain](docs/demo.gif)
 
 *The scripted attack playing out on the live dashboard (58 seconds, sped up).*
 
@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 55 deterministic detectors, including
+- **Catches what matters for agents.** 59 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -105,11 +105,11 @@ block anything.
   runner, an ops agent, a nightly backup and three people) it raises
   **0.81 alerts per 1,000 events** with the policy it ships with, and
   **0.31** once each agent has a profile, while catching all
-  65 attacks in the same run (67 with profiles). CI fails if either number gets
+  74 attacks in the same run (76 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,558 API checks on SQLite and again on
+- **Tests:** every push runs 1,583 API checks on SQLite and again on
   PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,14 +234,14 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.16 | A repository that runs code when it's opened: its git config, its VS Code tasks, its Claude Code settings |
-| 1.17 | The project that runs code when it's opened in the scripted attack, the tour and the GIF |
-| 1.18 | Fixes from a review: git config at every scope and every file git reads, npm scripts behind folder-open tasks, the desktop app's http warning at start |
-| 1.19 | An agent setting up a way back in: an SSH key, the SSH server, cron, a scheduled task, a service, a Run key, a shell profile, a new account |
-| 1.20 | The credential write rule counts writes, not reads |
 | 1.21 | An agent setting up a way back in, in the scripted attack, the tour and the GIF |
 | 1.22 | The connector against a hostile repository: its settings, its links, its MCP servers, and redirects |
 | 1.23 | An agent collecting credentials: stores read, tokens printed or sent out, /proc, a sweep |
+| 1.24 | An agent collecting credentials, in the scripted attack, the tour and the GIF |
+| 1.25 | Secrets saved in settings by "don't ask again", and passwords on a command line masked |
+| 1.26 | Deny rules removed and crossed: a call a deny rule forbids, and a deny rule taken out of settings |
+| 1.27 | An agent opening a way in from outside: reverse shells, tunnels from the internet, remote-control tools |
+| 1.28 | An agent sending the repository out: a push to a remote it added, a second push address, an archive uploaded |
 
 ## Licence
 
