@@ -247,6 +247,8 @@ def main(argv: list[str] | None = None) -> int:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport=VIEWPORT, device_scale_factor=1)
         page.goto(args.url, wait_until="networkidle")
+        page.wait_for_timeout(2500)                     # v1.35: let the globe send a few arcs
+        save(page, "sign-in")
         page.fill('input[autocomplete="username"]', args.username)
         page.fill('input[type="password"]', args.password)
         page.click('button[type="submit"]')

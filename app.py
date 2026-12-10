@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.33.0"
+VERSION = "1.35.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1293,6 +1293,8 @@ def stats(identity: dict = Depends(require_role("viewer"))):
             "alert_counts": db.alert_counts(conn),
             # v1.32: machine and human, for the top bar's split.
             "alert_origins": db.alert_origin_counts(conn),
+            # v1.34: shown in the navigation's foot.
+            "version": VERSION,
             "actor_count": len(db.distinct_actors(conn)),
             "event_count": db.event_count(conn),
             "muted_count": db.muted_count(conn),

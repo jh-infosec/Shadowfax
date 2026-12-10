@@ -1,7 +1,7 @@
 {
   "name": "shadowfax-desktop",
   "productName": "Shadowfax",
-  "version": "1.33.0",
+  "version": "1.35.0",
   "description": "Shadowfax's dashboard as a desktop app, with notifications for new critical alerts.",
   "author": "jh-infosec",
   "license": "MIT",
@@ -38,6 +38,7 @@
       "connect.js",
       "connect.css",
       "backdrop.svg",
+      "globe.js",
       "build/icon.png",
       "build/tray.png",
       "build/badge.png"

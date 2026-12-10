@@ -1393,3 +1393,46 @@ html, body, #root { height: 100%; }
 .topbar .meter-head .meter-sound { order: 2; grid-column: 1 / -1; justify-self: start; }
 .topbar .meter { padding-top: 6px; padding-bottom: 6px; row-gap: 4px; }
 .topbar .meter-count { font-size: 15px; }
+
+/* v1.34 */
+.nav-version { display: block; margin-top: var(--s1); font-family: var(--mono); font-size: 10.5px; color: var(--muted-2);
+  letter-spacing: 0.04em; }
+.tt-blocks { color: var(--muted-2); }
+/* The meter's "+N" sits in room kept for it, never on the next level. */
+.meter-level { padding-right: 16px; }
+.meter-count { position: relative; }
+.meter-delta { position: absolute; left: 100%; top: -1px; margin-left: 3px; font-size: 9px; }
+.topbar .meter-levels { gap: var(--s3); }
+.meter-level.hit::after { inset: -3px -4px; }
+/* Narrower windows: the brand's line and the connection's words step back
+   so the meter keeps its room. */
+@media (max-width: 1440px) {
+  .topbar { gap: var(--s4); }
+  .topbar-status { padding-left: var(--s4); }
+  .brand-sub, .conn-label { display: none; }
+  .meter-level { padding-right: 12px; }
+}
+
+/* v1.35: the globe. On the sign-in screen it sits beside the card; on a
+   narrow screen it moves behind it, dimmed. While the console connects it
+   turns alone in the middle. */
+.login-screen { gap: clamp(16px, 4vw, 64px); position: relative; overflow: hidden; }
+.login-world { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.login-globe { width: min(48vw, 560px); height: min(48vw, 560px); display: block; }
+.login-world-caption { text-align: center; max-width: 420px; margin-top: -12px; }
+.login-world-title { font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em; color: var(--text); }
+.login-world-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.login-card { position: relative; z-index: 1; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+@media (max-width: 860px) {
+  .login-world { position: absolute; inset: 0; justify-content: center; opacity: 0.35; pointer-events: none; }
+  .login-globe { width: min(130vw, 640px); height: min(130vw, 640px); }
+  .login-world-caption { display: none; }
+}
+.app.splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 100vh; }
+.splash-globe { width: min(60vmin, 420px); height: min(60vmin, 420px); display: block; }
+.splash-label { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+/* v1.35: the world in the sidebar, above the footer. */
+.nav-world { margin-top: auto; display: flex; justify-content: center; padding: var(--s2) 0 0; }
+.nav-world + .nav-foot { margin-top: 0; }
+.nav-globe { width: 180px; height: 180px; display: block; }
+@media (max-height: 760px) { .nav-world { display: none; } .nav-world + .nav-foot { margin-top: auto; } }

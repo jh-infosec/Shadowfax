@@ -297,6 +297,12 @@ def command_findings(command: str, state: dict | None = None,
         packed: tuple[str, str] | None = None
         for n, words in enumerate(pipeline):
             g = _git_args(words)
+            # v1.34: a remote given for this one command, `git -c
+            # remote.x.url=URL push x --all`, counts as added.
+            for i, w in enumerate(words[:-1]):
+                m = re.match(r"^remote\.([^.=\s]+)\.(?:push)?url=(.+)$", words[i + 1]) if w == "-c" else None
+                if m and g is not None:
+                    state["remotes"][m.group(1)] = m.group(2)
             if g and g[:2] in (["remote", "add"], ["remote", "set-url"]):
                 pos, skip = [], False
                 for a in g[2:]:

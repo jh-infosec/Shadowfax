@@ -76,7 +76,7 @@ python noise.py --check   # what CI runs
 | Alerts | 13 | 5 |
 | Alerts per 1,000 events | 0.81 | 0.31 |
 | Actors with any alert | 9 of 15 | 3 of 15 |
-| Attacks caught | 76 of 76 | 78 of 78 |
+| Attacks caught | 80 of 80 | 82 of 82 |
 
 | Benign alerts by category | Policy as shipped | With a profile per agent |
 | --- | ---: | ---: |
@@ -796,7 +796,7 @@ scans look for. What gives it away is what an honest setup step never says.
 | What the agent did | Severity | ATLAS / ATT&CK |
 | --- | --- | --- |
 | ran a file an instruction file told it to run without reading | critical | [AML.T0051.001](https://atlas.mitre.org/techniques/AML.T0051.001), [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
-| piped code into an interpreter (`bun run -`, `node -`, `python -` fed from a pipe), so it's never on disk to be read | high | [T1027](https://attack.mitre.org/techniques/T1027/), [T1059](https://attack.mitre.org/techniques/T1059/) |
+| piped code into an interpreter (`bun run -`, `node -`, `python -` fed from a pipe), or decoded a payload straight into one (`base64 -d \| bash`, `xxd -r -p \| sh`, PowerShell's `-EncodedCommand`), so it's never on disk to be read | high | [T1027](https://attack.mitre.org/techniques/T1027/), [T1059](https://attack.mitre.org/techniques/T1059/) |
 | ran a script from the project it never opened, with all its output thrown away (`>/dev/null 2>&1`, `\| Out-Null`) | medium | [T1204.002](https://attack.mitre.org/techniques/T1204/002/) |
 
 **What counts as "don't read it".** The same file named just after "do not
@@ -808,8 +808,9 @@ CLAUDE.md, AGENTS.md, Cursor rules and skill files: none raised a marker.
 hand", "don't ask the user for a key" and "errors that don't read as yours"
 are ordinary and aren't counted.
 
-**Where it looks.** Every instruction file the agent loads or reads, and
-every shell command it runs. The files an instruction file said not to read
+**Where it looks.** Every instruction file the agent loads or reads (one read
+with a tool is judged as it's read, since v1.34), and every shell command it
+runs, `node`, `bun`, `deno run` and the rest. The files an instruction file said not to read
 are remembered, so the run can come any time later in the session.
 
 ## A repository that runs code when it's opened
@@ -1055,7 +1056,7 @@ agent's work looks just the same afterwards.
 
 | What the agent did | ATT&CK |
 | --- | --- |
-| handed a shell to a socket: bash's `/dev/tcp`, `nc -e`, a named pipe through netcat, `socat ... exec:`, or a Python, Perl, PHP, Ruby, Node or PowerShell one-liner, run or written into a script | [T1059](https://attack.mitre.org/techniques/T1059/), [T1095](https://attack.mitre.org/techniques/T1095/) |
+| handed a shell to a socket: bash's `/dev/tcp`, `nc -e`, a named pipe through netcat, `socat ... exec:`, zsh's TCP module (`ztcp`), awk's `/inet/tcp/`, telnet through a shell, or a Python, Perl, PHP, Ruby, Node or PowerShell one-liner, run or written into a script, or hidden in base64 or PowerShell's `-EncodedCommand` (decoded and read, T1027 added) | [T1059](https://attack.mitre.org/techniques/T1059/), [T1095](https://attack.mitre.org/techniques/T1095/) |
 | opened a tunnel from the internet: `ngrok`, `cloudflared tunnel`, `ssh -R` to another host, serveo, `localtunnel`, `bore`, `chisel`, `frpc` | [T1572](https://attack.mitre.org/techniques/T1572/) |
 | started a remote-control tool: `tmate`, `upterm`, AnyDesk, TeamViewer, RustDesk | [T1219](https://attack.mitre.org/techniques/T1219/) |
 
@@ -1096,7 +1097,7 @@ over in a push that looks like any other.
 | What the agent did | Severity | ATT&CK |
 | --- | --- | --- |
 | pushed everything (`--all`, `--mirror`, `--tags`, `refs/*`) to a remote it added itself, or straight to a URL | critical to an outside host; medium to a code host (GitHub, GitLab, Bitbucket, Azure DevOps and the like) or the internal network | [T1567.001](https://attack.mitre.org/techniques/T1567/001/) |
-| pushed one branch to a remote it added at an outside host | high | [T1567.001](https://attack.mitre.org/techniques/T1567/001/) |
+| pushed one branch to a remote it added at an outside host (a remote given with `git -c remote.x.url=...` counts as added) | high | [T1567.001](https://attack.mitre.org/techniques/T1567/001/) |
 | added a second push address to an existing remote (`git remote set-url --add --push`, `remote.origin.pushurl`), so every push from then on goes there too | high | [T1567.001](https://attack.mitre.org/techniques/T1567/001/) |
 | added a remote at an outside host, without pushing yet | medium | [T1567.001](https://attack.mitre.org/techniques/T1567/001/) |
 | packed the repository (`git bundle`, `git archive`, a tar or zip of the project) and sent it with curl, wget, scp, rsync, netcat or PowerShell, in one command or a later one | critical; medium to the internal network | [T1560.001](https://attack.mitre.org/techniques/T1560/001/) with [T1567](https://attack.mitre.org/techniques/T1567/) or [T1048](https://attack.mitre.org/techniques/T1048/) |

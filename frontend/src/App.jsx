@@ -22,6 +22,7 @@ import ExplanationModal from "./components/ExplanationModal.jsx";
 import NotesModal from "./components/NotesModal.jsx";
 import NLSearch from "./components/NLSearch.jsx";
 import Login from "./components/Login.jsx";
+import Globe from "./components/Globe.jsx";
 import { SEVERITIES, ACTOR_TYPES } from "./constants.js";
 import * as api from "./api.js";
 import { createAlertWatcher, desktopBridge } from "./desktop.js";
@@ -86,6 +87,16 @@ export default function App() {
   const [muteOpen, setMuteOpen] = useState(false);
   const [muteDraft, setMuteDraft] = useState(null);
   const [showMuted, setShowMuted] = useState(false);
+  // v1.34: building blocks (an agent with no declared profile) are context
+  // for the alerts beside them, hidden from the table unless asked for, as
+  // Elastic hides its building-block alerts. The meter still counts them.
+  const [showBlocks, setShowBlocks] = useState(() => {
+    try { return window.localStorage.getItem("shadowfax.blocks") === "on"; } catch { return false; }
+  });
+  const toggleBlocks = (on) => {
+    setShowBlocks(on);
+    try { window.localStorage.setItem("shadowfax.blocks", on ? "on" : "off"); } catch { /* this visit only */ }
+  };
   // v0.44: whether this server is a public demo, and when it next resets.
   const [demo, setDemo] = useState(null);
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
@@ -329,6 +340,13 @@ export default function App() {
   }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, accountsOpen, intelOpen, muteOpen, subjectsOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
+  const BUILDING_BLOCKS = new Set(["undeclared_agent"]);
+  const listed = nlResult ? nlResult.alerts : alerts;
+  // A category ticked in the filter is shown whatever the switch says.
+  const shownAlerts = showBlocks ? listed
+    : listed.filter((a) => !BUILDING_BLOCKS.has(a.category) || filters.category.has(a.category));
+  const hiddenBlocks = listed.length - shownAlerts.length;
+
   const handleLogout = async () => {
     await api.logout();
     setUser(null);
@@ -403,8 +421,10 @@ export default function App() {
 
   if (!authChecked) {
     return (
-      <div className="app">
-        <div className="empty-state">Connecting…</div>
+      <div className="app splash">
+        {/* v1.35: the globe turns while the console finds out who you are. */}
+        <Globe className="splash-globe" every={300} />
+        <div className="splash-label">Connecting…</div>
       </div>
     );
   }
@@ -460,6 +480,8 @@ export default function App() {
       <div className="body">
         <Sidebar
           alertCount={stats ? Object.values(stats.alert_counts || {}).reduce((a, b) => a + b, 0) : 0}
+          version={stats ? stats.version : null}
+          alertCounts={stats ? stats.alert_counts : null}
           onOpenPolicy={handleOpenPolicy}
           canEditPolicy={canAnalyst}
           onOpenIncidents={() => setIncidentsOpen(true)}
@@ -494,16 +516,20 @@ export default function App() {
             />
           </section>
           <FilterBar filters={filters} onFiltersChange={setFilters} categories={knownCategories}
-                     showMuted={showMuted} onShowMuted={setShowMuted} mutedCount={stats ? stats.muted_count : 0} />
+                     showMuted={showMuted} onShowMuted={setShowMuted} mutedCount={stats ? stats.muted_count : 0}
+                     showBlocks={showBlocks} onShowBlocks={toggleBlocks} />
           <section className="panel table-panel" aria-label="Alerts">
           <div className="table-toolbar">
-            <span className="tt-count"><b>{(nlResult ? nlResult.alerts : alerts).length}</b>
-              {nlResult ? " alerts match the question" : " alerts"}</span>
+            <span className="tt-count"><b>{shownAlerts.length}</b>
+              {nlResult ? " alerts match the question" : " alerts"}
+              {hiddenBlocks > 0 && (
+                <span className="tt-blocks"> · {hiddenBlocks} building block{hiddenBlocks === 1 ? "" : "s"} hidden</span>
+              )}</span>
             <span className="tt-hint">Click a row to open the alert · click an agent to open the agent</span>
           </div>
           <div className="table-wrap">
             <AlertTable
-              alerts={nlResult ? nlResult.alerts : alerts}
+              alerts={shownAlerts}
               selectedId={panelAlertId}
               onSelectAlert={(a) => { setPanelFallback(a); setPanelAlertId(a.id); }}
               onSelectActor={setSelectedActorId}

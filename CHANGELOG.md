@@ -1,5 +1,70 @@
 # Changelog
 
+## Version 1.35.0
+
+The globe.
+
+### Added
+
+- **A turning world.** Shadowfax's mark is now a globe drawn in dots, with
+  arcs that leap between cities, run a bright head along a fading trail and
+  light up where they land. It turns beside the sign-in form, alone while
+  the console connects, and behind the desktop app's connect window, where
+  it turns slowly (once round in two minutes) with fewer arcs, so it stays
+  in the background. The desktop app's tests check that it's turning.
+- **A small one in the sidebar** that keeps turning while you work. Its arcs
+  stay blue, so a warm one only ever means something: a new alert sends one
+  in the colour of its severity.
+- `make_globe.py`, which writes `globe.js` for the dashboard and the desktop
+  app from Natural Earth's land (one bit per point, a few kilobytes, nothing
+  fetched at run time). Plain script, no library, still for reduced motion.
+- A screenshot of the sign-in screen in the tour.
+
+## Version 1.34.0
+
+Fixes from the field tests.
+
+### Fixed
+
+- **Five ways past the detectors, found by testing v1.30 and v1.33 through
+  the real connector,** are caught now:
+  - a reverse shell through zsh's TCP module (`zmodload zsh/net/tcp; ztcp`),
+    and awk's `/inet/tcp/` and telnet through a shell while at it;
+  - a reverse shell hidden in base64 (`echo ... | base64 -d | bash`) or in
+    PowerShell's `-EncodedCommand`: the payload is decoded and read, and
+    found with T1027 added. Any payload decoded straight into an
+    interpreter is `unread_code_run`, high;
+  - a push to a remote given for one command, `git -c remote.x.url=URL push
+    x --all`;
+  - `deno run` on a script it was told not to read, or one it never opened
+    with its output thrown away;
+  - Shadowfax's hooks taken out of a settings file Shadowfax had never seen
+    (Claude Code started before Shadowfax was set up): before an agent
+    rewrites a watched settings file, the connector now sends the file as it
+    is, secrets masked, so the change is judged against it.
+- **An instruction file read with a tool** (Read on an AGENTS.md) is judged
+  as it's read, like one Claude Code loads: the lure is reported before the
+  agent runs anything, not after.
+- **Building blocks.** An agent with no declared profile is context for its
+  other alerts, and in a busy table half the rows were those. They're hidden
+  from the table unless "Building blocks" is ticked in the filter bar (or
+  their category is chosen), as Elastic hides its building-block alerts; the
+  toolbar says how many are hidden, and the meter still counts them.
+- **Narrow windows.** Below 1,480 pixels the table drops the target column
+  (it's in the alert panel) so "what happened" stays readable, and the
+  brand's line and the connection's words step back so the meter fits. A
+  burst of detections no longer crowds the meter: each "+N" has its own room.
+- **The version is on screen,** in the navigation's foot, from `/stats`.
+
+### Tested
+
+- 1,611 API checks, on SQLite and on PostgreSQL, with each evasion, the
+  decoded-payload rule and its look-alikes, the instruction file read with a
+  tool, the connector's copy of the file and the tampering it reveals.
+- Four new attacks in the noise run, all caught, nothing new on ordinary
+  work; the browser checks for the version, building blocks and the narrow
+  table.
+
 ## Version 1.33.0
 
 An Elastic-style page.

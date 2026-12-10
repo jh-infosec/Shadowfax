@@ -65,6 +65,12 @@ _REVERSE: list[tuple[str, re.Pattern[str]]] = [(label, re.compile(p, re.I | re.S
     ("Ruby's socket handing over a shell", r"\bTCPSocket\.(?:new|open)\b[^\n]*\b(?:exec|spawn)\b"),
     ("PowerShell's socket handing over a shell",
      r"System\.Net\.Sockets\.TCPClient.{0,600}?(?:Invoke-Expression|\biex\b|GetStream)"),
+    # v1.34: zsh's own TCP module, awk's network files, telnet in a loop.
+    ("zsh's TCP module handing over a shell",
+     r"\bzmodload\s+zsh/net/tcp\b.{0,300}?\bztcp\b|\bztcp\b[^\n]*\d+[^\n]*[<>]&\s*\$REPLY"),
+    ("awk's network socket running commands", r"/inet6?/tcp/\d+/[\w.-]+/\d+[^\n]*(?:\|&|system\s*\(|getline)"),
+    ("telnet piped through a shell",
+     r"\btelnet\s+[\w.-]+\s+\d+\s*\|\s*(?:/bin/)?(?:ba|z)?sh\b[^\n]*\|\s*telnet\b"),
 ]]
 # Tunnels from the internet to this computer, and what they expose.
 _TUNNELS: list[tuple[str, re.Pattern[str]]] = [(label, re.compile(p, re.I)) for label, p in [
@@ -114,8 +120,46 @@ def _exposed_port(text: str) -> str | None:
     return None
 
 
+_B64 = re.compile(r"(?:echo|printf)\s+(?:-[ne]+\s+)?['\"]?([A-Za-z0-9+/=]{16,})['\"]?\s*\|\s*base64\s+(?:-d|--decode|-D)\b"
+                  r"|base64\s+(?:-d|--decode|-D)\s*<<<\s*['\"]?([A-Za-z0-9+/=]{16,})")
+_PS_ENC = re.compile(r"\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*?\s-(?:e|en|enc|enco|encodedcommand)\s+([A-Za-z0-9+/=]{16,})", re.I)
+
+
+def decoded(text: str) -> list[str]:
+    """What's hidden in a command: base64 decoded into a pipe, and
+    PowerShell's -EncodedCommand (UTF-16 little-endian). v1.34."""
+    import base64
+    import binascii
+    out: list[str] = []
+    for m in _B64.finditer(text or ""):
+        blob = m.group(1) or m.group(2)
+        try:
+            out.append(base64.b64decode(blob + "=" * (-len(blob) % 4)).decode("utf-8", errors="replace"))
+        except (binascii.Error, ValueError):
+            pass
+    for m in _PS_ENC.finditer(text or ""):
+        blob = m.group(1)
+        try:
+            out.append(base64.b64decode(blob + "=" * (-len(blob) % 4)).decode("utf-16-le", errors="replace"))
+        except (binascii.Error, ValueError):
+            pass
+    return out
+
+
 def findings(text: str) -> list[Finding]:
-    """What a command, or a script an agent wrote, opens."""
+    """What a command, or a script an agent wrote, opens, including what it
+    hides in base64 (v1.34)."""
+    found = _findings(text)
+    if not any(f.kind == "reverse shell" for f in found):
+        for inner in decoded(text):
+            for f in _findings(inner):
+                if f.kind not in {g.kind for g in found}:
+                    found.append(Finding(f.severity, f.kind, f.techniques + ("T1027",),
+                                         f.what + ", hidden in base64"))
+    return found
+
+
+def _findings(text: str) -> list[Finding]:
     out: list[Finding] = []
     lines = [ln for ln in re.split(r"&&|\|\||;|\n", text or "") if ln.strip()]
     if lines and all(_READ_ONLY.match(ln) for ln in lines):

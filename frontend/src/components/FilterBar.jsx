@@ -39,7 +39,8 @@ function summary(selected, all, noneMeansAll) {
   return `${selected.size} of ${all.length}`;
 }
 
-export default function FilterBar({ filters, onFiltersChange, categories, showMuted, onShowMuted, mutedCount }) {
+export default function FilterBar({ filters, onFiltersChange, categories, showMuted, onShowMuted, mutedCount,
+                                    showBlocks, onShowBlocks }) {
   const [catQuery, setCatQuery] = useState("");
   const toggle = (group, value) => {
     const set = new Set(filters[group]);
@@ -99,6 +100,14 @@ export default function FilterBar({ filters, onFiltersChange, categories, showMu
         <input type="checkbox" checked={showMuted} onChange={(e) => onShowMuted(e.target.checked)} />
         Show muted{mutedCount ? ` (${mutedCount})` : ""}
       </label>
+
+      {onShowBlocks && (
+        <label className="check-row show-blocks fb-switch"
+               title="Building blocks are context, like an agent with no declared profile: hidden unless you want them">
+          <input type="checkbox" checked={showBlocks} onChange={(e) => onShowBlocks(e.target.checked)} />
+          Building blocks
+        </label>
+      )}
 
       <button className="clear-link" onClick={reset} disabled={!changed}>Reset filters</button>
     </div>
