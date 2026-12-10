@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 1.35.1
+
+### Fixed
+
+- **The globe stood still on computers with animations turned off.** With
+  reduced motion asked for (on Windows, Settings, Accessibility, Visual
+  effects, Animation effects off) it drew one frame and stopped, which
+  looked broken. It now turns there too, more slowly (3 degrees a second at
+  most) and with half the arcs. The dashboard's tests check it turns with
+  reduced motion on.
+
 ## Version 1.35.0
 
 The globe.

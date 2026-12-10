@@ -11,7 +11,9 @@
 // centre is the longitude facing you at the start; the world then turns
 // eastward, the way it does seen from space.
 //
-// Reduced motion draws one still frame. Generated: change make_globe.py.
+// With reduced motion asked for (Windows: Animation effects off) it doesn't
+// freeze, it goes calmer: a slower turn and half the arcs. v1.35.1.
+// Generated: change make_globe.py.
 (function (root) {
   "use strict";
   var LAND = "AAAAAAAAAAAAAABACAgJASEhJIWMhJAEEBJCAkJICAgIASkgJIQEhYABEnFABkDIABgIAQdgaIAMnIEDMzIADsTYgZgZIkdi5sjOGJkrMeMk5s3Ms7n3FtPy4tvca7tvea1t/vWVtr32d//+2tv++zt/f/3tve+1t///V/7+3tv73ytr9/+t/P2Vt/P/V9bu21v5+ytv5+2trP23t/L2Vt7u31tZu29n5e+tjN2/t/J2Vk7K31kZO28r5e+sjJy/k/JyVl7K3VmZOTen5e6srJyZkzJzRk7K3UnZOTen5eaEvJy5k7JzRk7PzQn5OXenZ+aE3JyZE7NzZk7PzAn5OTOn5+fE3J6Zk/Nzbk7OzUm5PTen5+fU3Jybk3Nzbk7PzWm5OTen5+bUnJ6bU3Nzbk7Pzak5OTen5+bcnJyb03Nyak7Oyam5OTen5uTU3J6TU3Nybk7Pyam5PSen5uTU3J6bU3Nzak7Nyam5PTen5+TUnJ6TU3NybkbNyakZHTen5uTcnJqbU3MybkbPyakZNSen5mTcjJqTUzNyTkbPyYkZNScnZmScjJqTUzNqTkbP6ZkZNScnZlSMjJzTUzNqTkbMqBkZOScnZlSMjJhTc3MqTk7MqDk5Macn5lScnJhRc3JyTk7MqRg5MaMm5EScnJhTc2JyRk3IqRgxMaNmxMScnJhTMWJiRk3IiRg5MafmxOScnJBTMWJiRk3JyRgxIadm5MSMnJCTM2JqRk3I6Bk5JSdmxNSMmJDRM2JqRkyIqBk5IaNnxNSMmpDRM3JKRk+IqRkxIaNmxJSMnpBRM2JKRk+IqRk9IaNmxJSMmhBTM2pKRk2IKRk9IaPmxJSMmhBTMmpKRk2JKRk1Jafm1JScmhBTcmpKRs2JKRk1Jaek1JScmhBTcmpKTs2JKTkFJabk1JSckhJTcgpKTs0pKTklJabklJScklJTcgpKTEkpKTklJabklJScmlJScgpKTEkpKRklpaTklJSYmlNScgpKTU0pKRklpaTklJSYklNScgpKSUkpKREFpaTklJSaglNScApKSUkpKRkFpaTgFJSailJSYkpKScEpKTUFpaTAlJSSglJSMkpKScEpKTUFpaTAlJSSglJSKmpKSYEpKSUFpaTA1JSSAlJSKmhKSYEpKSUFpKTQkJCSAlJSaihISYEhISUFpKZQkJSSAlNSSipITYEhISUFpKRQEJCSKkNCSgpITaEhKSUFpKRQEJCaCkNCSgpISaEgIDUVhKRUEJCagkNCagoISaEgIDUFhIRUFJCSwkNAagoISaEgIDUFhYDUFBCSQkNAagoIQakgICSFhYDUEBCaQkBAagoIQSkgIDSFhIDUFBCKQkBAaAoLQSkhIBSFhIDUFBCKQkBAKAoLASkhIBSFhIBUFBCCUkBAKAoLASkgIBSFhIAQFBaCUkJAKAoLASkoIASFhIAQEBICUkBBKAoLASEgIASlgICQFBICUlBACAoJASEhIASkgIJQFBICQkJBCAgJBSGhKASkhIBQVBICQkJBCCgJBSGgJBSEpIJQUBIKQkJBKEgJRSGgLBSkhIJQUBIKQkBRCAgJBSGgLBSkhIJQUBIKQkBRKAhJBSGgJBSEgIIQUBIKQkBBKEhJBSGgJBSEgIIQUBIKAkBBKChBBQGgJBQFgIIQUBIKAkBBKipBBSGgJBQFgIJQUIAKAkBBKioABQGgIBQEgIJQVIAKAkBBKigABYGgABQEgIJQVAAKAkBBKigABYGoABQEgIJQVAAKAlEBKggABaGoABQEoAJQVAAKAlEBKgoABaGoABQEogJUUAAKQlEBKgpABaCoABQEogJUEAAKQFEBKghEBaCgABQEogJUEAAKQFEBKAhERaCoABSAogJUUIgKQEEBKAhERaCoABSAogJUUIgKQEERKCBERaioABSAgiJUUIiKQFERKCBERaigGBSRgiJUQAgKQEERKCAFRaigGBSQgyJQQAgKQEExKCAFRaiAGBSQgiJQQAgKQEExKCAHRaCAGBSQgmJQQAwKQAExKCAFRaiAGBSAgmJQQAoKQAExKCAFRaiAEBSAgmJUQAqKQAExKCAFRaCAEBSAAkJUQAqKQAExKAAFRaCAFBWAIkJQQAqKQAExKABFhaCAFBWAA0JQAAoKQAEhKAAFhKCAFBSAAkJQAAoKQAEpKAAFhKAAFBSAAkJQAAoKQBEpKAAFhKAAFBSBAkJQAAoIQREoKAAFhKAIFBSAIlJQAAoIQVEoKAIFhKAAFBSAIlBQAAoIQREoKAJFpKAAFBGColBQAAoIQQEoKAJFoKAAFBGColBQBIpIQQEoIgBFoaAAFBGCIlBQBIpCQQEoIgBFoaAIFJWCIlBEBIpCQQEoIgBFoKgIFJWAIlBEBIpCQREoIgBFoIgIFIWCIlBEAIpAEREoKgFFoIgIFIWCIlBEAIpAEREoCgFFoIgIFIEiIlBEAIpAEREoCkVEoIgIFIEiIlAUgIpAEREoAkVEoIgIFYEiIlAUgopAEREoAkVEoCgAFYEiIlAUiopAEREqAkVEoCgAFYEiIlAEiohAURAqAkVEoCgEFYEiIFQEiohAURAqAkVAoAgUEYEiIFQEioBAURAiAkVAqAgUEYEiIFQEioBAETgiAkVAqAgUAYEiIEQEioBQESgiAkVAqAgUAYEiYEQEioBQESgCAkVAiAgUAYEiYEQEioBQESgCAkVAiAgUAYEiUAQEioAQESgCAkXAiAgUAaEiUAQEioAQESgCAkWACAgUASEiUAQEioARESgCAkWACAgUASEiUAQEioARECgCAkSACAgUACEgUAAECAARECgAQkSgCAgUACIgUAAEiAARECgAQgCgAAgQAAIgQACEiAABECAARECAAAgAAAIgQAAEgAABECAABECAAAgAAAIgQAAIAAABEAAABECAAAgAAAIgQAAIAAABEAAABEKAABAAAAIgAAAIAAABAAAABEKAABAAAAIgAAAIAAAAIAAABAIAABAAAAIAAAAIBAAAIAAABAAAABAAAAAAAAAIBAAAIAAAAEAAABAAAABAAAAIAAAAIBAAAEAAABAAAABAAAAAgAAAIAAAAAAAABAAAABAIAAAAAAAIAAAAIBAAAAAAABAAAAAAIEAAAAAAIAAAAAAAABAAAAAAIEAAAAAAIAAAAAAAgBAAAAAAAEAAAAAAIAAAAAAAgBAAAAAAAEAAAAAAIAAAAAAAgAAAAAAAAEAAAAEAAAAAAAAAgAAAAAAAAAAAAAEAAAAAAAAAgAAAAgAAAAAAAAEAAAAAAAAAgAAAAAAAAAAAAAEAAAAAAAAAgAAAAgAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAgAEBACAAhAAAgoESEloASElICQElICQkpASQkpESUlpOSUlJCSUlI6Sktr6SktvaWltTScltbS0lp6S0vr6Tk9v6en9Pyen9fzc35ez+/5eT2/7+f1/Lzf3/fzen7ez+v5eb2/5/f3/P7f3//7e7+AAAAAAAA=";
@@ -76,7 +78,8 @@
     // calm: the ambient arcs stay blue, so a warm one only ever means a
     // real alert, sent with pulse(level).
     var palette = opts.calm ? CALM : COLOURS;
-    var still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var calmer = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calmer) { speed = Math.min(speed, 3 * Math.PI / 180); every = Math.max(every * 2, 1200); }
     var arcs = [], pings = [], rot = (90 - (opts.centre == null ? 15 : opts.centre)) * Math.PI / 180, last = 0, spawned = 0, raf = 0, alive = true;
     var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1;
 
@@ -116,8 +119,8 @@
       if (!alive) return;
       var dt = last ? Math.min(64, now - last) : 16;
       last = now;
-      if (!still) rot += speed * dt / 1000;
-      if (!still && now - spawned > every) { spawned = now; spawn(); }
+      rot += speed * dt / 1000;
+      if (now - spawned > every) { spawned = now; spawn(); }
       if (arcs.length > 40) arcs.splice(0, arcs.length - 40);
       ctx.clearRect(0, 0, W, H);
 
@@ -190,12 +193,11 @@
         ctx.beginPath(); ctx.arc(cq[0], cq[1], 1.4 + 1.8 * city.flash, 0, Math.PI * 2); ctx.fill();
         ctx.shadowBlur = 0;
       }
-      if (!still) raf = root.requestAnimationFrame(draw);
+      raf = root.requestAnimationFrame(draw);
     }
 
     size();
-    if (still) { for (var s0 = 0; s0 < 7; s0++) { spawn(); arcs[s0].t = 0.55 + s0 * 0.05; } }
-    var onResize = function () { size(); if (still) draw(performance.now()); };
+    var onResize = function () { size(); };
     root.addEventListener("resize", onResize);
     raf = root.requestAnimationFrame(draw);
     function stop() { alive = false; root.cancelAnimationFrame(raf); root.removeEventListener("resize", onResize); }
@@ -203,7 +205,6 @@
     stop.pulse = function (level) {
       if (!alive) return;
       spawn(LEVEL[level] || LEVEL.info, true);
-      if (still) draw(performance.now());
     };
     return stop;
   }

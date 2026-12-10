@@ -10,7 +10,8 @@ cities and light up where they land, the blue ones traffic and the warm
 ones what Shadowfax would raise. It turns while the console connects too,
 and a small one keeps turning in the sidebar once you're in, where the arcs
 stay blue until a new alert comes in, which sends one in its severity's
-colour. With reduced motion asked for it holds still.
+colour. With reduced motion asked for (Windows' animation effects off) it
+turns more slowly, with half the arcs.
 
 ![The sign-in screen with the globe](screenshots/sign-in.png)
 
