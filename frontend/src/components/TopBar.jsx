@@ -20,9 +20,9 @@ export default function TopBar({ stats, connected, onReset, canReset, user, onLo
       </div>
 
       <div className="topbar-status">
-      <div className="conn-status">
+      <div className="conn-status" title={connected ? "connected to API" : "API unreachable"}>
         <span className={`conn-dot ${connected ? "live" : "down"}`} />
-        {connected ? "connected to API" : "API unreachable"}
+        <span className="conn-label">{connected ? "connected to API" : "API unreachable"}</span>
       </div>
 
       {/* Evidence integrity sits beside the connection state on purpose: both

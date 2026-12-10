@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { SEVERITY_COLOUR, SEVERITY_ORDER } from "../constants.js";
 
 // The alert list (v1.31: one line per alert). Each row says what, who, on what
@@ -17,6 +17,21 @@ const COLUMNS = [
   [null, ""],
 ];
 
+// v1.34: below this width the target gives way, so "what happened" keeps
+// room to be read; the panel still has the target in full.
+const WIDE = "(min-width: 1480px)";
+function useWide() {
+  const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(WIDE) : null;
+  const [wide, setWide] = useState(query ? query.matches : true);
+  useEffect(() => {
+    if (!query) return undefined;
+    const on = () => setWide(query.matches);
+    query.addEventListener("change", on);
+    return () => query.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+
 function shortTime(ts) {
   const t = String(ts || "").replace("T", " ");
   return t.slice(5, 16);       // MM-DD HH:MM; the full time is in the panel
@@ -24,6 +39,8 @@ function shortTime(ts) {
 
 export default function AlertTable({ alerts, selectedId, onSelectAlert, onSelectActor, onAcknowledge, onExplain,
                                      onNotes, onMute, canAct }) {
+  const wide = useWide();
+  const columns = wide ? COLUMNS : COLUMNS.filter(([, label]) => label !== "Target");
   const [sortKey, setSortKey] = useState("timestamp");
   const [sortDir, setSortDir] = useState("desc");
 
@@ -51,14 +68,14 @@ export default function AlertTable({ alerts, selectedId, onSelectAlert, onSelect
   }
 
   return (
-    <table className="alert-table compact">
+    <table className={`alert-table compact${wide ? "" : " narrow"}`}>
       <colgroup>
-        <col className="c-sev" /><col className="c-cat" /><col className="c-actor" /><col className="c-target" />
+        <col className="c-sev" /><col className="c-cat" /><col className="c-actor" />{wide && <col className="c-target" />}
         <col className="c-msg" /><col className="c-tech" /><col className="c-time" /><col className="c-act" />
       </colgroup>
       <thead>
         <tr>
-          {COLUMNS.map(([key, label], i) => (
+          {columns.map(([key, label], i) => (
             <th key={i} onClick={() => handleSort(key)} className={key ? "sortable" : undefined}
                 aria-sort={key && sortKey === key ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
               {label}
@@ -103,7 +120,7 @@ export default function AlertTable({ alerts, selectedId, onSelectAlert, onSelect
                   {a.actor_id}
                 </button>
               </td>
-              <td className="target-cell" title={a.target}>{a.target}</td>
+              {wide && <td className="target-cell" title={a.target}>{a.target}</td>}
               <td className="msg-cell" title={a.message}>{a.message}</td>
               <td className="tech-cell">
                 {tech.length > 0 && (

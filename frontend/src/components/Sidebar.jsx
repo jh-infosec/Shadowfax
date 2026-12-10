@@ -1,5 +1,24 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
+import Globe from "./Globe.jsx";
+
+const LEVELS = ["critical", "high", "medium", "low", "info"];
+
+// v1.35: the world in the corner keeps turning while the console runs, blue
+// traffic only; when new alerts come in, an arc in the worst one's colour.
+function useAlertPulse(counts) {
+  const prev = useRef(null);
+  const [pulse, setPulse] = useState(null);
+  useEffect(() => {
+    if (!counts) return;
+    const before = prev.current;
+    prev.current = counts;
+    if (!before) return;                      // the first look learns, it isn't news
+    const worst = LEVELS.find((k) => (counts[k] || 0) > (before[k] || 0));
+    if (worst) setPulse({ level: worst, at: Date.now() });
+  }, [counts]);
+  return pulse;
+}
 
 // The navigation (v1.33), Elastic Security style: where you are and where you
 // can go, in two sections, and nothing else. The filters moved above the
@@ -18,7 +37,8 @@ function NavItem({ icon, label, onClick, active, count, primary, className }) {
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts }) {
+  const pulse = useAlertPulse(alertCounts);
   return (
     <nav className="sidebar nav" aria-label="Shadowfax">
       <div className="nav-section">
@@ -37,9 +57,16 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && canSeeLockouts && <NavItem icon="door" label="Front door" onClick={onOpenLockouts} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
       </div>
+      <div className="nav-world" title="Agent traffic; a warm arc is a new alert">
+        <Globe className="nav-globe" calm every={1600} speed={4} centre={0} pulse={pulse} />
+      </div>
       <div className="nav-foot">
         <span className="nav-foot-dot" />
-        Deterministic detectors, every alert explained
+        <span>
+          Deterministic detectors, every alert explained
+          {/* v1.34: which Shadowfax this is, as ShadowSnip shows its own. */}
+          {version && <span className="nav-version">Shadowfax v{version}</span>}
+        </span>
       </div>
     </nav>
   );

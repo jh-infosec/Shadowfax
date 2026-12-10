@@ -547,8 +547,14 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [ ] Icons and typography: one icon set, sans-serif for text and monospace
       only for commands and ids, one spacing scale.
 - [ ] The README and the docs, with the same care.
-- [ ] Fixes from the v1.30 field test: zsh's TCP module, a decoded payload
-      piped into a shell, `git -c remote.x.url=... push`, `deno run`, and the
-      connector reading a settings file from disk before an agent rewrites it.
+- [x] Fixes from the field tests (`v1.34.0`): zsh's TCP module, awk and
+      telnet shells, payloads in base64 and PowerShell's -EncodedCommand,
+      `git -c remote.x.url=... push`, `deno run`, an instruction file read
+      with a tool, the connector sending a settings file as it was before an
+      agent rewrites it; building blocks hidden, the version on screen, the
+      table and the meter on narrower windows.
+- [x] The globe (`v1.35.0`): a dotted world with arcs between cities on
+      the sign-in screen, while connecting, in the sidebar (where a warm arc
+      is a new alert) and behind the desktop app's connect window.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

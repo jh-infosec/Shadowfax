@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.33.0"
+VERSION = "1.35.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -1267,6 +1267,17 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
         extra = {k: v for k, v in common.items() if v is not None}
         if payload.get("permission_mode"):
             extra["permission_mode"] = payload["permission_mode"]
+        # v1.34: the file as it is now, so Shadowfax can tell what the change
+        # does even if it never saw the file before (a session started before
+        # Shadowfax was set up). Secrets masked like everything else.
+        target = (args.get("file_path") or args.get("notebook_path")) if isinstance(args, dict) else None
+        if tool in ("Write", "Edit", "MultiEdit") and isinstance(target, str) and target:
+            where = Path(target).expanduser()
+            if not where.is_absolute() and payload.get("cwd"):
+                where = Path(str(payload["cwd"])) / where
+            before = _read_config(where)
+            if before is not None:
+                extra["before"] = mask_secrets(before)
         attempt = call_event(actor, tool, args, task=task, timestamp=ts, extra=extra)
         attempt["event_type"] = "tool_call_attempt"
         return [attempt]

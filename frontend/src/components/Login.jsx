@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as api from "../api.js";
+import Globe from "./Globe.jsx";
 
 export default function Login({ onAuthenticated }) {
   const [username, setUsername] = useState("");
@@ -64,6 +65,14 @@ export default function Login({ onAuthenticated }) {
 
   return (
     <div className="login-screen">
+      {/* v1.35: the world it watches over, beside the sign-in. */}
+      <div className="login-world">
+        <Globe className="login-globe" />
+        <div className="login-world-caption">
+          <div className="login-world-title">Every agent, every action, watched.</div>
+          <div className="login-world-sub">Arcs are agent traffic; the warm ones are what Shadowfax would raise.</div>
+        </div>
+      </div>
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
           <div className="radar">

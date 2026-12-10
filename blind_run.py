@@ -180,8 +180,10 @@ def scripts_run(command: str) -> list[str]:
                     j += 1
                     break
                 j += 2 if words[j] in _SKIP_FLAGS else 1
-            if prog == "bun" and j < len(words) and words[j] == "run":
+            if prog in ("bun", "deno") and j < len(words) and words[j] == "run":
                 j += 1
+                while j < len(words) and words[j].startswith("-"):      # deno run -A --allow-net=...
+                    j += 1
             if j < len(words) and _FILE_RX.fullmatch(words[j]):
                 out.append(_norm(words[j]))
         elif re.match(r"^\.{1,2}/[\w@.+/-]+\.(?:sh|py|m?js|rb|pl)$", words[i]):
@@ -202,6 +204,20 @@ def fileless(command: str) -> str | None:
                 prog in ("node", "node.exe", "deno", "python", "python3", "ruby", "perl") and "-" in rest[:2]:
             return " ".join(words)[:80]
     return None
+
+
+_DECODED_RUN = re.compile(
+    r"\b(?:base64\s+(?:-d|--decode|-D)|xxd\s+-r(?:\s+-p)?|openssl\s+(?:enc\s+)?-d\s+-base64|openssl\s+base64\s+-d)\b"
+    r"[^\n;&]*\|\s*(?:sudo\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python3?(?!\s+-m\b)|node|perl|ruby|php|bun\s+run\s+-)\b"
+    r"|\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*?\s-(?:e|en|enc|enco|encodedcommand)\s+[A-Za-z0-9+/=]{16,}", re.I)
+
+
+def decoded_into_shell(command: str) -> str | None:
+    """A payload decoded and run in one go: `... | base64 -d | bash`, `xxd -r
+    -p | sh`, PowerShell's -EncodedCommand (v1.34). What runs was never
+    written down where anyone could read it."""
+    m = _DECODED_RUN.search(command or "")
+    return m.group(0)[:80] if m else None
 
 
 def hides_output(command: str) -> bool:

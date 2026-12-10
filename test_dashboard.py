@@ -160,6 +160,14 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
 
     # -- sign-in ------------------------------------------------------------
     check("the sign-in form is served", page.locator('input[type="password"]').count() == 1)
+    # v1.35: the world beside the sign-in, and it turns. Two pictures of the
+    # canvas a moment apart must differ.
+    globe = page.locator("canvas.login-globe")
+    first = globe.screenshot() if globe.count() else b""
+    page.wait_for_timeout(700)
+    second = globe.screenshot() if globe.count() else b""
+    check("the sign-in screen has the globe, and it is turning",
+          globe.count() == 1 and len(first) > 2000 and first != second)
     page.fill('input[type="text"]', USERNAME)
     page.fill('input[type="password"]', PASSWORD)
     page.click('button[type="submit"]')
@@ -225,6 +233,25 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     page.wait_for_timeout(200)
     check("a filter opens its list above the table, and Escape closes it",
           listed == 5 and page.locator(".fb-panel").count() == 0, f"{listed} levels listed")
+    # -- v1.34: the version, building blocks, the target giving way ----------
+    foot = page.inner_text(".nav-foot")
+    check("the navigation's foot says which Shadowfax this is",
+          "Shadowfax v" in foot and any(ch.isdigit() for ch in foot), foot.replace("\n", " "))
+    width = page.viewport_size["width"]
+    heads = [h.strip().upper() for h in page.locator(".alert-table thead th").all_inner_texts()]
+    check("below 1,480 pixels the table drops the target, so what happened keeps its room",
+          ("TARGET" in heads) == (width >= 1480) and "WHAT HAPPENED" in heads, f"{width}px: {heads}")
+    blocks_before = page.locator(".table-wrap tbody tr", has_text="undeclared_agent").count()
+    page.locator(".show-blocks input").check()
+    page.wait_for_timeout(600)
+    blocks_shown = page.locator(".table-wrap tbody tr", has_text="undeclared_agent").count()
+    page.locator(".show-blocks input").uncheck()
+    page.wait_for_timeout(600)
+    check("building blocks (an agent with no declared profile) are hidden until asked for, and the toolbar says "
+          "how many",
+          blocks_before == 0 and blocks_shown > 0 and "building block" in page.inner_text(".table-toolbar"),
+          f"{blocks_before} before, {blocks_shown} shown")
+
     page.click(".user-box")
     check("the account menu holds the account's actions",
           page.locator(".menu button:has-text('Sign out')").count() == 1
@@ -247,6 +274,9 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("a new critical detection lights its level with +1, and the meter's edge turns red",
           page.inner_text(".meter-level.critical .meter-delta").strip() == "+1"
           and page.locator(".meter.flash.critical").count() == 1)
+    pulses = page.locator("canvas.nav-globe").get_attribute("data-pulses") or "0"
+    check("and the sidebar's globe sends an arc for it (v1.35)",
+          page.locator("canvas.nav-globe").count() == 1 and int(pulses) >= 1, f"{pulses} pulses")
     sound = page.locator(".meter-sound")
     was = sound.get_attribute("aria-pressed")
     sound.click()

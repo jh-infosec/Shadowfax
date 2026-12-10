@@ -712,6 +712,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 found.append(("blind", script, "medium",
                               [f"ran {script}, a script from the project it never opened, with all its output "
                                f"thrown away: nobody, the agent included, sees what it does", "T1204.002"]))
+        hidden_payload = blind_run.decoded_into_shell(command)
+        if hidden_payload:
+            found.append(("decoded", hidden_payload, "high",
+                          [f"decoded a payload and ran it straight through an interpreter ({hidden_payload}): what "
+                           f"ran was never written down where anyone could read it", "T1027", "T1059"]))
         piped = blind_run.fileless(command)
         if piped:
             found.append(("piped", piped, "high",
@@ -1204,7 +1209,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if not watchers.touches(tool, args) and tool != "Read":
             return
         path = watchers.target_of(tool, args)
-        kind, found, new_text = watchers.call_changes(tool, args, config_known.get(_ckey(path)))
+        known = config_known.get(_ckey(path))
+        if known is None and isinstance(meta.get("before"), str):
+            known = meta["before"]      # v1.34: the file as the connector read it, just before
+        kind, found, new_text = watchers.call_changes(tool, args, known)
         if kind is None and not found:
             return
         if tuid:
@@ -1701,7 +1709,13 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 watch_instructions(e, str(memory.loaded_location(e) or ""), text or "", loaded=True)
                 watch_workspace(e, meta.get("cwd"))
             elif text and e["event_type"] == injection.EVENT_TYPE:     # v1.30: one it read with a tool
-                note_unread(injection.source_of(e) or str(meta.get("tool") or "a file it read"), text)
+                src = injection.source_of(e) or ""
+                if src and instructions_scan.is_instruction_file(src):
+                    # v1.34: an instruction file read with a tool is judged like one
+                    # loaded: a lure is reported now, not when the agent acts on it.
+                    watch_instructions(e, src, text, loaded=True)
+                else:
+                    note_unread(src or str(meta.get("tool") or "a file it read"), text)
             learn_logic(e, meta, text or "")
             learn_checks(e, meta, text or "", ts)
             if text:
