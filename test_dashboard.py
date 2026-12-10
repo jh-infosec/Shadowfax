@@ -163,6 +163,17 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     # v1.35: the world beside the sign-in, and it turns. Two pictures of the
     # canvas a moment apart must differ.
     globe = page.locator("canvas.login-globe")
+    # v1.35.1: with reduced motion asked for (Windows' animation effects off)
+    # it turns too, only slower: frozen, it looked broken.
+    page.emulate_media(reduced_motion="reduce")
+    page.reload(wait_until="networkidle")
+    calm1 = globe.screenshot() if globe.count() else b""
+    page.wait_for_timeout(1500)
+    calm2 = globe.screenshot() if globe.count() else b""
+    check("with reduced motion asked for, the sign-in globe still turns, slower",
+          globe.count() == 1 and len(calm1) > 2000 and calm1 != calm2)
+    page.emulate_media(reduced_motion="no-preference")
+    page.reload(wait_until="networkidle")
     first = globe.screenshot() if globe.count() else b""
     page.wait_for_timeout(700)
     second = globe.screenshot() if globe.count() else b""

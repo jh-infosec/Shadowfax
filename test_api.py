@@ -9258,8 +9258,10 @@ check("it turns beside the sign-in, while the console connects, and in the sideb
       and "<Globe className=\"nav-globe\" calm" in _side135 and "alertCounts={stats ? stats.alert_counts" in _appsrc134
       and "handle.current.pulse(pulse.level)" in _comp135 and 'aria-hidden="true"' in _comp135
       and 'var CALM = [["#4d8dff"' in _gf135 and "stop.pulse = function (level)" in _gf135)
-check("still for people who asked for less motion, and no library: a canvas and nothing fetched",
-      "prefers-reduced-motion: reduce" in _gf135 and "import" not in _gf135 and "fetch(" not in _gf135
+check("calmer for people who asked for less motion, never frozen (v1.35.1: with Windows' animation effects off "
+      "it stood still and looked broken), and no library: a canvas and nothing fetched",
+      "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { speed = Math.min(speed," in _gf135
+      and "still" not in _gf135 and "import" not in _gf135 and "fetch(" not in _gf135
       and "XMLHttpRequest" not in _gf135 and "eval(" not in _gf135 and "innerHTML" not in _gf135)
 _html135 = (_root131 / "desktop/connect.html").read_text(encoding="utf-8")
 _pkg135 = json.loads((_root131 / "desktop/package.json").read_text(encoding="utf-8"))

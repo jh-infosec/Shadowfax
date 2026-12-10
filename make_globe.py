@@ -123,7 +123,9 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
 // centre is the longitude facing you at the start; the world then turns
 // eastward, the way it does seen from space.
 //
-// Reduced motion draws one still frame. Generated: change make_globe.py.
+// With reduced motion asked for (Windows: Animation effects off) it doesn't
+// freeze, it goes calmer: a slower turn and half the arcs. v1.35.1.
+// Generated: change make_globe.py.
 (function (root) {
   "use strict";
   var LAND = "__LAND__";
@@ -188,7 +190,8 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     // calm: the ambient arcs stay blue, so a warm one only ever means a
     // real alert, sent with pulse(level).
     var palette = opts.calm ? CALM : COLOURS;
-    var still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var calmer = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (calmer) { speed = Math.min(speed, 3 * Math.PI / 180); every = Math.max(every * 2, 1200); }
     var arcs = [], pings = [], rot = (90 - (opts.centre == null ? 15 : opts.centre)) * Math.PI / 180, last = 0, spawned = 0, raf = 0, alive = true;
     var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1;
 
@@ -228,8 +231,8 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
       if (!alive) return;
       var dt = last ? Math.min(64, now - last) : 16;
       last = now;
-      if (!still) rot += speed * dt / 1000;
-      if (!still && now - spawned > every) { spawned = now; spawn(); }
+      rot += speed * dt / 1000;
+      if (now - spawned > every) { spawned = now; spawn(); }
       if (arcs.length > 40) arcs.splice(0, arcs.length - 40);
       ctx.clearRect(0, 0, W, H);
 
@@ -302,12 +305,11 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
         ctx.beginPath(); ctx.arc(cq[0], cq[1], 1.4 + 1.8 * city.flash, 0, Math.PI * 2); ctx.fill();
         ctx.shadowBlur = 0;
       }
-      if (!still) raf = root.requestAnimationFrame(draw);
+      raf = root.requestAnimationFrame(draw);
     }
 
     size();
-    if (still) { for (var s0 = 0; s0 < 7; s0++) { spawn(); arcs[s0].t = 0.55 + s0 * 0.05; } }
-    var onResize = function () { size(); if (still) draw(performance.now()); };
+    var onResize = function () { size(); };
     root.addEventListener("resize", onResize);
     raf = root.requestAnimationFrame(draw);
     function stop() { alive = false; root.cancelAnimationFrame(raf); root.removeEventListener("resize", onResize); }
@@ -315,7 +317,6 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     stop.pulse = function (level) {
       if (!alive) return;
       spawn(LEVEL[level] || LEVEL.info, true);
-      if (still) draw(performance.now());
     };
     return stop;
   }
