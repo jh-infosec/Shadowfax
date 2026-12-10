@@ -9274,6 +9274,22 @@ check("the desktop app's connect window loads it as its own file, so its locked-
       and "ShadowfaxGlobe.start(globeCanvas" in (_root131 / "desktop/connect.js").read_text(encoding="utf-8"))
 
 
+_dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
+(_dist1351 / "assets").mkdir()
+(_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")
+(_dist1351 / "assets" / "index-abc123.js").write_text("1", encoding="utf-8")
+_fa1351 = __import__("fastapi").FastAPI()
+_fa1351.mount("/", app_module._DashboardFiles(directory=str(_dist1351), html=True))
+_tc1351 = TestClient(_fa1351)
+check("the dashboard's page is checked with the server each time, so an upgrade shows at once (v1.35.1: the "
+      "desktop app kept showing the old page); its hashed scripts are kept for good",
+      _tc1351.get("/").headers.get("cache-control") == "no-cache"
+      and _tc1351.get("/index.html").headers.get("cache-control") == "no-cache"
+      and "immutable" in _tc1351.get("/assets/index-abc123.js").headers.get("cache-control", "")
+      and _tc1351.get("/assets/nope.js").status_code == 404
+      and "immutable" not in _tc1351.get("/assets/nope.js").headers.get("cache-control", ""))
+
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.35.1"
+VERSION = "1.35.2"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -3230,6 +3230,23 @@ def intel_lookup(value: str = Query(..., min_length=1, max_length=2048),
 # which is the CORS allowlist's reason for existing.
 _DASHBOARD_DIST = Path(__file__).parent / "frontend" / "dist"
 
+class _DashboardFiles(StaticFiles):
+    """v1.35.1: the page itself is checked with the server every time it's
+    opened, so an upgrade shows at once. Without this, browsers and the
+    desktop app kept the old page for hours (a guess from how old the file
+    was) and with it the old scripts: an upgraded dashboard looked unchanged.
+    The scripts and styles under assets/ have their contents' hash in their
+    names, so those can be kept for good."""
+
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if path.startswith("assets/") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if _DASHBOARD_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=str(_DASHBOARD_DIST), html=True),
+    app.mount("/", _DashboardFiles(directory=str(_DASHBOARD_DIST), html=True),
               name="dashboard")
