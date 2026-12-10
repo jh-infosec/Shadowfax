@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import * as api from "../api.js";
 import Globe from "./Globe.jsx";
 
@@ -14,6 +14,7 @@ export default function Login({ onAuthenticated }) {
   const [useRecovery, setUseRecovery] = useState(false);
   // v0.44: on a public demo, anyone can look around read-only.
   const [demo, setDemo] = useState(null);
+  const spot = useRef(null);
   useEffect(() => {
     api.getDemo().then((d) => d && d.enabled && setDemo(d)).catch(() => {});
   }, []);
@@ -66,8 +67,12 @@ export default function Login({ onAuthenticated }) {
   return (
     <div className="login-screen">
       {/* v1.35: the world it watches over, beside the sign-in. */}
+      {/* v1.37: the canvas covers the whole screen, behind everything; the
+          spot marks where the globe sits, so zooming in grows the world over
+          the screen instead of inside a box. */}
+      <Globe className="login-globe" speed={9} every={200} sparks={30} interactive anchor={spot} zoomMax={4.5} />
       <div className="login-world">
-        <Globe className="login-globe" speed={9} every={200} sparks={30} interactive />
+        <div className="login-globe-spot" ref={spot} />
         <div className="login-world-caption">
           <div className="login-world-title">Every agent, every action, watched.</div>
           <div className="login-world-sub">Arcs are agent traffic; the warm ones are what Shadowfax would raise.</div>

@@ -7,18 +7,21 @@ import "../globe.js";
 // Arcs leap between cities and light up where they land. With `calm` the
 // ambient ones stay blue and only `pulse` ({level, at}, a new alert) sends a
 // warm one. `interactive` (v1.36): drag to turn, wheel or pinch to zoom,
-// double-click to put it back. Decorative, so hidden from screen readers.
+// double-click to put it back. `anchor` (a ref) and `zoomMax` (v1.37): a canvas
+// bigger than the globe, the anchor marking where it sits. Decorative, so
+// hidden from screen readers.
 export default function Globe({ className = "", tilt = 18, speed = 6, centre = 15, every = 420, calm = false,
-                                pulse = null, interactive = false, sparks = 18 }) {
+                                pulse = null, interactive = false, sparks = 18, anchor = null, zoomMax }) {
   const ref = useRef(null);
   const handle = useRef(null);
   useEffect(() => {
     const engine = window.ShadowfaxGlobe;
     if (!ref.current || !engine) return undefined;
-    const stop = engine.start(ref.current, { tilt, speed, centre, every, calm, interactive, sparks });
+    const stop = engine.start(ref.current, { tilt, speed, centre, every, calm, interactive, sparks,
+                                             anchor: anchor ? anchor.current : null, zoomMax });
     handle.current = stop;
     return () => { handle.current = null; stop(); };
-  }, [tilt, speed, centre, every, calm, interactive, sparks]);
+  }, [tilt, speed, centre, every, calm, interactive, sparks, anchor, zoomMax]);
   useEffect(() => {
     if (!pulse || !handle.current || !handle.current.pulse) return;
     handle.current.pulse(pulse.level);

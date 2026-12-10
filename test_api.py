@@ -9227,9 +9227,12 @@ _gf135 = (_root131 / "frontend/src/globe.js").read_text(encoding="utf-8")
 _gd135 = (_root131 / "desktop/globe.js").read_text(encoding="utf-8")
 _land135 = re.search(r'var LAND = "([A-Za-z0-9+/=]+)";', _gf135)
 _bits135 = _b64_134.b64decode(_land135.group(1)) if _land135 else b""
+_fine137 = re.search(r'var LAND_FINE = "([A-Za-z0-9+/=]+)";', _gf135)
 check("the dashboard and the desktop app turn the same globe: one file, made by make_globe.py's engine",
       _gf135 == _gd135 and _land135 is not None
-      and _gf135 == _mg135.ENGINE.replace("__LAND__", _land135.group(1)).replace("__POINTS__", str(_mg135.POINTS)))
+      and _fine137 is not None
+      and _gf135 == _mg135.ENGINE.replace("__LAND_FINE__", _fine137.group(1)).replace("__FINE__", str(_mg135.FINE))
+      .replace("__LAND__", _land135.group(1)).replace("__POINTS__", str(_mg135.POINTS)))
 _on135 = lambda i: bool(_bits135[i // 8] & (1 << (i % 8)))
 _share135 = sum(_on135(i) for i in range(_mg135.POINTS)) / _mg135.POINTS
 check("one bit per point of the lattice, about the share of the Earth that is land",
@@ -9277,13 +9280,33 @@ check("the desktop app's connect window loads it as its own file, so its locked-
 check("v1.36: the sign-in globe is yours to turn: drag to spin it (it carries on when let go), the wheel or a "
       "pinch to zoom within limits, double-click to put it back; livelier, with the hubs busiest, arcs bouncing on "
       "and lights across the land",
-      'interactive />' in _login135 and "speed={9}" in _login135 and "interactive" in _side135
+      "sparks={30} interactive" in _login135 and "speed={9}" in _login135 and "interactive" in _side135
       and 'on(canvas, "pointerdown"' in _gf135 and 'on(canvas, "wheel"' in _gf135 and "{ passive: false }" in _gf135
-      and 'on(canvas, "dblclick"' in _gf135 and "ZOOM_MIN = 0.6, ZOOM_MAX = 2.2" in _gf135
+      and 'on(canvas, "dblclick"' in _gf135 and "ZOOM_MIN = 0.6," in _gf135 and "ZOOM_MAX = opts.zoomMax || 2.2" in _gf135
       and "canvas.dataset.zoom" in _gf135 and '["Johannesburg", -26.2, 28.0, 3]' in _gf135
       and "arc.hops < 3" in _gf135 and "sparks.push" in _gf135
       and "removeEventListener" in _gf135 and "mask-image: radial-gradient" in (
           _root131 / "frontend/src/styles.css").read_text(encoding="utf-8"))
+_fb137 = _b64_134.b64decode(_fine137.group(1)) if _fine137 else b""
+_fon137 = lambda i: bool(_fb137[i // 8] & (1 << (i % 8)))
+_fpts137 = _mg135.lattice(_mg135.FINE)
+def _fnear137(lon, lat):
+    m = __import__("math")
+    return max(range(len(_fpts137)), key=lambda i: m.sin(m.radians(lat)) * m.sin(m.radians(_fpts137[i][1]))
+               + m.cos(m.radians(lat)) * m.cos(m.radians(_fpts137[i][1])) * m.cos(m.radians(lon - _fpts137[i][0])))
+_fshare137 = sum(_fon137(i) for i in range(_mg135.FINE)) / _mg135.FINE
+check("v1.37: a lattice three times finer for a globe zoomed in to fill the screen, land and sea right on it too",
+      len(_fb137) == (_mg135.FINE + 7) // 8 and _mg135.FINE == 3 * _mg135.POINTS and 0.25 < _fshare137 < 0.33
+      and _fon137(_fnear137(10, 23)) and _fon137(_fnear137(28.0, -26.2)) and _fon137(_fnear137(175, 66))
+      and not _fon137(_fnear137(-20, -16.4)) and not _fon137(_fnear137(-150, 0)))
+_css137 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
+check("and on the sign-in the canvas is the whole screen, the globe anchored where it sits and zooming to 4.5 "
+      "times, drifting to the middle; the caption steps aside, and the small globe keeps its lens",
+      "anchor={spot} zoomMax={4.5}" in _login135 and 'className="login-globe-spot" ref={spot}' in _login135
+      and ".login-globe { position: absolute; inset: 0; width: 100%; height: 100%;" in _css137
+      and '.login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }' in _css137
+      and ".nav-globe {\n  -webkit-mask-image" in _css137 and "W / 2 - homeX" in _gf135
+      and "new ResizeObserver(size)" in _gf135 and "watcher.disconnect()" in _gf135)
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")
