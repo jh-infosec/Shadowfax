@@ -179,6 +179,26 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     second = globe.screenshot() if globe.count() else b""
     check("the sign-in screen has the globe, and it is turning",
           globe.count() == 1 and len(first) > 2000 and first != second)
+    # v1.36: yours to turn. The wheel zooms (and doesn't scroll the page), a
+    # drag tilts it, a double-click puts it back.
+    gb = globe.bounding_box()
+    gx, gy = gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2
+    page.mouse.move(gx, gy)
+    for _ in range(3):
+        page.mouse.wheel(0, -120)
+        page.wait_for_timeout(60)
+    zoomed = float(globe.get_attribute("data-zoom") or 0)
+    page.mouse.down()
+    page.mouse.move(gx + 30, gy + 90, steps=8)
+    page.mouse.up()
+    tilted = int(globe.get_attribute("data-tilt") or 0)
+    globe.dblclick()
+    page.wait_for_timeout(900)
+    check("the sign-in globe zooms with the wheel without scrolling the page, tilts when dragged, and a "
+          "double-click puts it back",
+          zoomed > 1.3 and tilted > 18 and page.evaluate("window.scrollY") == 0
+          and globe.get_attribute("data-zoom") == "1.00" and globe.get_attribute("data-tilt") == "18",
+          f"zoom {zoomed}, tilt {tilted}")
     page.fill('input[type="text"]', USERNAME)
     page.fill('input[type="password"]', PASSWORD)
     page.click('button[type="submit"]')

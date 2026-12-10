@@ -1,5 +1,30 @@
 # Changelog
 
+## Version 1.36.0
+
+The globe, livelier and yours to turn.
+
+### Added
+
+- **Drag the globe to turn it.** It carries on spinning in the direction
+  you threw it, then settles back to its own pace. Scroll or pinch to zoom
+  in and out (0.6 to 2.2 times), and double-click to put it back. On the
+  sign-in screen and in the sidebar. The edge fades out, so zoomed in it
+  looks through a lens rather than being cut off square.
+- **More going on.** It turns faster (9 degrees a second on the sign-in,
+  7 in the sidebar, 5 behind the desktop app's form). The big hubs
+  (London, Frankfurt, New York, San Francisco, Sao Paulo, Johannesburg,
+  Singapore, Tokyo) send and take three times the traffic and always glow;
+  every city twinkles; most arcs bounce on to another city, up to three
+  hops; landings at a hub ring twice; and lights flicker on across the land.
+- Land dots are drawn in eight bands of brightness, one path each, and turn
+  round when zoomed in.
+
+### Changed
+
+- With reduced motion asked for it now runs at 70% of the speed with fewer
+  arcs and lights, rather than capped at 3 degrees a second.
+
 ## Version 1.35.2
 
 ### Fixed

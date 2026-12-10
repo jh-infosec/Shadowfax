@@ -1436,3 +1436,12 @@ html, body, #root { height: 100%; }
 .nav-world + .nav-foot { margin-top: 0; }
 .nav-globe { width: 180px; height: 180px; display: block; }
 @media (max-height: 760px) { .nav-world { display: none; } .nav-world + .nav-foot { margin-top: auto; } }
+/* v1.36: the globe fades out at its canvas's edge, so zoomed in it looks
+   through a lens instead of being cut off square. */
+.globe {
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
+}
+.nav-world { user-select: none; }
+.login-world-hint { font-size: 11px; color: var(--muted-2); margin-top: 6px; font-family: var(--mono); letter-spacing: 0.04em; }
+.login-world { position: relative; z-index: 0; }
