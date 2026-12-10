@@ -1,5 +1,22 @@
 # Changelog
 
+## Version 1.37.0
+
+The world fills the screen.
+
+### Changed
+
+- **Zooming in on the sign-in globe grows the world over the whole screen**
+  instead of inside a box with its edge faded out. The globe now draws on a
+  canvas the size of the screen, behind the caption and the sign-in card,
+  anchored where it always sat; zooming in (up to 4.5 times) drifts it to
+  the middle until it fills the screen, and the caption steps aside. The
+  card stays on top and works as before. The small globe in the sidebar
+  keeps its lens.
+- **More land when zoomed in.** A second lattice, three times finer (66,000
+  points, still one bit each), takes over once the globe is big, so the
+  coastlines stay sharp across a full screen.
+
 ## Version 1.36.0
 
 The globe, livelier and yours to turn.

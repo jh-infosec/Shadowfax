@@ -154,8 +154,8 @@ the sidebar and behind the desktop app's connect window) is `globe.js`,
 written into `frontend/src/` and `desktop/` by `python make_globe.py
 land-110m.json`. The land comes from Natural Earth's 1:110m land, as the
 `world-atlas` npm package ships it (`npm pack world-atlas@2.0.2`). The script
-spreads 22,000 points evenly over the sphere and keeps one bit for each that
-falls on land, so the whole map is a few kilobytes and nothing is fetched at
+spreads 22,000 points evenly over the sphere (and 66,000 for when it's
+zoomed in) and keeps one bit for each that falls on land, so the whole map is a few kilobytes and nothing is fetched at
 run time. The same input writes the same file, and the tests check both
 copies match the script's engine.
 

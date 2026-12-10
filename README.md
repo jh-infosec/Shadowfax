@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.29 | ShadowSnip's look: deep navy, an electric blue accent, outlined buttons, scanlines and a faint network |
 | 1.30 | Code run unread: an instruction file that says to run a file without reading it, and the agent running it |
 | 1.31 | A cleaner console: one line per alert, the alert panel, the radar in ShadowSnip's brackets, dark desktop windows |
 | 1.32 | The detection meter: open alerts by severity, machine against human, a light and a tone for each new detection |
@@ -242,6 +241,7 @@ recent versions:
 | 1.34 | Fixes from the field test: five evasions caught, building blocks hidden, the version on screen, narrow windows |
 | 1.35 | The globe: arcs between cities on the sign-in, while connecting, in the sidebar and the desktop app |
 | 1.36 | The globe, livelier and yours to turn: drag to spin it, scroll to zoom, busier hubs, bouncing arcs |
+| 1.37 | The world fills the screen: zoom in on the sign-in globe and it grows over the whole page, sharper land |
 
 ## Licence
 

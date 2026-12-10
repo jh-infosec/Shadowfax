@@ -181,7 +181,7 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           globe.count() == 1 and len(first) > 2000 and first != second)
     # v1.36: yours to turn. The wheel zooms (and doesn't scroll the page), a
     # drag tilts it, a double-click puts it back.
-    gb = globe.bounding_box()
+    gb = page.locator(".login-globe-spot").bounding_box()
     gx, gy = gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2
     page.mouse.move(gx, gy)
     for _ in range(3):
@@ -192,7 +192,19 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     page.mouse.move(gx + 30, gy + 90, steps=8)
     page.mouse.up()
     tilted = int(globe.get_attribute("data-tilt") or 0)
-    globe.dblclick()
+    # v1.37: zoomed right in, the world fills the screen (the canvas is the
+    # whole screen) and the caption steps aside.
+    for _ in range(14):
+        page.mouse.wheel(0, -120)
+        page.wait_for_timeout(30)
+    page.wait_for_timeout(700)
+    full = globe.bounding_box()
+    view = page.viewport_size
+    caption = page.evaluate("getComputedStyle(document.querySelector('.login-world-caption')).opacity")
+    check("zoomed right in, the sign-in globe fills the whole screen rather than a box, and the caption steps aside",
+          globe.get_attribute("data-zoom") == "4.50" and round(full["width"]) == view["width"]
+          and round(full["height"]) == view["height"] and float(caption) < 0.1, f"{full}, caption {caption}")
+    page.mouse.dblclick(gx, gy)
     page.wait_for_timeout(900)
     check("the sign-in globe zooms with the wheel without scrolling the page, tilts when dragged, and a "
           "double-click puts it back",

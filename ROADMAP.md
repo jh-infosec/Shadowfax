@@ -559,5 +559,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The globe, yours to turn (`v1.36.0`): drag to spin it, scroll or
       pinch to zoom, double-click to reset; busier hubs, arcs bouncing on,
       lights across the land.
+- [x] The world fills the screen (`v1.37.0`): zooming in on the sign-in
+      globe grows it over the whole page, with a finer lattice of land.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

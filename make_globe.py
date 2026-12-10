@@ -23,6 +23,7 @@ import sys
 from pathlib import Path
 
 POINTS = 22000
+FINE = 66000      # v1.37: a finer lattice for when it's zoomed in to fill the screen
 
 
 def _rings(topo: dict) -> list[list[tuple[float, float]]]:
@@ -100,12 +101,19 @@ def lattice(n: int = POINTS) -> list[tuple[float, float]]:
     return out
 
 
-def land_bits(topo: dict) -> str:
+def land_bits(topo: dict, n: int = POINTS) -> str:
     rings = _rings(topo)
-    bits = bytearray((POINTS + 7) // 8)
-    for i, (lon, lat) in enumerate(lattice()):
+    # Each ring's box, so most rings are skipped for most points.
+    boxes = [(min(x for x, _ in r), max(x for x, _ in r), min(y for _, y in r), max(y for _, y in r)) for r in rings]
+    bits = bytearray((n + 7) // 8)
+    for i, (lon, lat) in enumerate(lattice(n)):
         # Even-odd over every ring: holes (lakes) count against.
-        if sum(any(_inside(lon + k, lat, r) for k in (0, 360, -360)) for r in rings) % 2:
+        inside = 0
+        for r, (x0, x1, y0, y1) in zip(rings, boxes):
+            if not y0 <= lat <= y1:
+                continue
+            inside += any(x0 <= lon + k <= x1 and _inside(lon + k, lat, r) for k in (0, 360, -360))
+        if inside % 2:
             bits[i // 8] |= 1 << (i % 8)
     return base64.b64encode(bytes(bits)).decode()
 
@@ -127,6 +135,7 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
 // eastward, the way it does seen from space. interactive (v1.36): drag to
 // turn it (it carries on spinning when let go), the wheel or a pinch to zoom,
 // double-click to put it back. The canvas says data-zoom and data-tilt.
+// anchor and zoomMax (v1.37): see start().
 //
 // With reduced motion asked for (Windows: Animation effects off) it doesn't
 // freeze, it goes a little calmer: 70% of the speed, fewer arcs and lights.
@@ -135,6 +144,9 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
   "use strict";
   var LAND = "__LAND__";
   var POINTS = __POINTS__;
+  // v1.37: three times as many, for a globe zoomed in to fill the screen.
+  var LAND_FINE = "__LAND_FINE__";
+  var FINE = __FINE__;
   var DEG = Math.PI / 180;
   // Places to leap between: [name, latitude, longitude, weight]. The hubs
   // (weight 3) send and take three times the traffic and glow brighter.
@@ -154,14 +166,14 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
   var COLOURS = [["#4d8dff", 0.46], ["#5bb6d6", 0.18], ["#e8c14a", 0.14], ["#f0964a", 0.12], ["#ef4a52", 0.10]];
   var CALM = [["#4d8dff", 0.75], ["#5bb6d6", 0.25]];
   var LEVEL = { critical: "#ef4a52", high: "#f0964a", medium: "#e8c14a", low: "#5bb6d6", info: "#7a8499" };
-  var ZOOM_MIN = 0.6, ZOOM_MAX = 2.2, TILT_MAX = 70 * DEG;
+  var ZOOM_MIN = 0.6, TILT_MAX = 70 * DEG;
 
-  function landPoints() {
-    var raw = typeof atob === "function" ? atob(LAND) : "";
+  function landPoints(bits, n) {
+    var raw = typeof atob === "function" ? atob(bits) : "";
     var golden = Math.PI * (3 - Math.sqrt(5)), out = [];
-    for (var i = 0; i < POINTS; i++) {
+    for (var i = 0; i < n; i++) {
       if (!(raw.charCodeAt(i >> 3) & (1 << (i & 7)))) continue;
-      var y = 1 - 2 * (i + 0.5) / POINTS, r = Math.sqrt(1 - y * y), th = golden * i;
+      var y = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - y * y), th = golden * i;
       out.push([Math.cos(th) * r, y, Math.sin(th) * r]);
     }
     return out;
@@ -201,7 +213,7 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     opts = opts || {};
     var ctx = canvas.getContext("2d");
     if (!ctx) return function () {};
-    var land = landPoints();
+    var land = landPoints(LAND, POINTS), fine = null;
     var cities = CITIES.map(function (c) {
       return { name: c[0], v: vec(c[1], c[2]), w: c[3], flash: 0, phase: Math.random() * 6.28 };
     });
@@ -217,7 +229,12 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     var arcs = [], pings = [], sparks = [], sparkDue = 0;
     var rot = (90 - (opts.centre == null ? 15 : opts.centre)) * DEG, last = 0, spawned = 0, raf = 0, alive = true;
     var zoom = 1, zoomTo = 1, tiltTo = null, spin = 0;      // spin: what a drag threw, radians a second
-    var W = 0, H = 0, R = 0, R0 = 0, cx = 0, cy = 0, dpr = 1;
+    var W = 0, H = 0, R = 0, R0 = 0, cx = 0, cy = 0, homeX = 0, homeY = 0, dpr = 1;
+    // anchor (v1.37): an element that marks where the globe sits and how big
+    // it is, when the canvas itself is bigger (the whole sign-in screen), so
+    // zooming in grows the world over the screen instead of inside a box.
+    // Zoomed in, it also drifts to the middle of the screen.
+    var anchor = opts.anchor || null, ZOOM_MAX = opts.zoomMax || 2.2;
 
     function size() {
       dpr = Math.min(2, root.devicePixelRatio || 1);
@@ -225,7 +242,15 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
       W = Math.max(1, box.width); H = Math.max(1, box.height);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      R0 = Math.min(W, H) * 0.38; cx = W / 2; cy = H / 2;   // room for the halo, 1.28 R
+      if (anchor) {
+        var a = anchor.getBoundingClientRect();
+        homeX = a.left - box.left + a.width / 2; homeY = a.top - box.top + a.height / 2;
+        R0 = Math.max(20, Math.min(a.width, a.height) * 0.38);
+      } else {
+        homeX = W / 2; homeY = H / 2;
+        R0 = Math.min(W, H) * 0.38;   // room for the halo, 1.28 R
+      }
+      cx = homeX; cy = homeY;
     }
     // Rotate about the vertical axis, then tilt toward the viewer.
     function project(p, lift) {
@@ -268,7 +293,10 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
         if (Math.abs(tiltTo - tilt) < 0.001) { tilt = tiltTo; tiltTo = null; }
       }
       R = R0 * zoom;
+      var drift = Math.max(0, Math.min(1, (zoom - 1) / Math.max(0.5, (ZOOM_MAX - 1) * 0.6)));
+      cx = homeX + (W / 2 - homeX) * drift; cy = homeY + (H / 2 - homeY) * drift;
       canvas.dataset.zoom = zoomTo.toFixed(2);
+      canvas.dataset.zoomed = zoom > 1.2 ? "1" : "0";     // for a page to fade what's over it
       canvas.dataset.tilt = String(Math.round((tiltTo == null ? tilt : tiltTo) / DEG));
       if (now - spawned > every) { spawned = now; spawn(); }
       if (arcs.length > 70) arcs.splice(0, arcs.length - 70);
@@ -287,10 +315,14 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
       // the land runs together.
       // Drawn in eight bands of brightness, one path each; round once
       // they're big enough to see the corners (zoomed in).
-      var dot = Math.max(1.1, Math.min(3.2, R / 150)), stride = R < 90 ? 3 : R < 150 ? 2 : 1;
+      var useFine = R > 420;
+      if (useFine && !fine) fine = landPoints(LAND_FINE, FINE);
+      var pts = useFine ? fine : land;
+      var dot = useFine ? Math.max(1.5, Math.min(3.2, R / 260)) : Math.max(1.1, Math.min(3.2, R / 150));
+      var stride = useFine ? 1 : R < 90 ? 3 : R < 150 ? 2 : 1;
       var round = dot >= 2, bands = [[], [], [], [], [], [], [], []];
-      for (var i = 0; i < land.length; i += stride) {
-        var q = project(land[i]);
+      for (var i = 0; i < pts.length; i += stride) {
+        var q = project(pts[i]);
         if (q[2] <= 0) continue;
         bands[Math.min(7, (q[2] * 8) | 0)].push(q);
       }
@@ -452,11 +484,16 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
 
     size();
     on(root, "resize", size);
+    // The anchor can move without the window changing (fonts loading, the
+    // card changing height): measure again when it does.
+    var watcher = typeof ResizeObserver === "function" ? new ResizeObserver(size) : null;
+    if (watcher) { watcher.observe(canvas); if (anchor) watcher.observe(anchor); }
     raf = root.requestAnimationFrame(draw);
     function stop() {
       alive = false;
       root.cancelAnimationFrame(raf);
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
+      if (watcher) watcher.disconnect();
     }
     // A real alert: an arc in its severity's colour, a little slower.
     stop.pulse = function (level) {
@@ -472,7 +509,8 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
 
 
 def build(topo: dict) -> str:
-    return ENGINE.replace("__LAND__", land_bits(topo)).replace("__POINTS__", str(POINTS))
+    return (ENGINE.replace("__LAND_FINE__", land_bits(topo, FINE)).replace("__FINE__", str(FINE))
+            .replace("__LAND__", land_bits(topo)).replace("__POINTS__", str(POINTS)))
 
 
 def main() -> None:

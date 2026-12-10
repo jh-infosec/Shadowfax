@@ -14,8 +14,9 @@ colour. The big hubs (London, Frankfurt, New York, Johannesburg, Singapore,
 Tokyo and the rest) are the busiest and glow, arcs often bounce on to
 another city, and lights flicker across the land. Drag the globe to turn
 it (it carries on spinning when you let go), scroll or pinch to zoom, and
-double-click to put it back; the small one in the sidebar works the same
-way. With reduced motion asked for (Windows' animation effects off) it
+double-click to put it back. Zoomed in, the world grows over the whole
+screen behind the sign-in card. The small one in the sidebar works the
+same way, inside its corner. With reduced motion asked for (Windows' animation effects off) it
 turns a little slower, with fewer arcs and lights.
 
 ![The sign-in screen with the globe](screenshots/sign-in.png)

@@ -1417,15 +1417,18 @@ html, body, #root { height: 100%; }
    narrow screen it moves behind it, dimmed. While the console connects it
    turns alone in the middle. */
 .login-screen { gap: clamp(16px, 4vw, 64px); position: relative; overflow: hidden; }
-.login-world { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.login-globe { width: min(48vw, 560px); height: min(48vw, 560px); display: block; }
+.login-world { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
+.login-globe-spot { width: min(48vw, 560px); height: min(48vw, 560px); }
+/* v1.37: the whole screen, behind the caption and the card. */
+.login-globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
 .login-world-caption { text-align: center; max-width: 420px; margin-top: -12px; }
 .login-world-title { font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em; color: var(--text); }
 .login-world-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .login-card { position: relative; z-index: 1; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
 @media (max-width: 860px) {
   .login-world { position: absolute; inset: 0; justify-content: center; opacity: 0.35; pointer-events: none; }
-  .login-globe { width: min(130vw, 640px); height: min(130vw, 640px); }
+  .login-globe-spot { width: min(130vw, 640px); height: min(130vw, 640px); }
+  .login-globe { opacity: 0.35; pointer-events: none; }
   .login-world-caption { display: none; }
 }
 .app.splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 100vh; }
@@ -1436,12 +1439,17 @@ html, body, #root { height: 100%; }
 .nav-world + .nav-foot { margin-top: 0; }
 .nav-globe { width: 180px; height: 180px; display: block; }
 @media (max-height: 760px) { .nav-world { display: none; } .nav-world + .nav-foot { margin-top: auto; } }
-/* v1.36: the globe fades out at its canvas's edge, so zoomed in it looks
-   through a lens instead of being cut off square. */
-.globe {
+/* v1.36: the small globe fades out at its canvas's edge, so zoomed in it
+   looks through a lens instead of being cut off square. (The sign-in one
+   has the whole screen, v1.37.) */
+.nav-globe {
   -webkit-mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
   mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
 }
 .nav-world { user-select: none; }
 .login-world-hint { font-size: 11px; color: var(--muted-2); margin-top: 6px; font-family: var(--mono); letter-spacing: 0.04em; }
-.login-world { position: relative; z-index: 0; }
+.login-world { z-index: 1; pointer-events: none; }
+.login-card { z-index: 2; }
+/* v1.37: zoomed in, the world fills the screen and the caption steps aside. */
+.login-world-caption { transition: opacity 0.3s ease; }
+.login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }
