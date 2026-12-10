@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 1.35.2
+
+### Fixed
+
+- **An upgraded dashboard could look unchanged.** The server didn't say how
+  long the dashboard's page could be kept, so browsers and the desktop app
+  guessed from the file's age and kept the old page, and with it the old
+  scripts, without asking again: after the 1.35.1 upgrade the desktop app
+  still showed 1.35.0's frozen globe. The page is now checked with the server
+  every time it's opened (`Cache-Control: no-cache`), and the scripts and
+  styles, whose names change with their contents, are kept for good.
+
 ## Version 1.35.1
 
 ### Fixed
