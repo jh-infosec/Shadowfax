@@ -112,41 +112,49 @@ def land_bits(topo: dict) -> str:
 
 ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: land as
 // dots on a Fibonacci lattice (one bit each in LAND below), seen in
-// orthographic projection, turning slowly; arcs leap between cities, lift
-// off the surface, run a bright head along a fading trail and light up
-// where they land. Plain script, no library, the same file in the dashboard
-// and the desktop app; it puts `ShadowfaxGlobe` on window.
+// orthographic projection, turning; arcs leap between cities, lift off the
+// surface, run a bright head along a fading trail, light up where they land
+// and often bounce on to another city. The big hubs are busiest and glow,
+// and lights flicker across the land. Plain script, no library, the same
+// file in the dashboard and the desktop app; it puts `ShadowfaxGlobe` on
+// window.
 //
-//   const stop = ShadowfaxGlobe.start(canvas, { tilt: 18, speed: 6, centre: 15 });
+//   const stop = ShadowfaxGlobe.start(canvas, { tilt: 18, speed: 9, centre: 15,
+//                                               every: 200, interactive: true });
 //   stop.pulse("critical");    // an arc for a real alert, in its colour
 //
 // centre is the longitude facing you at the start; the world then turns
-// eastward, the way it does seen from space.
+// eastward, the way it does seen from space. interactive (v1.36): drag to
+// turn it (it carries on spinning when let go), the wheel or a pinch to zoom,
+// double-click to put it back. The canvas says data-zoom and data-tilt.
 //
 // With reduced motion asked for (Windows: Animation effects off) it doesn't
-// freeze, it goes calmer: a slower turn and half the arcs. v1.35.1.
+// freeze, it goes a little calmer: 70% of the speed, fewer arcs and lights.
 // Generated: change make_globe.py.
 (function (root) {
   "use strict";
   var LAND = "__LAND__";
   var POINTS = __POINTS__;
-  // Places to leap between: [name, latitude, longitude].
+  var DEG = Math.PI / 180;
+  // Places to leap between: [name, latitude, longitude, weight]. The hubs
+  // (weight 3) send and take three times the traffic and glow brighter.
   var CITIES = [
-    ["London", 51.5, -0.1], ["Frankfurt", 50.1, 8.7], ["Amsterdam", 52.4, 4.9], ["Paris", 48.9, 2.4],
-    ["Stockholm", 59.3, 18.1], ["Moscow", 55.8, 37.6], ["Istanbul", 41.0, 29.0], ["Tel Aviv", 32.1, 34.8],
-    ["Dubai", 25.2, 55.3], ["Mumbai", 19.1, 72.9], ["Bangalore", 13.0, 77.6], ["Singapore", 1.35, 103.8],
-    ["Hong Kong", 22.3, 114.2], ["Shanghai", 31.2, 121.5], ["Beijing", 39.9, 116.4], ["Seoul", 37.6, 127.0],
-    ["Tokyo", 35.7, 139.7], ["Sydney", -33.9, 151.2], ["Auckland", -36.8, 174.8], ["Johannesburg", -26.2, 28.0],
-    ["Cape Town", -33.9, 18.4], ["Lagos", 6.5, 3.4], ["Nairobi", -1.3, 36.8], ["Cairo", 30.0, 31.2],
-    ["Sao Paulo", -23.6, -46.6], ["Buenos Aires", -34.6, -58.4], ["Bogota", 4.7, -74.1], ["Mexico City", 19.4, -99.1],
-    ["New York", 40.7, -74.0], ["Washington", 38.9, -77.0], ["Toronto", 43.7, -79.4], ["Chicago", 41.9, -87.6],
-    ["Dallas", 32.8, -96.8], ["San Francisco", 37.8, -122.4], ["Seattle", 47.6, -122.3], ["Los Angeles", 34.1, -118.2]
+    ["London", 51.5, -0.1, 3], ["Frankfurt", 50.1, 8.7, 3], ["Amsterdam", 52.4, 4.9, 2], ["Paris", 48.9, 2.4, 2],
+    ["Stockholm", 59.3, 18.1, 1], ["Moscow", 55.8, 37.6, 2], ["Istanbul", 41.0, 29.0, 1], ["Tel Aviv", 32.1, 34.8, 1],
+    ["Dubai", 25.2, 55.3, 2], ["Mumbai", 19.1, 72.9, 2], ["Bangalore", 13.0, 77.6, 1], ["Singapore", 1.35, 103.8, 3],
+    ["Hong Kong", 22.3, 114.2, 2], ["Shanghai", 31.2, 121.5, 2], ["Beijing", 39.9, 116.4, 2], ["Seoul", 37.6, 127.0, 1],
+    ["Tokyo", 35.7, 139.7, 3], ["Sydney", -33.9, 151.2, 2], ["Auckland", -36.8, 174.8, 1], ["Johannesburg", -26.2, 28.0, 3],
+    ["Cape Town", -33.9, 18.4, 2], ["Lagos", 6.5, 3.4, 1], ["Nairobi", -1.3, 36.8, 1], ["Cairo", 30.0, 31.2, 1],
+    ["Sao Paulo", -23.6, -46.6, 3], ["Buenos Aires", -34.6, -58.4, 1], ["Bogota", 4.7, -74.1, 1], ["Mexico City", 19.4, -99.1, 1],
+    ["New York", 40.7, -74.0, 3], ["Washington", 38.9, -77.0, 2], ["Toronto", 43.7, -79.4, 1], ["Chicago", 41.9, -87.6, 2],
+    ["Dallas", 32.8, -96.8, 1], ["San Francisco", 37.8, -122.4, 3], ["Seattle", 47.6, -122.3, 1], ["Los Angeles", 34.1, -118.2, 2]
   ];
   // Arc colours by severity, as the dashboard draws them, most often the
   // calm blue of traffic it watched, now and then a level it raised.
   var COLOURS = [["#4d8dff", 0.46], ["#5bb6d6", 0.18], ["#e8c14a", 0.14], ["#f0964a", 0.12], ["#ef4a52", 0.10]];
   var CALM = [["#4d8dff", 0.75], ["#5bb6d6", 0.25]];
   var LEVEL = { critical: "#ef4a52", high: "#f0964a", medium: "#e8c14a", low: "#5bb6d6", info: "#7a8499" };
+  var ZOOM_MIN = 0.6, ZOOM_MAX = 2.2, TILT_MAX = 70 * DEG;
 
   function landPoints() {
     var raw = typeof atob === "function" ? atob(LAND) : "";
@@ -159,7 +167,7 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     return out;
   }
   function vec(lat, lon) {
-    var la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+    var la = lat * DEG, lo = lon * DEG;
     return [Math.cos(la) * Math.cos(lo), Math.sin(la), Math.cos(la) * Math.sin(lo)];
   }
   function slerp(a, b, t) {
@@ -173,6 +181,17 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     for (var i = 0; i < list.length; i++) { acc += list[i][1]; if (r <= acc) return list[i][0]; }
     return list[0][0];
   }
+  function weighted(list, not) {
+    var total = 0, i;
+    for (i = 0; i < list.length; i++) if (list[i] !== not) total += list[i].w;
+    var r = Math.random() * total;
+    for (i = 0; i < list.length; i++) {
+      if (list[i] === not) continue;
+      r -= list[i].w;
+      if (r <= 0) return list[i];
+    }
+    return list[0] === not ? list[1] : list[0];
+  }
   function rgba(hex, a) {
     var n = parseInt(hex.slice(1), 16);
     return "rgba(" + (n >> 16) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")";
@@ -183,17 +202,22 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
     var ctx = canvas.getContext("2d");
     if (!ctx) return function () {};
     var land = landPoints();
-    var cities = CITIES.map(function (c) { return { name: c[0], v: vec(c[1], c[2]), flash: 0 }; });
-    var tilt = (opts.tilt == null ? 18 : opts.tilt) * Math.PI / 180;
-    var speed = (opts.speed == null ? 6 : opts.speed) * Math.PI / 180;      // degrees a second
+    var cities = CITIES.map(function (c) {
+      return { name: c[0], v: vec(c[1], c[2]), w: c[3], flash: 0, phase: Math.random() * 6.28 };
+    });
+    var tilt0 = (opts.tilt == null ? 18 : opts.tilt) * DEG, tilt = tilt0;
+    var speed = (opts.speed == null ? 6 : opts.speed) * DEG;                 // degrees a second
     var every = opts.every || 420;                                           // a new arc each, ms
+    var sparkRate = opts.sparks == null ? 18 : opts.sparks;                  // lights a second
     // calm: the ambient arcs stay blue, so a warm one only ever means a
     // real alert, sent with pulse(level).
     var palette = opts.calm ? CALM : COLOURS;
     var calmer = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (calmer) { speed = Math.min(speed, 3 * Math.PI / 180); every = Math.max(every * 2, 1200); }
-    var arcs = [], pings = [], rot = (90 - (opts.centre == null ? 15 : opts.centre)) * Math.PI / 180, last = 0, spawned = 0, raf = 0, alive = true;
-    var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1;
+    if (calmer) { speed = speed * 0.7; every = every * 1.4; sparkRate = sparkRate * 0.6; }
+    var arcs = [], pings = [], sparks = [], sparkDue = 0;
+    var rot = (90 - (opts.centre == null ? 15 : opts.centre)) * DEG, last = 0, spawned = 0, raf = 0, alive = true;
+    var zoom = 1, zoomTo = 1, tiltTo = null, spin = 0;      // spin: what a drag threw, radians a second
+    var W = 0, H = 0, R = 0, R0 = 0, cx = 0, cy = 0, dpr = 1;
 
     function size() {
       dpr = Math.min(2, root.devicePixelRatio || 1);
@@ -201,7 +225,7 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
       W = Math.max(1, box.width); H = Math.max(1, box.height);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      R = Math.min(W, H) * 0.38; cx = W / 2; cy = H / 2;   // room for the halo, 1.28 R
+      R0 = Math.min(W, H) * 0.38; cx = W / 2; cy = H / 2;   // room for the halo, 1.28 R
     }
     // Rotate about the vertical axis, then tilt toward the viewer.
     function project(p, lift) {
@@ -216,43 +240,87 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
       var dx = q[0] - cx, dy = q[1] - cy;
       return q[2] > 0 || dx * dx + dy * dy > R * R;
     }
-    function spawn(colour, bright) {
-      // Mostly from a city on the side facing you, so the leaps are seen.
-      var facing = cities.filter(function (c) { return project(c.v)[2] > 0.15; });
-      var from = facing.length && Math.random() < 0.85 ? facing : cities;
-      var a = from[(Math.random() * from.length) | 0], b = a;
-      while (b === a) b = cities[(Math.random() * cities.length) | 0];
+    function facing() { return cities.filter(function (c) { return project(c.v)[2] > 0.15; }); }
+    function launch(a, b, colour, bright, hops) {
       var d = Math.acos(Math.max(-1, Math.min(1, a.v[0] * b.v[0] + a.v[1] * b.v[1] + a.v[2] * b.v[2])));
-      arcs.push({ a: a, b: b, t: 0, dur: (bright ? 1500 : 1100) + d * 700, h: 0.06 + Math.min(0.26, d * 0.12),
-                  colour: colour || pick(palette), landed: false });
+      arcs.push({ a: a, b: b, t: 0, dur: (bright ? 1500 : 950) + d * 600, h: 0.06 + Math.min(0.26, d * 0.12),
+                  colour: colour, landed: false, hops: hops || 0 });
       a.flash = 1;
+    }
+    function spawn(colour, bright) {
+      // Mostly from a city on the side facing you, so the leaps are seen,
+      // and mostly from the hubs.
+      var front = facing();
+      var a = weighted(front.length && Math.random() < 0.85 ? front : cities);
+      launch(a, weighted(cities, a), colour || pick(palette), bright, 0);
     }
     function draw(now) {
       if (!alive) return;
       var dt = last ? Math.min(64, now - last) : 16;
       last = now;
-      rot += speed * dt / 1000;
+      if (!dragging) {
+        rot += speed * dt / 1000 + spin * dt / 1000;
+        spin *= Math.exp(-dt / 700);
+      }
+      zoom += (zoomTo - zoom) * Math.min(1, dt / 110);
+      if (tiltTo != null) {
+        tilt += (tiltTo - tilt) * Math.min(1, dt / 160);
+        if (Math.abs(tiltTo - tilt) < 0.001) { tilt = tiltTo; tiltTo = null; }
+      }
+      R = R0 * zoom;
+      canvas.dataset.zoom = zoomTo.toFixed(2);
+      canvas.dataset.tilt = String(Math.round((tiltTo == null ? tilt : tiltTo) / DEG));
       if (now - spawned > every) { spawned = now; spawn(); }
-      if (arcs.length > 40) arcs.splice(0, arcs.length - 40);
+      if (arcs.length > 70) arcs.splice(0, arcs.length - 70);
       ctx.clearRect(0, 0, W, H);
 
       // The atmosphere, then the sphere, lit from the upper left.
       var halo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.28);
-      halo.addColorStop(0, "rgba(77,141,255,0.20)"); halo.addColorStop(1, "rgba(77,141,255,0)");
+      halo.addColorStop(0, "rgba(77,141,255,0.22)"); halo.addColorStop(1, "rgba(77,141,255,0)");
       ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, R * 1.28, 0, Math.PI * 2); ctx.fill();
       var body = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
       body.addColorStop(0, "#13284a"); body.addColorStop(0.6, "#0a1730"); body.addColorStop(1, "#050b18");
       ctx.fillStyle = body; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(157,192,255,0.35)"; ctx.lineWidth = 1; ctx.stroke();
 
-      // Land, dimmer toward the edge.
-      // A small globe draws fewer dots, or the land runs together.
-      var dot = Math.max(1.1, R / 150), stride = R < 90 ? 3 : R < 150 ? 2 : 1;
+      // Land, dimmer toward the edge. A small globe draws fewer dots, or
+      // the land runs together.
+      // Drawn in eight bands of brightness, one path each; round once
+      // they're big enough to see the corners (zoomed in).
+      var dot = Math.max(1.1, Math.min(3.2, R / 150)), stride = R < 90 ? 3 : R < 150 ? 2 : 1;
+      var round = dot >= 2, bands = [[], [], [], [], [], [], [], []];
       for (var i = 0; i < land.length; i += stride) {
         var q = project(land[i]);
         if (q[2] <= 0) continue;
-        ctx.fillStyle = "rgba(157,192,255," + (0.22 + 0.68 * q[2]).toFixed(3) + ")";
-        ctx.fillRect(q[0] - dot / 2, q[1] - dot / 2, dot, dot);
+        bands[Math.min(7, (q[2] * 8) | 0)].push(q);
+      }
+      for (var bI = 0; bI < 8; bI++) {
+        var band = bands[bI];
+        if (!band.length) continue;
+        ctx.fillStyle = "rgba(157,192,255," + (0.22 + 0.68 * (bI + 0.5) / 8).toFixed(3) + ")";
+        ctx.beginPath();
+        for (var bJ = 0; bJ < band.length; bJ++) {
+          var bq = band[bJ];
+          if (round) { ctx.moveTo(bq[0] + dot / 2, bq[1]); ctx.arc(bq[0], bq[1], dot / 2, 0, Math.PI * 2); }
+          else ctx.rect(bq[0] - dot / 2, bq[1] - dot / 2, dot, dot);
+        }
+        ctx.fill();
+      }
+
+      // Lights flickering on across the land.
+      sparkDue += sparkRate * dt / 1000;
+      while (sparkDue >= 1) {
+        sparkDue -= 1;
+        sparks.push({ p: land[(Math.random() * land.length) | 0], t: 0, dur: 600 + Math.random() * 900 });
+      }
+      for (var sI = sparks.length - 1; sI >= 0; sI--) {
+        var sp = sparks[sI]; sp.t += dt / sp.dur;
+        if (sp.t >= 1) { sparks.splice(sI, 1); continue; }
+        var sq = project(sp.p);
+        if (sq[2] <= 0.05) continue;
+        var sa = Math.sin(Math.PI * sp.t) * sq[2];
+        ctx.fillStyle = "rgba(200,222,255," + (0.85 * sa).toFixed(3) + ")";
+        ctx.beginPath(); ctx.arc(sq[0], sq[1], dot * 0.9 + 0.8 * sa, 0, Math.PI * 2); ctx.fill();
       }
 
       // Arcs: a fading trail behind a bright head, lifted off the surface.
@@ -281,38 +349,115 @@ ENGINE = r"""// The rotating world (v1.35), drawn by make_globe.py's engine: lan
           ctx.beginPath(); ctx.arc(prev[0], prev[1], 1.8, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         }
         if (arc.t >= 1 && !arc.landed) {
-          arc.landed = true; arc.b.flash = 1; pings.push({ v: arc.b.v, t: 0, colour: arc.colour });
+          arc.landed = true; arc.b.flash = 1;
+          pings.push({ v: arc.b.v, t: 0, colour: arc.colour, big: arc.b.w >= 3 });
+          // Bouncing on: most landings send it to another city, up to
+          // three hops, the same colour.
+          if (arc.hops < 3 && Math.random() < 0.6) launch(arc.b, weighted(cities, arc.b), arc.colour, false, arc.hops + 1);
         }
       }
 
-      // Where an arc landed: a ring spreading out, and the city lit.
+      // Where an arc landed: a ring spreading out (two at a hub), and the
+      // city lit.
       for (var m = pings.length - 1; m >= 0; m--) {
-        var pg = pings[m]; pg.t += dt / 900;
+        var pg = pings[m]; pg.t += dt / 1000;
         if (pg.t >= 1) { pings.splice(m, 1); continue; }
         var pq = project(pg.v);
         if (pq[2] <= 0) continue;
-        ctx.strokeStyle = rgba(pg.colour, (1 - pg.t).toFixed(3)); ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.ellipse(pq[0], pq[1], 3 + pg.t * 16, (3 + pg.t * 16) * Math.max(0.25, pq[2]), 0, 0, Math.PI * 2);
-        ctx.stroke();
+        var flat = Math.max(0.25, pq[2]), rr = (3 + pg.t * 22) * Math.min(1.6, zoom);
+        ctx.strokeStyle = rgba(pg.colour, (1 - pg.t).toFixed(3)); ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.ellipse(pq[0], pq[1], rr, rr * flat, 0, 0, Math.PI * 2); ctx.stroke();
+        if (pg.big && pg.t > 0.25) {
+          var r2 = rr * 0.55;
+          ctx.strokeStyle = rgba(pg.colour, (0.7 * (1 - pg.t)).toFixed(3));
+          ctx.beginPath(); ctx.ellipse(pq[0], pq[1], r2, r2 * flat, 0, 0, Math.PI * 2); ctx.stroke();
+        }
       }
       for (var n = 0; n < cities.length; n++) {
         var city = cities[n], cq = project(city.v);
         city.flash = Math.max(0, city.flash - dt / 1200);
         if (cq[2] <= 0) continue;
-        var glow = 0.35 + 0.65 * city.flash;
+        // Every city twinkles; a hub always has a soft glow around it.
+        var twinkle = 0.12 * Math.sin(now / 380 + city.phase);
+        var glow = Math.min(1, 0.4 + 0.1 * city.w + twinkle + 0.6 * city.flash);
+        var dotR = (1.1 + 0.45 * city.w + 1.8 * city.flash) * Math.min(1.5, Math.sqrt(zoom));
+        if (city.w >= 3 || city.flash > 0.05) {
+          var g = ctx.createRadialGradient(cq[0], cq[1], 0, cq[0], cq[1], dotR * 5);
+          g.addColorStop(0, "rgba(157,192,255," + (0.45 * glow * cq[2]).toFixed(3) + ")");
+          g.addColorStop(1, "rgba(157,192,255,0)");
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cq[0], cq[1], dotR * 5, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.fillStyle = "rgba(232,240,255," + (glow * cq[2]).toFixed(3) + ")";
-        if (city.flash > 0.05) { ctx.shadowColor = "#9dc0ff"; ctx.shadowBlur = 12 * city.flash; }
-        ctx.beginPath(); ctx.arc(cq[0], cq[1], 1.4 + 1.8 * city.flash, 0, Math.PI * 2); ctx.fill();
-        ctx.shadowBlur = 0;
+        ctx.beginPath(); ctx.arc(cq[0], cq[1], dotR, 0, Math.PI * 2); ctx.fill();
       }
       raf = root.requestAnimationFrame(draw);
     }
 
+    // Your hands on it (v1.36): drag to turn, wheel or pinch to zoom,
+    // double-click to put it back.
+    var dragging = false, pointers = {}, pinchFrom = 0, zoomFrom = 1, lastX = 0, lastY = 0, lastT = 0;
+    var listeners = [];
+    function on(target, type, fn, options) { target.addEventListener(type, fn, options); listeners.push([target, type, fn, options]); }
+    function clampZoom(z) { return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)); }
+    function spread() {
+      var ids = Object.keys(pointers);
+      if (ids.length < 2) return 0;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+    if (opts.interactive) {
+      canvas.style.cursor = "grab";
+      canvas.style.touchAction = "none";
+      on(canvas, "pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* not captured: dragging works anyway */ }
+        if (Object.keys(pointers).length === 2) { pinchFrom = spread(); zoomFrom = zoomTo; }
+        dragging = true; spin = 0; tiltTo = null;
+        lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+        canvas.style.cursor = "grabbing";
+      });
+      on(canvas, "pointermove", function (e) {
+        if (!pointers[e.pointerId]) return;
+        pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (Object.keys(pointers).length >= 2) {
+          if (pinchFrom > 0) zoomTo = clampZoom(zoomFrom * spread() / pinchFrom);
+          return;
+        }
+        // The land under the pointer follows it, near enough.
+        var per = 1 / Math.max(40, R), nowT = performance.now();
+        var dx = e.clientX - lastX, dy = e.clientY - lastY;
+        rot += dx * per;
+        tilt = Math.max(-TILT_MAX, Math.min(TILT_MAX, tilt + dy * per));
+        var gap = Math.max(1, nowT - lastT);
+        spin = 0.6 * spin + 0.4 * (dx * per * 1000 / gap);
+        lastX = e.clientX; lastY = e.clientY; lastT = nowT;
+      });
+      var release = function (e) {
+        delete pointers[e.pointerId];
+        if (Object.keys(pointers).length) return;
+        dragging = false;
+        if (performance.now() - lastT > 120) spin = 0;     // paused before letting go: no throw
+        spin = Math.max(-6, Math.min(6, spin));
+        canvas.style.cursor = "grab";
+      };
+      on(canvas, "pointerup", release);
+      on(canvas, "pointercancel", release);
+      on(canvas, "wheel", function (e) {
+        e.preventDefault();
+        zoomTo = clampZoom(zoomTo * Math.exp(-e.deltaY * 0.0015));
+      }, { passive: false });
+      on(canvas, "dblclick", function () { zoomTo = 1; tiltTo = tilt0; spin = 0; });
+    }
+
     size();
-    var onResize = function () { size(); };
-    root.addEventListener("resize", onResize);
+    on(root, "resize", size);
     raf = root.requestAnimationFrame(draw);
-    function stop() { alive = false; root.cancelAnimationFrame(raf); root.removeEventListener("resize", onResize); }
+    function stop() {
+      alive = false;
+      root.cancelAnimationFrame(raf);
+      listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
+    }
     // A real alert: an arc in its severity's colour, a little slower.
     stop.pulse = function (level) {
       if (!alive) return;

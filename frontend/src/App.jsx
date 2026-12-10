@@ -423,7 +423,7 @@ export default function App() {
     return (
       <div className="app splash">
         {/* v1.35: the globe turns while the console finds out who you are. */}
-        <Globe className="splash-globe" every={300} />
+        <Globe className="splash-globe" speed={9} every={220} sparks={30} />
         <div className="splash-label">Connecting…</div>
       </div>
     );

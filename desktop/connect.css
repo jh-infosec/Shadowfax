@@ -89,3 +89,5 @@ li { display: flex; gap: 6px; margin-bottom: 6px; }
 .globe { position: fixed; top: -56px; right: -128px; width: 420px; height: 420px;
   opacity: 0.6; pointer-events: none; z-index: 0; }
 main { position: relative; z-index: 1; }
+.globe { -webkit-mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%); }

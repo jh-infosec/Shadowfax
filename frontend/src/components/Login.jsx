@@ -67,10 +67,11 @@ export default function Login({ onAuthenticated }) {
     <div className="login-screen">
       {/* v1.35: the world it watches over, beside the sign-in. */}
       <div className="login-world">
-        <Globe className="login-globe" />
+        <Globe className="login-globe" speed={9} every={200} sparks={30} interactive />
         <div className="login-world-caption">
           <div className="login-world-title">Every agent, every action, watched.</div>
           <div className="login-world-sub">Arcs are agent traffic; the warm ones are what Shadowfax would raise.</div>
+          <div className="login-world-hint">Drag to turn it, scroll to zoom, double-click to reset.</div>
         </div>
       </div>
       <form className="login-card" onSubmit={submit}>

@@ -9260,7 +9260,7 @@ check("it turns beside the sign-in, while the console connects, and in the sideb
       and 'var CALM = [["#4d8dff"' in _gf135 and "stop.pulse = function (level)" in _gf135)
 check("calmer for people who asked for less motion, never frozen (v1.35.1: with Windows' animation effects off "
       "it stood still and looked broken), and no library: a canvas and nothing fetched",
-      "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { speed = Math.min(speed," in _gf135
+      "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { speed = speed * 0.7;" in _gf135
       and "still" not in _gf135 and "import" not in _gf135 and "fetch(" not in _gf135
       and "XMLHttpRequest" not in _gf135 and "eval(" not in _gf135 and "innerHTML" not in _gf135)
 _html135 = (_root131 / "desktop/connect.html").read_text(encoding="utf-8")
@@ -9274,6 +9274,16 @@ check("the desktop app's connect window loads it as its own file, so its locked-
       and "ShadowfaxGlobe.start(globeCanvas" in (_root131 / "desktop/connect.js").read_text(encoding="utf-8"))
 
 
+check("v1.36: the sign-in globe is yours to turn: drag to spin it (it carries on when let go), the wheel or a "
+      "pinch to zoom within limits, double-click to put it back; livelier, with the hubs busiest, arcs bouncing on "
+      "and lights across the land",
+      'interactive />' in _login135 and "speed={9}" in _login135 and "interactive" in _side135
+      and 'on(canvas, "pointerdown"' in _gf135 and 'on(canvas, "wheel"' in _gf135 and "{ passive: false }" in _gf135
+      and 'on(canvas, "dblclick"' in _gf135 and "ZOOM_MIN = 0.6, ZOOM_MAX = 2.2" in _gf135
+      and "canvas.dataset.zoom" in _gf135 and '["Johannesburg", -26.2, 28.0, 3]' in _gf135
+      and "arc.hops < 3" in _gf135 and "sparks.push" in _gf135
+      and "removeEventListener" in _gf135 and "mask-image: radial-gradient" in (
+          _root131 / "frontend/src/styles.css").read_text(encoding="utf-8"))
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")

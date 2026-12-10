@@ -5,11 +5,11 @@
 "use strict";
 
 // v1.35: the turning world behind the form (globe.js, the dashboard's own),
-// started first so nothing below can keep it from turning. v1.35.1: slower,
-// a full turn in two minutes, with fewer arcs, so it stays in the background.
+// started first so nothing below can keep it from turning. It sits behind the
+// form, so it isn't one to drag (v1.36: livelier, a turn in 72 seconds).
 const globeCanvas = document.getElementById("globe");
 if (globeCanvas && window.ShadowfaxGlobe) {
-  window.ShadowfaxGlobe.start(globeCanvas, { centre: 20, speed: 3, every: 900 });
+  window.ShadowfaxGlobe.start(globeCanvas, { centre: 20, speed: 5, every: 450, sparks: 14 });
 }
 
 const api = window.shadowfaxConnect;

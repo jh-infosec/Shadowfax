@@ -556,5 +556,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The globe (`v1.35.0`): a dotted world with arcs between cities on
       the sign-in screen, while connecting, in the sidebar (where a warm arc
       is a new alert) and behind the desktop app's connect window.
+- [x] The globe, yours to turn (`v1.36.0`): drag to spin it, scroll or
+      pinch to zoom, double-click to reset; busier hubs, arcs bouncing on,
+      lights across the land.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

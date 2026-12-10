@@ -57,8 +57,8 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && canSeeLockouts && <NavItem icon="door" label="Front door" onClick={onOpenLockouts} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
       </div>
-      <div className="nav-world" title="Agent traffic; a warm arc is a new alert">
-        <Globe className="nav-globe" calm every={1600} speed={4} centre={0} pulse={pulse} />
+      <div className="nav-world" title="Agent traffic; a warm arc is a new alert. Drag to turn, scroll to zoom">
+        <Globe className="nav-globe" calm every={700} speed={7} centre={0} sparks={10} pulse={pulse} interactive />
       </div>
       <div className="nav-foot">
         <span className="nav-foot-dot" />

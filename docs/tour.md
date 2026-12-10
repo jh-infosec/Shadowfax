@@ -10,8 +10,13 @@ cities and light up where they land, the blue ones traffic and the warm
 ones what Shadowfax would raise. It turns while the console connects too,
 and a small one keeps turning in the sidebar once you're in, where the arcs
 stay blue until a new alert comes in, which sends one in its severity's
-colour. With reduced motion asked for (Windows' animation effects off) it
-turns more slowly, with half the arcs.
+colour. The big hubs (London, Frankfurt, New York, Johannesburg, Singapore,
+Tokyo and the rest) are the busiest and glow, arcs often bounce on to
+another city, and lights flicker across the land. Drag the globe to turn
+it (it carries on spinning when you let go), scroll or pinch to zoom, and
+double-click to put it back; the small one in the sidebar works the same
+way. With reduced motion asked for (Windows' animation effects off) it
+turns a little slower, with fewer arcs and lights.
 
 ![The sign-in screen with the globe](screenshots/sign-in.png)
 
