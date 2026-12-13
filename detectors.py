@@ -124,6 +124,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.30: code run unread: a file an instruction file said not to read,
     # code piped into an interpreter, a script run blind with output thrown away.
     "unread_code_run",
+    # v1.38: an AI agent installed on a computer that Shadowfax can't see.
+    "ai_unwatched",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -750,6 +752,43 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             mcp_reported.add(key)
             alerts.append(_mk_alert(e, found[0], "mcp_server_trojan", found[1],
                                     discriminator=f"{server}|{key[2]}", evidence=lines[:400]))
+
+    # v1.38: the AI installed on a computer (the connector's discover). An
+    # agent that can act there (run commands, edit files, use tools) and that
+    # Shadowfax can't see is worth knowing about once: once per (computer, AI).
+    inventory_reported: set[tuple[str, str]] = set()
+
+    def watch_inventory(e: dict, meta: dict) -> None:
+        host = str(meta.get("host") or e.get("target") or "a computer")[:120]
+        ais = meta.get("ais") if isinstance(meta.get("ais"), list) else []
+        for ai in ais[:60]:
+            if not isinstance(ai, dict) or not ai.get("can_act"):
+                continue
+            state = str(ai.get("watched") or "")
+            if state not in ("not watched", "partly"):
+                continue
+            key = (host, str(ai.get("key") or ai.get("name") or "?")[:64])
+            if key in inventory_reported:
+                continue
+            inventory_reported.add(key)
+            name = str(ai.get("name") or key[1])[:80]
+            servers = [str(s)[:64] for s in ai.get("mcp_servers") or [] if isinstance(s, str)][:30] \
+                if isinstance(ai.get("mcp_servers"), list) else []
+            watched = [str(s)[:64] for s in ai.get("mcp_watched") or [] if isinstance(s, str)] \
+                if isinstance(ai.get("mcp_watched"), list) else []
+            left = [s for s in servers if s not in watched]
+            if key[1] == "claude-code":
+                what = (f"Claude Code is installed on {host} and isn't connected: nothing it runs or edits there "
+                        f"reaches Shadowfax")
+            elif state == "partly":
+                what = (f"{name} is installed on {host} and only {len(watched)} of its {len(servers)} MCP servers "
+                        f"report to Shadowfax: what it does through {', '.join(left[:4])} isn't seen")
+            else:
+                what = (f"{name} is installed on {host} with MCP servers that don't report to Shadowfax "
+                        f"({', '.join(left[:4])}): what it does through those tools isn't seen")
+            hint = str(ai.get("connect") or "")[:300]
+            alerts.append(_mk_alert(e, "low", "ai_unwatched", what + (f". To watch it: {hint}" if hint else ""),
+                                    discriminator=f"{key[0]}|{key[1]}"))
 
     def watch_mcp_call(e: dict, meta: dict) -> None:
         tool = str(meta.get("tool") or "")
@@ -1561,6 +1600,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             continue
         if e["event_type"] == "mcp_server_listed":           # v1.13
             watch_mcp_listed(e, meta)
+            continue
+        if e["event_type"] == "ai_inventory":               # v1.38
+            watch_inventory(e, meta)
             continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",

@@ -41,6 +41,31 @@ def _api(url: str, method: str, path: str, body=None, token: str | None = None):
         return json.loads(resp.read())
 
 
+def _inventory_setup(url: str, token: str) -> None:
+    """v1.38: one laptop's AI inventory, as `shadowfax_agent.py discover --send`
+    on a Windows laptop would report it."""
+    import shadowfax_agent as sfa
+    home, local = Path("/tmp/sfx-shots-home"), "AppData/Local"
+    for d in (".cursor", ".vscode/extensions/github.copilot-1.300.0", ".ollama", ".claude", ".codex",
+              "AppData/Roaming/Claude", local + "/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0"):
+        (home / d).mkdir(parents=True, exist_ok=True)
+    (home / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {
+        "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
+        "files": {"command": "python", "args": ["shadowfax_agent.py", "mcp-proxy", "--server", "files", "--",
+                                                "npx", "fs"]}}}))
+    (home / "AppData/Roaming/Claude/claude_desktop_config.json").write_text(json.dumps({"mcpServers": {
+        "notes": {"command": "node", "args": ["notes.js"]}}}))
+    (home / ".codex/config.toml").write_text('[mcp_servers.docs]\ncommand = "npx"\n')
+    (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
+        {"type": "command", "command": "python C:/sfx/shadowfax_agent.py hook"}]}]}}))
+    ais = sfa.discover_ais(home=home, environ={"APPDATA": str(home / "AppData/Roaming"),
+                                               "LOCALAPPDATA": str(home / local), "PATH": ""},
+                           platform="win32", which=lambda n: f"C:/bin/{n}.exe" if n in ("claude", "codex", "ollama") else None)
+    _api(url, "POST", "/events", [{"timestamp": "2026-12-10T08:00:00", "actor_id": "jh-laptop",
+                                   "actor_type": "ai_agent", "event_type": "ai_inventory", "target": "JH-LAPTOP",
+                                   "metadata": {"host": "JH-LAPTOP", "platform": "win32", "ais": ais}}], token)
+
+
 def _seed_extras(url: str, token: str) -> str:
     """Two scanners on one host, so the subject page has a story to tell."""
     host = {"kind": "host", "id": "10.20.30.40", "label": "build-runner-7"}
@@ -235,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     _intel_setup(args.url, token)
     _mute_setup(args.url, token)
     _team_setup(args.url, token)
+    _inventory_setup(args.url, token)
     OUT.mkdir(parents=True, exist_ok=True)
     shots: list[str] = []
 
@@ -365,6 +391,18 @@ def main(argv: list[str] | None = None) -> int:
         page.wait_for_timeout(500)
         save(page, "subject-report")
         page.keyboard.press("Escape")
+
+        page.click(".inventory-btn")
+        page.wait_for_selector(".inventory-row", timeout=10000)
+        page.wait_for_timeout(500)
+        box = page.locator(".inventory-drawer").bounding_box()
+        last = page.locator(".inventory-row").last.bounding_box()
+        page.screenshot(path=str(OUT / "ai-inventory.png"), clip={
+            "x": box["x"], "y": box["y"], "width": box["width"],
+            "height": last["y"] + last["height"] + 24 - box["y"]})
+        shots.append("ai-inventory.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
 
         page.get_by_role("button", name="Accounts", exact=True).click()
         page.wait_for_selector(".accounts-keys", timeout=10000)

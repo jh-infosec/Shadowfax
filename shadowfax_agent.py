@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.37.0"
+VERSION = "1.38.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -2499,6 +2499,281 @@ def start_mcp_check(cwd: str) -> None:
                       "--cwd", cwd], **kwargs)
 
 
+# -- AI on this computer (v1.38) ------------------------------------------------------
+#
+# Which AI agents and apps are installed here, and which of them Shadowfax can
+# see. Only presence is checked: a command on the PATH, a folder or app that
+# exists, an editor extension's folder name, and the names of the MCP servers
+# an app is set up to start. Nothing's contents are read beyond those names
+# and whether Shadowfax's own hooks are there; no chat, no history, no key.
+#
+# Each entry: (key, name, kind, checks, mcp configs, how to watch it).
+# kind: "agent" (acts on this computer: runs commands, edits files), "editor"
+# (an editor with an agent in it), "extension" (an agent inside an editor),
+# "chat" (a chat app: nothing on this computer to hook), "models" (runs models
+# locally for other apps; it doesn't act by itself).
+# A check is (how, what): cmd (a command on the PATH), home (a path in the
+# home folder), appdata / localappdata (Windows; ~/Library/Application
+# Support or ~/.config elsewhere), winpkg (a Windows Store app's folder),
+# macapp (/Applications), ext (a VS Code-family extension folder prefix).
+AI_CATALOGUE: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, str]], str]] = [
+    ("claude-code", "Claude Code", "agent",
+     [("cmd", "claude"), ("home", ".claude/settings.json"), ("home", ".claude.json")],
+     [("home", ".claude.json")], "claude-code"),
+    ("claude-desktop", "Claude Desktop", "chat",
+     [("appdata", "Claude/claude_desktop_config.json"), ("localappdata", "AnthropicClaude"),
+      ("macapp", "Claude.app")],
+     [("appdata", "Claude/claude_desktop_config.json")], "mcp"),
+    ("cursor", "Cursor", "editor",
+     [("cmd", "cursor"), ("home", ".cursor"), ("localappdata", "Programs/cursor"), ("macapp", "Cursor.app")],
+     [("home", ".cursor/mcp.json")], "mcp"),
+    ("windsurf", "Windsurf", "editor",
+     [("cmd", "windsurf"), ("home", ".codeium/windsurf"), ("localappdata", "Programs/Windsurf"),
+      ("macapp", "Windsurf.app")],
+     [("home", ".codeium/windsurf/mcp_config.json")], "mcp"),
+    ("kiro", "Kiro", "editor", [("cmd", "kiro"), ("home", ".kiro"), ("macapp", "Kiro.app")],
+     [("home", ".kiro/settings/mcp.json")], "mcp"),
+    ("copilot-vscode", "GitHub Copilot (VS Code)", "extension",
+     [("ext", "github.copilot")], [("appdata", "Code/User/mcp.json")], "mcp"),
+    ("cline", "Cline", "extension", [("ext", "saoudrizwan.claude-dev")], [], "none"),
+    ("roo-code", "Roo Code", "extension", [("ext", "rooveterinaryinc.roo-cline")], [], "none"),
+    ("continue", "Continue", "extension", [("ext", "continue.continue"), ("home", ".continue")], [], "none"),
+    ("codex", "Codex CLI", "agent", [("cmd", "codex"), ("home", ".codex")], [("home", ".codex/config.toml")], "mcp"),
+    ("gemini-cli", "Gemini CLI", "agent", [("cmd", "gemini"), ("home", ".gemini")],
+     [("home", ".gemini/settings.json")], "mcp"),
+    ("copilot-cli", "GitHub Copilot CLI", "agent", [("cmd", "copilot"), ("home", ".copilot")],
+     [("home", ".copilot/mcp-config.json")], "mcp"),
+    ("aider", "Aider", "agent", [("cmd", "aider"), ("home", ".aider.conf.yml")], [], "none"),
+    ("opencode", "OpenCode", "agent", [("cmd", "opencode"), ("home", ".config/opencode")], [], "none"),
+    ("goose", "Goose", "agent", [("cmd", "goose"), ("home", ".config/goose")], [], "none"),
+    ("amazon-q", "Amazon Q Developer CLI", "agent", [("cmd", "q"), ("home", ".aws/amazonq")],
+     [("home", ".aws/amazonq/mcp.json")], "mcp"),
+    ("chatgpt", "ChatGPT desktop", "chat",
+     [("winpkg", "OpenAI.ChatGPT-Desktop"), ("localappdata", "Programs/ChatGPT"), ("macapp", "ChatGPT.app")],
+     [], "none"),
+    ("ms-copilot", "Microsoft Copilot", "chat", [("winpkg", "Microsoft.Copilot")], [], "none"),
+    ("ollama", "Ollama", "models", [("cmd", "ollama"), ("home", ".ollama")], [], "none"),
+    ("lm-studio", "LM Studio", "models", [("cmd", "lms"), ("home", ".lmstudio"), ("home", ".cache/lm-studio")],
+     [], "none"),
+]
+KIND_LABEL = {"agent": "coding agent", "editor": "editor with an agent", "extension": "agent in an editor",
+              "chat": "chat app", "models": "runs models locally"}
+DISCOVERY_EVERY = 24 * 3600     # sent at most daily from the background check, unless it changed
+
+
+def _app_dirs(home: Path, environ: dict[str, str], platform: str) -> tuple[Path, Path]:
+    """(appdata, localappdata) for this platform."""
+    if platform == "win32":
+        return (Path(environ.get("APPDATA") or home / "AppData" / "Roaming"),
+                Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local"))
+    if platform == "darwin":
+        support = home / "Library" / "Application Support"
+        return support, support
+    config = Path(environ.get("XDG_CONFIG_HOME") or home / ".config")
+    return config, config
+
+
+def _mcp_names(path: Path) -> dict[str, str]:
+    """An MCP config's servers: name -> what it starts (command and args, or
+    a URL). JSON with mcpServers / servers / context_servers, or Codex's TOML
+    ([mcp_servers.NAME] with command = ...)."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError:
+        return {}
+    found: dict[str, str] = {}
+    if path.suffix == ".toml":
+        current = None
+        for line in text.splitlines():
+            m = re.match(r"\s*\[mcp_servers\.([A-Za-z0-9_.-]+)\]", line)
+            if m:
+                current = m.group(1)
+                found[current] = ""
+            elif current and re.match(r"\s*(command|args|url)\s*=", line):
+                found[current] = (found[current] + " " + line.split("=", 1)[1].strip()).strip()
+            elif line.strip().startswith("["):
+                current = None
+        return found
+    try:
+        data = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    groups: list[Any] = []
+    if isinstance(data, dict):
+        groups += [data.get(k) for k in ("mcpServers", "servers", "context_servers")]
+        projects = data.get("projects")
+        if isinstance(projects, dict):          # ~/.claude.json keeps servers per project too
+            groups += [p.get("mcpServers") for p in projects.values() if isinstance(p, dict)]
+    for group in groups:
+        if not isinstance(group, dict):
+            continue
+        for name, conf in group.items():
+            if isinstance(conf, dict):
+                start = conf.get("url") or " ".join(
+                    [str(conf.get("command") or "")] + [str(a) for a in conf.get("args") or [] if isinstance(a, str)])
+                found[str(name)] = start.strip()
+    return found
+
+
+def _claude_hooks_installed(home: Path) -> bool:
+    try:
+        return "shadowfax_agent" in (home / ".claude" / "settings.json").read_text(encoding="utf-8-sig")
+    except OSError:
+        return False
+
+
+def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None,
+                 platform: str | None = None, which: Callable[[str], str | None] | None = None) -> list[dict[str, Any]]:
+    """The AI agents and apps installed here, each with how it was seen, the
+    MCP servers it's set up with, and whether Shadowfax watches it:
+    "watched", "partly" (some of its MCP servers report), "not watched",
+    "can't be watched" (nothing on this computer to hook) or "n/a" (runs
+    models; acts through other apps)."""
+    home = Path(home or Path.home())
+    environ = dict(os.environ if environ is None else environ)
+    platform = platform or sys.platform
+    which = which or (lambda name: shutil.which(name, path=environ.get("PATH")))
+    appdata, local = _app_dirs(home, environ, platform)
+    ext_dirs = [home / d / "extensions" for d in (".vscode", ".vscode-insiders", ".cursor", ".windsurf")]
+
+    def tilde(path: Path) -> str:
+        try:
+            return "~/" + path.relative_to(home).as_posix()
+        except ValueError:
+            return str(path)
+
+    def place(how: str, what: str) -> Path | None:
+        if how == "home":
+            return home / what
+        if how == "appdata":
+            return appdata / what
+        if how == "localappdata":
+            return local / what if platform == "win32" else None
+        if how == "macapp":
+            return Path("/Applications") / what if platform == "darwin" else None
+        return None
+
+    found: list[dict[str, Any]] = []
+    for key, name, kind, checks, configs, watch_how in AI_CATALOGUE:
+        seen: list[str] = []
+        for how, what in checks:
+            if how == "cmd":
+                hit = which(what)
+                if hit:
+                    seen.append(f"the {what} command")
+            elif how == "ext":
+                for d in ext_dirs:
+                    try:
+                        names = [p.name for p in d.iterdir()] if d.is_dir() else []
+                    except OSError:
+                        names = []
+                    if any(n.lower().startswith(what + "-") for n in names):
+                        seen.append(f"{what} in {tilde(d)}")
+            elif how == "winpkg":
+                if platform == "win32":
+                    pkgs = local / "Packages"
+                    try:
+                        if pkgs.is_dir() and any(p.name.startswith(what + "_") for p in pkgs.iterdir()):
+                            seen.append(f"the {what} app")
+                    except OSError:
+                        pass
+            else:
+                path = place(how, what)
+                if path is not None and path.exists():
+                    seen.append(tilde(path))
+        if not seen:
+            continue
+        servers: dict[str, str] = {}
+        for how, what in configs:
+            path = place(how, what)
+            if path is not None and path.is_file():
+                servers.update(_mcp_names(path))
+        proxied = sorted(n for n, start in servers.items() if "mcp-proxy" in start and "shadowfax" in start)
+        # Only Claude Code has hooks for everything it does. For the rest,
+        # what Shadowfax can see is the tools of their MCP servers, through
+        # its proxy; what they run or edit by themselves it can't.
+        if key == "claude-code":
+            watched = "watched" if _claude_hooks_installed(home) else "not watched"
+        elif kind == "models":
+            watched = "n/a"
+        elif servers and len(proxied) == len(servers):
+            watched = "tools watched"
+        elif proxied:
+            watched = "partly"
+        elif servers:
+            watched = "not watched"
+        else:
+            watched = "can't be watched"
+        found.append({"key": key, "name": name, "kind": kind, "seen": seen[:4],
+                      "mcp_servers": sorted(servers)[:30], "mcp_watched": proxied[:30], "watched": watched,
+                      "can_act": kind in ("agent", "editor", "extension") or bool(servers),
+                      "connect": _connect_hint(key, watch_how, watched, servers, proxied)})
+    return found
+
+
+def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str], proxied: list[str]) -> str:
+    if watched == "watched":
+        return ""
+    if key == "claude-code":
+        return "python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code"
+    if watched == "n/a":
+        return "It runs models for other apps: watch the apps that use it."
+    if watched == "tools watched":
+        return "Its MCP tools report to Shadowfax; what it runs or edits by itself can't be seen."
+    if servers:
+        left = [n for n in sorted(servers) if n not in proxied]
+        return ("start its MCP servers through Shadowfax's proxy (shadowfax_agent.py mcp-proxy --server NAME -- "
+                f"<its command>); not yet: {', '.join(left[:6])}")
+    if watch_how == "mcp":
+        return ("Shadowfax can't see what it runs or edits by itself; the tools of any MCP servers you give it can "
+                "go through shadowfax_agent.py mcp-proxy.")
+    return "Shadowfax has no way to see inside it yet."
+
+
+def inventory_event(agent_id: str, ais: list[dict[str, Any]], task: str | None = None) -> dict[str, Any]:
+    host = socket.gethostname() or "this computer"
+    return make_event(agent_id, "ai_inventory", host, {
+        "host": host, "platform": sys.platform, "ais": ais, "reported_by": f"shadowfax_agent/{VERSION}"}, task)
+
+
+def discovery_check(config: Config, transport: Any = None, force: bool = False,
+                    ais: list[dict[str, Any]] | None = None, now: float | None = None) -> bool:
+    """Send the inventory when it changed or a day has passed. True if sent."""
+    if os.environ.get("SHADOWFAX_AI_DISCOVERY") == "0" and not force:
+        return False
+    ais = discover_ais() if ais is None else ais
+    digest = hashlib.sha256(json.dumps(ais, sort_keys=True).encode()).hexdigest()[:16]
+    state_file = config.spool_dir / "inventory.json"
+    state = _read_json(state_file)
+    now = now or time.time()
+    if not force and state.get("digest") == digest and now - float(state.get("sent") or 0) < DISCOVERY_EVERY:
+        return False
+    reporter = Reporter(config=config, transport=transport, background=False)
+    reporter.send(inventory_event(config.agent_id, ais, config.task))
+    reporter.flush()
+    if reporter.problem:
+        return False
+    try:
+        _write_private(state_file, {"digest": digest, "sent": now})
+    except OSError:
+        pass
+    return True
+
+
+def print_inventory(ais: list[dict[str, Any]], out: Any) -> None:
+    if not ais:
+        print("No AI agents or apps found on this computer (of the ones Shadowfax knows).", file=out)
+        return
+    print(f"AI on this computer ({len(ais)}):", file=out)
+    for ai in ais:
+        print(f"\n  {ai['name']}  [{KIND_LABEL.get(ai['kind'], ai['kind'])}]  {ai['watched'].upper()}", file=out)
+        print(f"    seen: {', '.join(ai['seen'])}", file=out)
+        if ai["mcp_servers"]:
+            print(f"    MCP servers: {', '.join(ai['mcp_servers'])}", file=out)
+        if ai["connect"]:
+            print(f"    to watch it: {ai['connect']}", file=out)
+
+
 # -- command line ---------------------------------------------------------------------
 
 def _write_private(path: Path, data: dict[str, Any]) -> None:
@@ -2567,6 +2842,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("flush", help="send anything waiting in the spool now")
 
+    dv = sub.add_parser("discover", help="list the AI agents and apps installed on this computer, and which "
+                                         "Shadowfax watches (v1.38)")
+    dv.add_argument("--send", action="store_true", help="and send the list to Shadowfax")
+    dv.add_argument("--json", action="store_true", help="print it as JSON")
+
     args = p.parse_args(argv)
 
     if args.cmd == "hook":
@@ -2633,7 +2913,28 @@ def main(argv: list[str] | None = None) -> int:
         failed = mcp_check(config, cwd, servers=servers, force=args.force, out=out) if servers else 0
         # v1.5: and the skills, commands, subagents and plugins.
         extensions_check(config, cwd, force=args.force, out=out)
+        # v1.38: and which AI is installed here, at most daily unless it changed.
+        try:
+            discovery_check(config, force=args.force)
+        except Exception:      # noqa: BLE001 - a background check must never fail the hook's work
+            pass
         return 1 if failed else 0
+
+    if args.cmd == "discover":
+        ais = discover_ais()
+        if args.json:
+            print(json.dumps(ais, indent=2))
+        else:
+            print_inventory(ais, sys.stdout)
+        if args.send:
+            config = Config.load()
+            if not config.api_key:
+                print("\nNot sent: run configure first (the Shadowfax URL and an API key).", file=sys.stderr)
+                return 1
+            sent = discovery_check(config, ais=ais, force=True)
+            print("\nSent to Shadowfax: see AI inventory on the dashboard." if sent
+                  else "\nCouldn't send it now; it's kept and goes with the next report.", file=sys.stderr)
+        return 0
 
     if args.cmd == "flush":
         reporter = Reporter(background=False)

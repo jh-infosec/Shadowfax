@@ -295,6 +295,15 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           blocks_before == 0 and blocks_shown > 0 and "building block" in page.inner_text(".table-toolbar"),
           f"{blocks_before} before, {blocks_shown} shown")
 
+    # v1.38: the AI inventory, empty on a fresh server, says how to fill it.
+    page.click(".inventory-btn")
+    page.wait_for_selector(".inventory-drawer", timeout=10000)
+    page.wait_for_timeout(500)
+    inv = page.inner_text(".inventory-drawer")
+    check("the sidebar opens the AI inventory, which says how a computer reports what's installed",
+          "AI inventory" in inv and ("discover --send" in inv or page.locator(".inventory-row").count() > 0), inv[:120])
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
     page.click(".user-box")
     check("the account menu holds the account's actions",
           page.locator(".menu button:has-text('Sign out')").count() == 1

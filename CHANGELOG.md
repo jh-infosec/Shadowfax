@@ -1,5 +1,28 @@
 # Changelog
 
+## Version 1.38.0
+
+AI on this computer.
+
+### Added
+
+- **`shadowfax_agent.py discover`** lists the AI agents and apps installed on
+  a computer and what Shadowfax can see of each: Claude Code, Claude Desktop,
+  Cursor, Windsurf, Kiro, GitHub Copilot (VS Code and CLI), Cline, Roo Code,
+  Continue, Codex CLI, Gemini CLI, Aider, OpenCode, Goose, Amazon Q, the
+  ChatGPT and Microsoft Copilot apps, Ollama and LM Studio. It only checks
+  they're there (a command, a folder, an editor extension, a Store app) and
+  reads the names of their MCP servers; no chat, history or key leaves the
+  computer. Each is watched, tools watched (its MCP servers go through
+  Shadowfax's proxy), partly, not watched (it could be), can't be watched, or
+  not an agent, with how to start watching it. `--send` sends the list.
+- **AI inventory** in the sidebar: every computer's list. A computer with
+  Claude Code connected sends it by itself, at most daily, from the
+  background check (`SHADOWFAX_AI_DISCOVERY=0` turns it off).
+- **`ai_unwatched`**, low: an AI that can act on a computer, with nothing
+  reporting it though something could. Once per computer and AI. 61
+  detectors now.
+
 ## Version 1.37.0
 
 The world fills the screen.

@@ -1453,3 +1453,26 @@ html, body, #root { height: 100%; }
 /* v1.37: zoomed in, the world fills the screen and the caption steps aside. */
 .login-world-caption { transition: opacity 0.3s ease; }
 .login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }
+
+/* v1.38: the AI inventory. */
+.inventory-drawer { width: min(720px, 96vw); }
+.inventory-empty pre { margin: var(--s2) 0; padding: var(--s2) var(--s3); background: var(--inset); border: 1px solid var(--hair); border-radius: 4px; color: var(--text); text-align: left; }
+.inventory-host { margin: var(--s4) var(--s4) 0; }
+.inventory-host-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--hair); margin-bottom: var(--s2); }
+.inventory-host-name { font-size: 13px; color: #ffffff; }
+.inventory-host-meta { font-size: 11.5px; color: var(--muted-2); }
+.inventory-row { padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-left: 2px solid var(--hair-strong); border-radius: 4px; margin-bottom: var(--s2); background: rgba(5, 11, 20, 0.6); }
+.inventory-row.bad { border-left-color: var(--high); }
+.inventory-row.warn { border-left-color: var(--med); }
+.inventory-row.ok { border-left-color: var(--low); }
+.inventory-main { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.inventory-name { font-weight: 600; color: var(--text); }
+.inventory-kind { font-size: 11.5px; color: var(--muted); }
+.inventory-state { margin-left: auto; font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; padding: 1px 7px; border-radius: 3px; border: 1px solid var(--hair-strong); color: var(--muted); }
+.inventory-state.ok { color: var(--low); border-color: rgba(91, 182, 214, 0.45); }
+.inventory-state.warn { color: var(--med); border-color: rgba(232, 193, 74, 0.45); }
+.inventory-state.bad { color: var(--high); border-color: rgba(240, 150, 74, 0.5); }
+.inventory-seen { font-size: 11px; color: var(--muted-2); margin-top: var(--s1); overflow-wrap: anywhere; }
+.inventory-mcp { font-size: 11.5px; color: var(--muted); margin-top: var(--s1); display: flex; flex-wrap: wrap; gap: var(--s1); align-items: center; }
+.perm-chip.ok { color: var(--low); border-color: rgba(91, 182, 214, 0.45); }
+.inventory-connect { font-size: 11.5px; color: var(--muted); margin-top: var(--s1); overflow-wrap: anywhere; }

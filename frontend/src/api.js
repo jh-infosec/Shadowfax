@@ -254,6 +254,11 @@ export function getAlerts(filters = {}) {
   return request(`/alerts${qs ? `?${qs}` : ""}`);
 }
 
+// v1.38: the AI installed on each computer, from the connectors.
+export function getInventory() {
+  return request("/inventory");
+}
+
 // Subjects (v0.26): what other tools reported findings about.
 export function getSubjects() {
   return request("/subjects");

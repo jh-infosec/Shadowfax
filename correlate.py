@@ -77,6 +77,7 @@ _CATEGORY_PHRASE = {
     "remote_access_opened": "a way in from outside opened",
     "repo_exfiltrated": "the repository sent out",
     "unread_code_run": "code run unread",
+    "ai_unwatched": "an AI installed where Shadowfax can't see it",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

@@ -1,0 +1,97 @@
+import React, { useEffect, useState } from "react";
+import * as api from "../api.js";
+
+// The AI installed on each computer (v1.38), as its connector last reported
+// it (`shadowfax_agent.py discover --send`, and daily from Claude Code's
+// background check): what it is, how it was seen, and whether Shadowfax
+// watches it, with how to start watching the ones it doesn't.
+
+const KIND = {
+  agent: "coding agent", editor: "editor with an agent", extension: "agent in an editor",
+  chat: "chat app", models: "runs models locally",
+};
+const STATE = {
+  watched: ["Watched", "ok"],
+  partly: ["Partly watched", "warn"],
+  "not watched": ["Not watched", "bad"],
+  "tools watched": ["Tools watched", "ok"],
+  "can't be watched": ["Can't be watched", "muted"],
+  "n/a": ["Not an agent", "muted"],
+};
+const ORDER = ["not watched", "partly", "watched", "tools watched", "can't be watched", "n/a"];
+
+export default function InventoryDrawer({ onClose }) {
+  const [hosts, setHosts] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    api.getInventory().then(setHosts).catch((e) => setError(e.message));
+  }, []);
+
+  return (
+    <>
+      <div className="drawer-overlay" onClick={onClose} />
+      <div className="drawer inventory-drawer">
+        <div className="drawer-head">
+          <div className="drawer-actor">AI inventory</div>
+          <button className="drawer-close" onClick={onClose}>&times;</button>
+        </div>
+        <div className="drawer-sub">The AI agents and apps installed on each computer, and which ones Shadowfax can see</div>
+        {error && <div className="error-banner">{error}</div>}
+        {hosts === null && !error && <div className="empty-state">Loading…</div>}
+        {hosts && hosts.length === 0 && (
+          <div className="empty-state inventory-empty">
+            No computer has reported yet. On each one, run
+            <pre className="mono">python shadowfax_agent.py discover --send</pre>
+            It lists what's installed and sends it here. Computers with Claude Code connected send it daily by
+            themselves.
+          </div>
+        )}
+        {hosts && hosts.map((h) => {
+          const counts = {};
+          h.ais.forEach((a) => { counts[a.watched] = (counts[a.watched] || 0) + 1; });
+          const ais = [...h.ais].sort((a, b) => ORDER.indexOf(a.watched) - ORDER.indexOf(b.watched));
+          return (
+            <section className="inventory-host" key={h.host}>
+              <div className="inventory-host-head">
+                <span className="mono inventory-host-name">{h.host}</span>
+                <span className="inventory-host-meta">
+                  {h.ais.length} found · {(counts.watched || 0) + (counts["tools watched"] || 0)} watched
+                  {counts["not watched"] ? ` · ${counts["not watched"]} not watched` : ""}
+                  {" · "}reported {String(h.reported_at).replace("T", " ").slice(0, 16)}
+                </span>
+              </div>
+              {ais.length === 0 && <div className="empty-state">No AI found on this computer.</div>}
+              {ais.map((a) => {
+                const [label, tone] = STATE[a.watched] || [a.watched, "muted"];
+                return (
+                  <div className={`inventory-row ${tone}`} key={a.key}>
+                    <div className="inventory-main">
+                      <span className="inventory-name">{a.name}</span>
+                      <span className="inventory-kind">{KIND[a.kind] || a.kind}</span>
+                      <span className={`inventory-state ${tone}`}>{label}</span>
+                    </div>
+                    <div className="inventory-seen mono">{(a.seen || []).join(" · ")}</div>
+                    {a.mcp_servers && a.mcp_servers.length > 0 && (
+                      <div className="inventory-mcp">
+                        MCP servers: {a.mcp_servers.map((s) => (
+                          <span key={s} className={`perm-chip${(a.mcp_watched || []).includes(s) ? " ok" : ""}`}>{s}</span>
+                        ))}
+                      </div>
+                    )}
+                    {a.connect && (
+                      <div className="inventory-connect">
+                        {["can't be watched", "n/a", "tools watched"].includes(a.watched) ? "" : "To watch it: "}
+                        <span className="mono">{a.connect}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}
