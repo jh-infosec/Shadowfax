@@ -1119,6 +1119,18 @@ and the archives it makes are remembered from call to call, so adding a
 remote in one call and pushing to it in the next is one story. Each kind is
 reported once per host.
 
+## AI Shadowfax can't see
+
+Shadowfax only sees the agents that report to it. The connector's
+`discover` lists the AI installed on a computer and what Shadowfax sees of
+each (see [Which AI is on this computer](agents.md#which-ai-is-on-this-computer));
+an agent that can act there and could be watched but isn't is worth knowing
+about once.
+
+| Alert | Severity | Means |
+| --- | --- | --- |
+| `ai_unwatched` | low | an AI on a computer that can act there (run commands, edit files, use tools) with nothing reporting it: Claude Code without Shadowfax's hooks, or an app whose MCP servers don't go through Shadowfax's proxy (or only some do). Once per computer and AI. A chat app or an editor agent with nothing to hook isn't raised, only listed. |
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:

@@ -21,6 +21,13 @@ turns a little slower, with fewer arcs and lights.
 
 ![The sign-in screen with the globe](screenshots/sign-in.png)
 
+**AI inventory** (v1.38). Every computer that ran `shadowfax_agent.py
+discover --send`, or has Claude Code connected, lists the AI installed on it:
+what it is, how it was seen, its MCP servers, and what Shadowfax can see of
+it, with how to start watching the ones it doesn't.
+
+![The AI inventory for one laptop](screenshots/ai-inventory.png)
+
 **The page** (v1.33) is laid out the way Elastic lays out its security
 app: navigation on the left in two sections, Investigate and Manage; the
 account in a menu in the header's corner; and the page itself, with its

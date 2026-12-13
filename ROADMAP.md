@@ -561,5 +561,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       lights across the land.
 - [x] The world fills the screen (`v1.37.0`): zooming in on the sign-in
       globe grows it over the whole page, with a finer lattice of land.
+- [x] AI on this computer (`v1.38.0`): `discover` lists the AI agents and
+      apps installed and what Shadowfax sees of each; an AI inventory on the
+      dashboard; `ai_unwatched` for one it could see but doesn't.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

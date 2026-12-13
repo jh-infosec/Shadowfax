@@ -25,6 +25,56 @@ Connected to http://your-shadowfax:8000 as agent 'ai-agent-laptop'. The ledger h
 The agent is named after the computer unless you pass `--agent-id`. Give it a
 [permission profile](#agent-permissions) under that name to say what it's for.
 
+### Which AI is on this computer
+
+Before connecting anything, ask the connector what's installed:
+
+```bash
+python shadowfax_agent.py discover
+```
+
+```
+AI on this computer (3):
+
+  Claude Code  [coding agent]  NOT WATCHED
+    seen: the claude command, ~/.claude/settings.json
+    to watch it: python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code
+
+  Cursor  [editor with an agent]  PARTLY
+    seen: ~/.cursor
+    MCP servers: files, github
+    to watch it: start its MCP servers through Shadowfax's proxy (...); not yet: github
+
+  Ollama  [runs models locally]  N/A
+    seen: the ollama command, ~/.ollama
+```
+
+It knows about twenty of them: Claude Code, Claude Desktop, Cursor, Windsurf,
+Kiro, GitHub Copilot (in VS Code and the CLI), Cline, Roo Code, Continue,
+Codex CLI, Gemini CLI, Aider, OpenCode, Goose, Amazon Q, the ChatGPT and
+Microsoft Copilot apps, Ollama and LM Studio. It only checks that they're
+there (a command on the PATH, a folder, an editor extension, a Store app) and
+reads the names of the MCP servers each is set up with. No chat, no history,
+no key leaves the computer.
+
+For each one it says what Shadowfax can see of it:
+
+| State | Means |
+| --- | --- |
+| watched | Claude Code with Shadowfax's hooks: everything it does |
+| tools watched | every MCP server it uses goes through Shadowfax's proxy; what it runs or edits by itself isn't seen |
+| partly | some of its MCP servers do |
+| not watched | it could be: connect Claude Code, or put its MCP servers behind the proxy |
+| can't be watched | nothing on the computer to hook (a chat app, an editor agent with no MCP servers) |
+| n/a | runs models for other apps; it doesn't act by itself |
+
+`discover --send` sends the list to Shadowfax, where **AI inventory** in the
+sidebar shows every computer's. A computer with Claude Code connected sends
+it by itself, at most daily, from the same background check that lists its
+MCP servers (`SHADOWFAX_AI_DISCOVERY=0` turns that off). An agent that can act
+on the computer and isn't watched, though it could be, is a low
+`ai_unwatched` alert, once per computer and agent.
+
 ### Claude Code
 
 ```bash

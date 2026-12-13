@@ -35,7 +35,7 @@ function NavItem({ icon, label, onClick, active, count, primary, className }) {
   );
 }
 
-export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects,
+export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
                                   onOpenMuted, mutedCount, alertCount, version, alertCounts }) {
   const pulse = useAlertPulse(alertCounts);
@@ -48,6 +48,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         <NavItem icon="incidents" label="Incidents" onClick={onOpenIncidents} />
         <NavItem icon="map" label="Agent map" className="agent-map-btn" onClick={onOpenAgentMap} />
         <NavItem icon="subjects" label="Subjects" onClick={onOpenSubjects} />
+        <NavItem icon="inventory" label="AI inventory" className="inventory-btn" onClick={onOpenInventory} />
         <NavItem icon="intel" label="Threat intel" onClick={onOpenIntel} />
       </div>
       <div className="nav-section">

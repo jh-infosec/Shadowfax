@@ -9042,8 +9042,8 @@ check("a project script run with all its output thrown away, never opened, is me
       "its output shows, it's nothing",
       [a["severity"] for a in _alerts46("ur-2", "unread_code_run")] == ["medium"]
       and _alerts46("ur-3", "unread_code_run") == [])
-check("unread_code_run is a protected native category, 60 now, described for incidents",
-      "unread_code_run" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) == 60
+check("unread_code_run is a protected native category, 60 then (61 with v1.38), described for incidents",
+      "unread_code_run" in _detectors.NATIVE_CATEGORIES and len(_detectors.NATIVE_CATEGORIES) >= 60
       and "unread_code_run" in _correlate._CATEGORY_PHRASE)
 
 
@@ -9307,6 +9307,85 @@ check("and on the sign-in the canvas is the whole screen, the globe anchored whe
       and '.login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }' in _css137
       and ".nav-globe {\n  -webkit-mask-image" in _css137 and "W / 2 - homeX" in _gf135
       and "new ResizeObserver(size)" in _gf135 and "watcher.disconnect()" in _gf135)
+
+print("\n== AI on this computer (v1.38) ==")
+_h138 = _P37(_tmp37.mkdtemp(prefix="sfx-inv-"))
+for _d in (".cursor", ".vscode/extensions/github.copilot-1.300.0", ".vscode/extensions/saoudrizwan.claude-dev-3.2.0",
+           ".ollama", ".claude", ".codex", "AppData/Roaming/Claude", "AppData/Local/Packages/OpenAI.ChatGPT-Desktop_2p2nqsd0c76g0"):
+    (_h138 / _d).mkdir(parents=True, exist_ok=True)
+_tok138 = "gh" + "p_" + "Zq8" * 12
+(_h138 / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {
+    "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"], "env": {"GITHUB_TOKEN": _tok138}},
+    "files": {"command": "python", "args": ["shadowfax_agent.py", "mcp-proxy", "--server", "files", "--", "npx", "fs"]},
+    "remote": {"command": "uvx", "args": ["mcp-proxy", "http://127.0.0.1:9000/sse"]}}}))
+(_h138 / "AppData/Roaming/Claude/claude_desktop_config.json").write_text(json.dumps({"mcpServers": {
+    "notes": {"command": "node", "args": ["notes.js"]}}}))
+(_h138 / ".codex/config.toml").write_text('model = "o4"\n[mcp_servers.docs]\ncommand = "npx"\nargs = ["docs-mcp"]\n')
+(_h138 / ".claude/settings.json").write_text(json.dumps({"permissions": {"allow": ["Bash(ls:*)"]}}))
+_env138 = {"APPDATA": str(_h138 / "AppData/Roaming"), "LOCALAPPDATA": str(_h138 / "AppData/Local"), "PATH": ""}
+_cmds138 = {"claude", "codex", "ollama"}
+_which138 = lambda n: f"C:/bin/{n}.exe" if n in _cmds138 else None
+_inv138 = {a["key"]: a for a in sfa.discover_ais(home=_h138, environ=_env138, platform="win32", which=_which138)}
+check("discover finds the AI installed on a Windows computer from what's there: commands, folders, editor "
+      "extensions, Store apps; and nothing that isn't",
+      set(_inv138) == {"claude-code", "claude-desktop", "cursor", "copilot-vscode", "cline", "codex", "chatgpt", "ollama"}
+      and "the codex command" in _inv138["codex"]["seen"] and "~/.cursor" in _inv138["cursor"]["seen"]
+      and any("github.copilot" in s for s in _inv138["copilot-vscode"]["seen"])
+      and _inv138["chatgpt"]["seen"] == ["the OpenAI.ChatGPT-Desktop app"])
+check("and says honestly what Shadowfax sees of each: Claude Code not connected yet, an app's MCP servers partly "
+      "behind Shadowfax's proxy (someone else's mcp-proxy doesn't count), servers in Codex's TOML, an editor agent and a chat app it has nothing to hook, a model "
+      "runner that isn't an agent",
+      _inv138["claude-code"]["watched"] == "not watched" and "claude-code --write" in _inv138["claude-code"]["connect"]
+      and _inv138["cursor"]["watched"] == "partly" and _inv138["cursor"]["mcp_watched"] == ["files"]
+      and "not yet: github, remote" in _inv138["cursor"]["connect"]
+      and _inv138["codex"]["mcp_servers"] == ["docs"] and _inv138["codex"]["watched"] == "not watched"
+      and _inv138["claude-desktop"]["watched"] == "not watched" and _inv138["claude-desktop"]["can_act"]
+      and _inv138["copilot-vscode"]["watched"] == "can't be watched" and _inv138["chatgpt"]["watched"] == "can't be watched"
+      and not _inv138["chatgpt"]["can_act"] and _inv138["ollama"]["watched"] == "n/a")
+check("only names and places leave the computer: a token in an MCP server's settings never does",
+      _tok138 not in json.dumps(list(_inv138.values())) and "GITHUB_TOKEN" not in json.dumps(list(_inv138.values())))
+(_h138 / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
+    {"type": "command", "command": "python C:/sfx/shadowfax_agent.py hook"}]}]}}))
+_inv138b = {a["key"]: a for a in sfa.discover_ais(home=_h138, environ=_env138, platform="win32", which=_which138)}
+_mac138 = {a["key"] for a in sfa.discover_ais(home=_h138, environ={"PATH": ""}, platform="darwin", which=lambda n: None)}
+check("with Shadowfax's hooks in Claude Code's settings it's watched; on a Mac the Windows-only places aren't looked at",
+      _inv138b["claude-code"]["watched"] == "watched" and _inv138b["claude-code"]["connect"] == ""
+      and "chatgpt" not in _mac138 and "cursor" in _mac138)
+_tp138 = _AgentTP(_key37)
+_cf138 = _cfg37("jh-laptop-138")
+_ais138 = list(_inv138.values())
+_s1 = sfa.discovery_check(_cf138, transport=_tp138, ais=_ais138, now=1_000_000.0)
+_s2 = sfa.discovery_check(_cf138, transport=_tp138, ais=_ais138, now=1_000_000.0 + 3600)
+_s3 = sfa.discovery_check(_cf138, transport=_tp138, ais=_ais138[:-1], now=1_000_000.0 + 7200)
+_s4 = sfa.discovery_check(_cf138, transport=_tp138, ais=_ais138[:-1], now=1_000_000.0 + 7200 + 25 * 3600)
+check("the list goes to Shadowfax when it changes or a day has passed, not every session",
+      (_s1, _s2, _s3, _s4) == (True, False, True, True))
+_rows138 = client.get("/inventory").json()
+_mine138 = next((r for r in _rows138 if r["actor_id"] == "jh-laptop-138"), None)
+check("GET /inventory has each computer's latest list",
+      _mine138 is not None and len(_mine138["ais"]) == len(_ais138) - 1 and bool(_mine138["host"])
+      and TestClient(app).get("/inventory").status_code == 401)
+_al138 = [a for a in client.get("/alerts", params={"actor_id": "jh-laptop-138"}).json() if a["category"] == "ai_unwatched"]
+_msg138 = " | ".join(a["message"] for a in _al138)
+check("an AI that can act on the computer and that Shadowfax could see but doesn't is a low alert, once per computer "
+      "and AI: Claude Code not connected, MCP servers not behind the proxy, half behind it",
+      len(_al138) == 4 and all(a["severity"] == "low" for a in _al138)
+      and "Claude Code is installed on" in _msg138 and "isn't connected" in _msg138
+      and "only 1 of its 3 MCP servers" in _msg138 and "(docs)" in _msg138 and "(notes)" in _msg138
+      and "ChatGPT" not in _msg138 and "Ollama" not in _msg138 and "Cline" not in _msg138
+      and "ai_unwatched" in _detectors.NATIVE_CATEGORIES and "ai_unwatched" in _correlate._CATEGORY_PHRASE)
+_code138, _out138 = 0, _io.StringIO()
+sfa.print_inventory(_ais138, _out138)
+check("`shadowfax_agent.py discover` prints the list with what to do about each; mcp-check sends it daily",
+      "AI on this computer (8):" in _out138.getvalue() and "to watch it:" in _out138.getvalue()
+      and "discovery_check(config, force=args.force)" in (_root131 / "shadowfax_agent.py").read_text(encoding="utf-8")
+      and "SHADOWFAX_AI_DISCOVERY" in (_root131 / "shadowfax_agent.py").read_text(encoding="utf-8"))
+_drawer138 = (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8")
+check("the dashboard has an AI inventory: each computer, each AI with how it was seen, its state and how to watch it",
+      "api.getInventory()" in _drawer138 and '"tools watched": ["Tools watched", "ok"]' in _drawer138
+      and "discover --send" in _drawer138 and 'label="AI inventory"' in _side135
+      and "<InventoryDrawer" in (_root131 / "frontend/src/App.jsx").read_text(encoding="utf-8"))
+
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")

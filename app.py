@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.37.0"
+VERSION = "1.38.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1436,6 +1436,22 @@ def actor_detail(actor_id: str, identity: dict = Depends(require_role("viewer"))
                 "settings": watchers.describe(events),
                 "extensions": skill_scan.describe(events),
                 "subject_report": subjects.report(actor_id, events, alerts)}
+
+
+@app.get("/inventory")
+def ai_inventory(identity: dict = Depends(require_role("viewer"))):
+    """The AI agents and apps installed on each computer, as its connector
+    last reported them (v1.38: shadowfax_agent.py discover), newest first."""
+    with db.get_conn() as conn:
+        events = db.events_of_types(conn, ["ai_inventory"], limit=2000)
+    latest: dict[str, dict[str, Any]] = {}
+    for e in events:                      # oldest first, so the last one per computer wins
+        meta = e.get("metadata") if isinstance(e.get("metadata"), dict) else {}
+        host = str(meta.get("host") or e.get("target") or "?")
+        ais = [a for a in (meta.get("ais") or []) if isinstance(a, dict)] if isinstance(meta.get("ais"), list) else []
+        latest[host] = {"host": host, "platform": meta.get("platform"), "actor_id": e["actor_id"],
+                        "reported_at": e["timestamp"], "ais": ais}
+    return sorted(latest.values(), key=lambda r: r["reported_at"], reverse=True)
 
 
 @app.get("/subjects")

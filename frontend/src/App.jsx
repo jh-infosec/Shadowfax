@@ -17,6 +17,7 @@ import MuteDrawer from "./components/MuteDrawer.jsx";
 import DemoBanner from "./components/DemoBanner.jsx";
 import TwoFactorModal from "./components/TwoFactorModal.jsx";
 import SubjectsDrawer from "./components/SubjectsDrawer.jsx";
+import InventoryDrawer from "./components/InventoryDrawer.jsx";
 import ProfileDraftModal from "./components/ProfileDraftModal.jsx";
 import ExplanationModal from "./components/ExplanationModal.jsx";
 import NotesModal from "./components/NotesModal.jsx";
@@ -101,6 +102,7 @@ export default function App() {
   const [demo, setDemo] = useState(null);
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
   const [subjectsOpen, setSubjectsOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
   const [agentMapOpen, setAgentMapOpen] = useState(false);
   const [draftAgent, setDraftAgent] = useState(null);
   // The alert whose explanation modal is open, or null.
@@ -327,6 +329,7 @@ export default function App() {
       else if (intelOpen) setIntelOpen(false);
       else if (muteOpen) setMuteOpen(false);
       else if (subjectsOpen) setSubjectsOpen(false);
+      else if (inventoryOpen) setInventoryOpen(false);
       else if (agentMapOpen) setAgentMapOpen(false);
       else if (lockoutsOpen) setLockoutsOpen(false);
       else if (digestOpen) setDigestOpen(false);
@@ -337,7 +340,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, accountsOpen, intelOpen, muteOpen, subjectsOpen, agentMapOpen, lockoutsOpen, digestOpen,
+  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, accountsOpen, intelOpen, muteOpen, subjectsOpen, inventoryOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
   const BUILDING_BLOCKS = new Set(["undeclared_agent"]);
@@ -487,6 +490,7 @@ export default function App() {
           onOpenIncidents={() => setIncidentsOpen(true)}
           onOpenDigest={() => setDigestOpen(true)}
           onOpenSubjects={() => setSubjectsOpen(true)}
+          onOpenInventory={() => setInventoryOpen(true)}
           onOpenAgentMap={() => setAgentMapOpen(true)}
           onOpenIntel={() => setIntelOpen(true)}
           onOpenMuted={() => { setMuteDraft(null); setMuteOpen(true); }}
@@ -593,6 +597,8 @@ export default function App() {
           onSelectActor={(a) => { setSubjectsOpen(false); setSelectedActorId(a); }}
         />
       )}
+
+      {inventoryOpen && <InventoryDrawer onClose={() => setInventoryOpen(false)} />}
 
       {intelOpen && (
         <IntelDrawer onClose={() => setIntelOpen(false)} canAdmin={canAdmin} canAnalyst={canAnalyst} />
