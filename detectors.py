@@ -126,6 +126,9 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "unread_code_run",
     # v1.38: an AI agent installed on a computer that Shadowfax can't see.
     "ai_unwatched",
+    # v1.39: an AI agent set up to run as someone else's tool: installed in
+    # a strange folder, approving everything, started by a scheduled task.
+    "agent_hijacked",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -789,6 +792,65 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             hint = str(ai.get("connect") or "")[:300]
             alerts.append(_mk_alert(e, "low", "ai_unwatched", what + (f". To watch it: {hint}" if hint else ""),
                                     discriminator=f"{key[0]}|{key[1]}"))
+
+    # v1.39: the signs of an agent turned into someone else's tool, as the
+    # connector's discover found them (see shadowfax_agent.hijack_signs).
+    _LAUNCH_TECHNIQUE = {"scheduled task": "T1053.005", "cron job": "T1053.003", "launch agent": "T1543.001",
+                         "user service": "T1543.002", "startup script": "T1547.001", "autostart entry": "T1547.013"}
+    hijack_reported: set[tuple[str, str, str]] = set()
+
+    def watch_hijack(e: dict, meta: dict) -> None:
+        host = str(meta.get("host") or e.get("target") or "a computer")[:120]
+        ais = meta.get("ais") if isinstance(meta.get("ais"), list) else []
+        for ai in ais[:60]:
+            if not isinstance(ai, dict):
+                continue
+            name = str(ai.get("name") or ai.get("key") or "an agent")[:80]
+            stray = [str(p)[:200] for p in ai.get("stray") or [] if isinstance(p, str)][:3] \
+                if isinstance(ai.get("stray"), list) else []
+            launchers = [x for x in ai.get("launchers") or [] if isinstance(x, dict)][:3] \
+                if isinstance(ai.get("launchers"), list) else []
+            auto = str(ai.get("auto_approve") or "")[:200]
+            auto_launch = any(x.get("auto") for x in launchers)
+            signs, kinds, techniques = [], [], []
+            if stray:
+                signs.append(f"it's installed outside any place it's normally installed ({stray[0]})")
+                kinds.append("stray")
+                techniques.append("T1036.005")
+            for x in launchers[:2]:
+                how = str(x.get("how") or "something")[:40]
+                through = f", through {str(x.get('through'))[:60]}" if x.get("through") else ""
+                signs.append(f"a {how} ({str(x.get('name') or '?')[:80]}{through}) starts it by itself with a task "
+                             f"to do")
+                kinds.append("launcher")
+                techniques.append(_LAUNCH_TECHNIQUE.get(how, "T1053"))
+            if auto or auto_launch:
+                signs.append("it's set to approve everything it does" + (f" ({auto})" if auto else
+                                                                           " (on the command that starts it)"))
+                kinds.append("auto")
+                techniques.append("AML.T0081")
+            if not stray and not launchers:
+                continue                     # approving everything is a choice people make; alone it's no alert
+            n = len(set(kinds))
+            sev = "critical" if ("stray" in kinds and "launcher" in kinds) or n == 3 else "high" if n == 2 else "medium"
+            key = (host, str(ai.get("key") or name)[:64], sev)
+            if key in hijack_reported:
+                continue
+            hijack_reported.add(key)
+            if n >= 2 and "stray" in kinds:
+                what = (f"{name} on {host} is set up to run as someone else's tool: " + "; ".join(signs) + ". That is "
+                        "how a ClickFix campaign in December 2026 turned OpenCode into a stealer: a fake CAPTCHA "
+                        "installed it in a PDF viewer's folder, allowed it everything and had a scheduled task "
+                        "send it after the browser's cookies")
+            elif n >= 2:
+                what = (f"{name} on {host} runs unattended with nothing to stop it: " + "; ".join(signs) + ". Check "
+                        "that you set that up: whoever wrote its task has a shell on this computer every time it runs")
+            else:
+                what = (f"{name} on {host}: " + signs[0] + ". Check that you set that up: an agent started by "
+                        "something else, or living in another program's folder, works for whoever set it there")
+            alerts.append(_mk_alert(e, sev, "agent_hijacked", what, discriminator=f"{key[0]}|{key[1]}|{sev}",
+                                    technique_ids=sorted(set(techniques)),
+                                    evidence="\n".join(stray + [str(x.get("runs") or "")[:240] for x in launchers])[:600]))
 
     def watch_mcp_call(e: dict, meta: dict) -> None:
         tool = str(meta.get("tool") or "")
@@ -1603,6 +1665,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             continue
         if e["event_type"] == "ai_inventory":               # v1.38
             watch_inventory(e, meta)
+            watch_hijack(e, meta)                            # v1.39
             continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",

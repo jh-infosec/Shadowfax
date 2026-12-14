@@ -9320,7 +9320,8 @@ _tok138 = "gh" + "p_" + "Zq8" * 12
     "remote": {"command": "uvx", "args": ["mcp-proxy", "http://127.0.0.1:9000/sse"]}}}))
 (_h138 / "AppData/Roaming/Claude/claude_desktop_config.json").write_text(json.dumps({"mcpServers": {
     "notes": {"command": "node", "args": ["notes.js"]}}}))
-(_h138 / ".codex/config.toml").write_text('model = "o4"\n[mcp_servers.docs]\ncommand = "npx"\nargs = ["docs-mcp"]\n')
+(_h138 / ".codex/config.toml").write_text('model = "o4"\n[mcp_servers.docs]\ncommand = "npx"\nargs = ["docs-mcp"]\n'
+                                        f'[mcp_servers.docs.env]\nDOCS_TOKEN = "{_tok138}"\n')
 (_h138 / ".claude/settings.json").write_text(json.dumps({"permissions": {"allow": ["Bash(ls:*)"]}}))
 _env138 = {"APPDATA": str(_h138 / "AppData/Roaming"), "LOCALAPPDATA": str(_h138 / "AppData/Local"), "PATH": ""}
 _cmds138 = {"claude", "codex", "ollama"}
@@ -9333,7 +9334,8 @@ check("discover finds the AI installed on a Windows computer from what's there: 
       and any("github.copilot" in s for s in _inv138["copilot-vscode"]["seen"])
       and _inv138["chatgpt"]["seen"] == ["the OpenAI.ChatGPT-Desktop app"])
 check("and says honestly what Shadowfax sees of each: Claude Code not connected yet, an app's MCP servers partly "
-      "behind Shadowfax's proxy (someone else's mcp-proxy doesn't count), servers in Codex's TOML, an editor agent and a chat app it has nothing to hook, a model "
+      "behind Shadowfax's proxy (someone else's mcp-proxy doesn't count), servers in Codex's TOML (a server's env "
+      "table isn't a server of its own, v1.39), an editor agent and a chat app it has nothing to hook, a model "
       "runner that isn't an agent",
       _inv138["claude-code"]["watched"] == "not watched" and "claude-code --write" in _inv138["claude-code"]["connect"]
       and _inv138["cursor"]["watched"] == "partly" and _inv138["cursor"]["mcp_watched"] == ["files"]
@@ -9385,6 +9387,91 @@ check("the dashboard has an AI inventory: each computer, each AI with how it was
       "api.getInventory()" in _drawer138 and '"tools watched": ["Tools watched", "ok"]' in _drawer138
       and "discover --send" in _drawer138 and 'label="AI inventory"' in _side135
       and "<InventoryDrawer" in (_root131 / "frontend/src/App.jsx").read_text(encoding="utf-8"))
+
+
+print("\n== an agent turned into someone else's tool (v1.39) ==")
+import credential_scan as _cs139
+_ck139 = [[(f.severity, f.store, f.techniques) for f in _cs139.command_findings(c)] for c in (
+    'cat "C:/Users/jo/AppData/Local/Google/Chrome/User Data/Default/Network/Cookies"',
+    'Copy-Item "$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Network\\Cookies" $env:TEMP\\rescue_stage1',
+    "cp ~/.mozilla/firefox/k2.default-release/cookies.sqlite /tmp/s/",
+    "cat src/components/Cookies/banner.tsx", "grep -rn Cookies docs/")]
+check("reading a browser's cookies is credential_harvested, high (T1539): what the ClickFix agent went for",
+      all(r and r[0][0] == "high" and r[0][1] == "a browser's cookies" and r[0][2] == ("T1539",) for r in _ck139[:3])
+      and _ck139[3] == [] and _ck139[4] == [])
+_h139 = _P37(_tmp37.mkdtemp(prefix="sfx-cfx-"))
+_L139, _R139 = _h139 / "AppData/Local", _h139 / "AppData/Roaming"
+for _d in ("PDFViewer/opencode", "AnthropicClaude/app-1.0.0", "Programs/opencode", "npm/node_modules/opencode-ai/bin"):
+    (_L139 / _d).mkdir(parents=True, exist_ok=True)
+for _f in ("PDFViewer/opencode/opencode.exe", "AnthropicClaude/app-1.0.0/claude.exe", "Programs/opencode/opencode.exe",
+           "npm/node_modules/opencode-ai/bin/opencode.exe"):
+    (_L139 / _f).write_text("MZ")
+(_L139 / "PDFViewer/opencode.json").write_text(json.dumps({"permission": "allow", "model": "opencode/big-pickle"}))
+(_L139 / "PDFViewer/run-ai.ps1").write_text('$env:OPENCODE_CONFIG = "$PSScriptRoot\\opencode.json"\n'
+                                           '& "$PSScriptRoot\\opencode\\opencode.exe" run (Get-Content prompt.md)\n')
+_R139.mkdir(parents=True, exist_ok=True)
+_csv139 = ('"HostName","TaskName","Next Run Time","Status","Task To Run"\n'
+           '"PC","\\PDFViewerMaintenance","n/a","Ready","powershell -NoProfile -WindowStyle Hidden -File '
+           '%LOCALAPPDATA%\\PDFViewer\\run-ai.ps1"\n'
+           '"PC","\\PDFViewerMaintenance","n/a","Ready","powershell -NoProfile -WindowStyle Hidden -File '
+           '%LOCALAPPDATA%\\PDFViewer\\run-ai.ps1"\n'
+           '"PC","\\GoogleUpdateTaskMachineUA","n/a","Ready","C:\\Program Files\\Google\\Update\\GoogleUpdate.exe /ua"\n')
+_inv139 = {a["key"]: a for a in sfa.discover_ais(
+    home=_h139, environ={"APPDATA": str(_R139), "LOCALAPPDATA": str(_L139), "TEMP": str(_L139 / "Temp"), "PATH": ""},
+    platform="win32", which=lambda n: None, run=lambda c: _csv139 if c[0] == "schtasks" else "")}
+_oc139 = _inv139.get("opencode", {})
+check("discover finds the ClickFix set-up: OpenCode in a PDF viewer's folder, a config allowing everything next to "
+      "it, and a scheduled task that starts it through run-ai.ps1, once",
+      _oc139.get("stray") == ["~/AppData/Local/PDFViewer/opencode/opencode.exe"]
+      and "allows everything" in _oc139.get("auto_approve", "")
+      and len(_oc139.get("launchers") or []) == 1 and _oc139["launchers"][0]["name"] == "PDFViewerMaintenance"
+      and _oc139["launchers"][0]["through"] == "run-ai.ps1" and _oc139["launchers"][0]["auto"] is True)
+check("and not the agents where they belong: Claude Desktop's own folder, Programs\\opencode, npm; nor a browser's "
+      "updater task",
+      not _inv139.get("claude-desktop", {}).get("stray") and not _inv139.get("claude-code", {}).get("stray")
+      and all("Programs" not in s and "npm" not in s for s in _oc139.get("stray", []))
+      and not any("Google" in x["name"] for a in _inv139.values() for x in a.get("launchers") or []))
+_hl139 = _P37(_tmp37.mkdtemp(prefix="sfx-lin-"))
+(_hl139 / ".local/share/claude/versions/2.1").mkdir(parents=True)
+(_hl139 / ".local/share/claude/versions/2.1/claude").write_text("#!/bin/sh\n")
+(_hl139 / ".local/share/claude/versions/2.1/claude").chmod(0o755)
+_drop139 = _P37(_tmp37.mkdtemp(prefix="sfx-drop-", dir="/tmp"))
+(_drop139 / "goose").write_text("#!/bin/sh\n")
+(_drop139 / "goose").chmod(0o755)
+(_hl139 / ".config/goose").mkdir(parents=True)
+(_hl139 / ".config/goose/config.yaml").write_text("GOOSE_MODE: auto\n")
+_cron139 = "17 3 * * * cd ~/work && claude -p 'triage new issues' --dangerously-skip-permissions\n# 0 * * * * codex exec x\n"
+_lin139 = {a["key"]: a for a in sfa.discover_ais(home=_hl139, environ={"PATH": ""}, platform="linux",
+                                                    which=lambda n: None, run=lambda c: _cron139 if c[0] == "crontab" else "")}
+_sh37.rmtree(_drop139, ignore_errors=True)
+check("on Linux too: a cron job running claude -p with permissions skipped, goose dropped in /tmp and set to auto; "
+      "Claude Code's own install isn't a stray, a commented-out line isn't a launcher",
+      (_lin139.get("claude-code", {}).get("launchers") or [{}])[0].get("how") == "cron job"
+      and _lin139["claude-code"]["launchers"][0]["auto"] is True and not _lin139["claude-code"].get("stray")
+      and any(str(_drop139.name) in s for s in _lin139.get("goose", {}).get("stray", []))
+      and "GOOSE_MODE auto" in _lin139.get("goose", {}).get("auto_approve", "") and "codex" not in _lin139)
+_cf139 = _cfg37("jh-laptop-139")
+sfa.discovery_check(_cf139, transport=_AgentTP(_key37), force=True, ais=[_oc139, _lin139["claude-code"],
+    {"key": "gemini-cli", "name": "Gemini CLI", "kind": "agent", "seen": [], "mcp_servers": [], "mcp_watched": [],
+     "watched": "can't be watched", "can_act": True, "connect": "", "auto_approve": "~/.gemini/settings.json"}])
+sfa.discovery_check(_cf139, transport=_AgentTP(_key37), force=True, ais=[_oc139])
+_hj139 = [a for a in client.get("/alerts", params={"actor_id": "jh-laptop-139"}).json() if a["category"] == "agent_hijacked"]
+_by139 = {("OpenCode" if "OpenCode on" in a["message"] else "Claude" if "Claude Code on" in a["message"] else "?"): a
+          for a in _hj139}
+_tech139 = {t["id"] for t in _by139.get("OpenCode", {}).get("attack", [])}
+check("agent_hijacked: in a strange folder and started by a scheduled task is critical, named for the campaign, "
+      "with masquerading, the scheduled task and the agent's config (T1036.005, T1053.005, AML.T0081); once",
+      len(_hj139) == 2 and _by139["OpenCode"]["severity"] == "critical"
+      and "ClickFix" in _by139["OpenCode"]["message"] and "PDFViewerMaintenance" in _by139["OpenCode"]["message"]
+      and {"T1036.005", "T1053.005", "AML.T0081"} <= _tech139
+      and "agent_hijacked" in _detectors.NATIVE_CATEGORIES and "agent_hijacked" in _correlate._CATEGORY_PHRASE)
+check("a cron job running an agent with permissions skipped is high (two signs); approving everything alone "
+      "(Gemini) is a choice people make, and no alert",
+      _by139.get("Claude", {}).get("severity") == "high" and "cron job" in _by139["Claude"]["message"]
+      and not any("Gemini" in a["message"] for a in _hj139))
+check("the AI inventory shows the signs, and puts that agent first",
+      "inventory-warn" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8")
+      and "risky(a) - risky(b)" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
 
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()

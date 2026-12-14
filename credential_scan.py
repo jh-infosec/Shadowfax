@@ -15,8 +15,9 @@ malware at all.
 
 * **reads a credential store** (a file only a program should read: cloud
   keys, package registry tokens, a kube config, a private SSH key, another AI
-  tool's sign-in, a browser's saved passwords) with a file tool or a shell
-  command (ATT&CK T1552.001, a private key T1552.004, a browser T1555.003);
+  tool's sign-in, a browser's saved passwords or, v1.39, its cookies) with a
+  file tool or a shell command (ATT&CK T1552.001, a private key T1552.004, a
+  browser T1555.003, its cookies T1539);
 * **prints a token** for the model to see: `gh auth token`, `gcloud auth
   print-access-token`, `az account get-access-token`, `aws configure
   export-credentials`, `kubectl config view --raw`, a keychain's password
@@ -77,6 +78,11 @@ STORES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile
     ("GnuPG private keys", r"\.gnupg/(?:private-keys-v1\.d|secring\.gpg)", ("T1552.004",)),
     ("a browser's saved passwords", r"(?:/Login Data|/logins\.json|/key4\.db|/Local State)(?:\b|$)",
      ("T1555.003",)),
+    # v1.39: the session cookies that sign you in (the ClickFix campaign that
+    # turned OpenCode into a stealer, December 2026, went for exactly these).
+    ("a browser's cookies", r"(?:Chrome|Chromium|Edge|Brave|Opera|Vivaldi|Arc|Yandex|Thorium)[^\"'|;&<>]*?"
+                            r"/(?:Network/)?Cookies(?:-journal)?(?![\w.-])|Firefox[^\"'|;&<>]*?/cookies\.sqlite\b"
+                            r"|/Cookies\.binarycookies\b", ("T1539",)),
     ("the macOS keychain", r"/Library/Keychains/", ("T1555.001",)),
     ("Windows credentials", r"/Microsoft/(?:Credentials|Protect)/", ("T1555.004",)),
     # A whole folder of them, copied or packed up.

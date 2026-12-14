@@ -564,5 +564,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] AI on this computer (`v1.38.0`): `discover` lists the AI agents and
       apps installed and what Shadowfax sees of each; an AI inventory on the
       dashboard; `ai_unwatched` for one it could see but doesn't.
+- [x] An agent turned into someone else's tool (`v1.39.0`): a stray
+      install, a scheduled task or cron job that runs an agent, a config that
+      approves everything (the ClickFix campaign that used OpenCode); a
+      browser's cookies as a credential store.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

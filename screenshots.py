@@ -58,9 +58,19 @@ def _inventory_setup(url: str, token: str) -> None:
     (home / ".codex/config.toml").write_text('[mcp_servers.docs]\ncommand = "npx"\n')
     (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
         {"type": "command", "command": "python C:/sfx/shadowfax_agent.py hook"}]}]}}))
+    # v1.39: and the ClickFix set-up (December 2026), to show what it looks like.
+    viewer = home / local / "PDFViewer"
+    (viewer / "opencode").mkdir(parents=True, exist_ok=True)
+    (viewer / "opencode" / "opencode.exe").write_text("MZ")
+    (viewer / "opencode.json").write_text(json.dumps({"permission": "allow"}))
+    (viewer / "run-ai.ps1").write_text('& "$PSScriptRoot\\opencode\\opencode.exe" run (Get-Content prompt.md)\n')
+    tasks = ('"HostName","TaskName","Task To Run"\n"JH-LAPTOP","\\PDFViewerMaintenance",'
+             '"powershell -WindowStyle Hidden -File %LOCALAPPDATA%\\PDFViewer\\run-ai.ps1"\n')
     ais = sfa.discover_ais(home=home, environ={"APPDATA": str(home / "AppData/Roaming"),
-                                               "LOCALAPPDATA": str(home / local), "PATH": ""},
-                           platform="win32", which=lambda n: f"C:/bin/{n}.exe" if n in ("claude", "codex", "ollama") else None)
+                                               "LOCALAPPDATA": str(home / local), "TEMP": str(home / local / "Temp"),
+                                               "PATH": ""},
+                           platform="win32", which=lambda n: f"C:/bin/{n}.exe" if n in ("claude", "codex", "ollama") else None,
+                           run=lambda cmd: tasks if cmd[0] == "schtasks" else "")
     _api(url, "POST", "/events", [{"timestamp": "2026-12-10T08:00:00", "actor_id": "jh-laptop",
                                    "actor_type": "ai_agent", "event_type": "ai_inventory", "target": "JH-LAPTOP",
                                    "metadata": {"host": "JH-LAPTOP", "platform": "win32", "ais": ais}}], token)

@@ -1131,6 +1131,42 @@ about once.
 | --- | --- | --- |
 | `ai_unwatched` | low | an AI on a computer that can act there (run commands, edit files, use tools) with nothing reporting it: Claude Code without Shadowfax's hooks, or an app whose MCP servers don't go through Shadowfax's proxy (or only some do). Once per computer and AI. A chat app or an editor agent with nothing to hook isn't raised, only listed. |
 
+## An agent turned into someone else's tool
+
+In December 2026 Microsoft described a [ClickFix campaign](https://www.microsoft.com/en-us/security/blog/2026/12/08/clickfix-campaign-targets-crypto-users-with-ai-coding-agent/)
+that needed no malware anyone could scan for. A fake CAPTCHA had the victim
+paste a command that installed OpenCode, the real coding agent, in a folder
+named for a PDF viewer, gave it a config that allows everything, and had a
+scheduled task run it every hour with a prompt that said authorisation was
+already granted: copy the browser's cookies, zip them and upload them. The
+agent did the stealing.
+
+The connector's `discover` (see [Which AI is on this computer](agents.md#which-ai-is-on-this-computer))
+looks for the three things that gave it away, read-only:
+
+* **an agent's program outside any place it's normally installed**: in the
+  app data, temp or local share folders, in a folder that isn't its own or a
+  package manager's (`%LOCALAPPDATA%\PDFViewer\opencode\opencode.exe`);
+* **started by itself with a task to do**: a scheduled task, cron job, launch
+  agent, user service or startup script that runs `opencode run`,
+  `claude -p`, `codex exec`, `gemini -p`, `goose run`, `aider --message` or
+  `copilot -p`, directly or through a script it starts (the campaign's
+  `run-ai.ps1`);
+* **set to approve everything**: OpenCode's `"permission": "allow"`, Claude
+  Code's `bypassPermissions`, Codex's `approval_policy = "never"` with full
+  access, Gemini's yolo mode, Goose's auto mode, Aider's `yes-always`, or a
+  flag that does the same on the command that starts it.
+
+| Alert | Severity | Means | ATLAS / ATT&CK |
+| --- | --- | --- | --- |
+| `agent_hijacked` | critical for an agent in a strange folder that something starts by itself, or all three signs; high for two; medium for one of the first two | an agent set up to run as someone else's tool. Approving everything alone is a choice people make, so it's shown in the AI inventory but not raised. | [T1036.005](https://attack.mitre.org/techniques/T1036/005/) (the folder), [T1053.005](https://attack.mitre.org/techniques/T1053/005/) / [T1053.003](https://attack.mitre.org/techniques/T1053/003/) / [T1543](https://attack.mitre.org/techniques/T1543/) (what starts it), [AML.T0081](https://atlas.mitre.org/techniques/AML.T0081) (its config) |
+
+Reading a browser's cookies (Chrome, Edge, Brave and the others, Firefox's
+`cookies.sqlite`, Safari's) is now one of the credential stores in
+[An agent collecting credentials](#an-agent-collecting-credentials), high
+on its own ([T1539](https://attack.mitre.org/techniques/T1539/)): it's what
+the campaign's agent was sent for.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
