@@ -394,6 +394,26 @@
       "name": "Transfer Data to Cloud Account",
       "tactic": "Exfiltration",
       "url": "https://attack.mitre.org/techniques/T1537/"
+    },
+    "T1539": {
+      "name": "Steal Web Session Cookie",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1539/"
+    },
+    "T1036.005": {
+      "name": "Masquerading: Match Legitimate Resource Name or Location",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1036/005/"
+    },
+    "T1547.013": {
+      "name": "Boot or Logon Autostart Execution: XDG Autostart Entries",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1547/013/"
+    },
+    "T1053": {
+      "name": "Scheduled Task/Job",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1053/"
     }
   }
 }

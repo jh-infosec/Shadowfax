@@ -68,6 +68,12 @@ For each one it says what Shadowfax can see of it:
 | can't be watched | nothing on the computer to hook (a chat app, an editor agent with no MCP servers) |
 | n/a | runs models for other apps; it doesn't act by itself |
 
+It also looks for the signs of an agent set up to run as someone else's tool
+(v1.39): installed outside its own folder, started by a scheduled task or
+cron job with a task to do, or set to approve everything. Those are marked
+in red, and raise `agent_hijacked` (see
+[An agent turned into someone else's tool](detection.md#an-agent-turned-into-someone-elses-tool)).
+
 `discover --send` sends the list to Shadowfax, where **AI inventory** in the
 sidebar shows every computer's. A computer with Claude Code connected sends
 it by itself, at most daily, from the same background check that lists its

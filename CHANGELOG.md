@@ -1,5 +1,34 @@
 # Changelog
 
+## Version 1.39.0
+
+An agent turned into someone else's tool.
+
+### Added
+
+- **`agent_hijacked`**, for an AI agent set up the way a ClickFix campaign
+  set up OpenCode in December 2026 (Microsoft, 8 December): installed in a
+  PDF viewer's folder, allowed everything, and run every hour by a
+  scheduled task to steal the browser's cookies. The connector's `discover`
+  now looks, read-only, for an agent's program outside any place it's
+  normally installed, for a scheduled task, cron job, launch agent, user
+  service or startup script that runs an agent with a task to do (directly
+  or through a script it starts), and for a config or flag that approves
+  everything. Critical for a stray agent that something starts by itself
+  or all three signs, high for two, medium for one; approving everything
+  alone is shown but not raised. T1036.005, T1053.005 / T1053.003 / T1543,
+  AML.T0081. 62 detectors now.
+- **A browser's cookies are a credential store**: an agent reading Chrome's,
+  Edge's, Brave's, Firefox's or Safari's cookies is `credential_harvested`,
+  high (T1539).
+- The AI inventory marks those signs in red and lists that agent first.
+
+### Fixed
+
+- **A Codex MCP server's `env` table was listed as a server of its own**
+  (`node_repl.env` beside `node_repl`), found running `discover` on a real
+  Windows PC. Subtables now belong to their server.
+
 ## Version 1.38.0
 
 AI on this computer.

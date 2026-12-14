@@ -50,7 +50,9 @@ export default function InventoryDrawer({ onClose }) {
         {hosts && hosts.map((h) => {
           const counts = {};
           h.ais.forEach((a) => { counts[a.watched] = (counts[a.watched] || 0) + 1; });
-          const ais = [...h.ais].sort((a, b) => ORDER.indexOf(a.watched) - ORDER.indexOf(b.watched));
+          // Anything showing signs of being someone else's tool goes first.
+          const risky = (a) => ((a.stray || []).length || (a.launchers || []).length ? 0 : 1);
+          const ais = [...h.ais].sort((a, b) => risky(a) - risky(b) || ORDER.indexOf(a.watched) - ORDER.indexOf(b.watched));
           return (
             <section className="inventory-host" key={h.host}>
               <div className="inventory-host-head">
@@ -65,13 +67,28 @@ export default function InventoryDrawer({ onClose }) {
               {ais.map((a) => {
                 const [label, tone] = STATE[a.watched] || [a.watched, "muted"];
                 return (
-                  <div className={`inventory-row ${tone}`} key={a.key}>
+                  <div className={`inventory-row ${tone}${(a.stray || []).length || (a.launchers || []).length ? " hijacked" : ""}`}
+                       key={a.key}>
                     <div className="inventory-main">
                       <span className="inventory-name">{a.name}</span>
                       <span className="inventory-kind">{KIND[a.kind] || a.kind}</span>
                       <span className={`inventory-state ${tone}`}>{label}</span>
                     </div>
                     <div className="inventory-seen mono">{(a.seen || []).join(" · ")}</div>
+                    {/* v1.39: signs it's been set up to run as someone else's tool. */}
+                    {(a.stray || []).map((p) => (
+                      <div key={p} className="inventory-warn">Installed outside its own folder: <span className="mono">{p}</span></div>
+                    ))}
+                    {(a.launchers || []).map((l) => (
+                      <div key={`${l.how}-${l.name}`} className="inventory-warn">
+                        Started by itself: {l.how} <span className="mono">{l.name}</span>
+                        {l.through ? <> through <span className="mono">{l.through}</span></> : null}
+                        {l.auto ? ", approving everything" : ""}
+                      </div>
+                    ))}
+                    {a.auto_approve && (
+                      <div className="inventory-warn soft">Set to approve everything: <span className="mono">{a.auto_approve}</span></div>
+                    )}
                     {a.mcp_servers && a.mcp_servers.length > 0 && (
                       <div className="inventory-mcp">
                         MCP servers: {a.mcp_servers.map((s) => (

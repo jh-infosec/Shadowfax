@@ -78,6 +78,7 @@ _CATEGORY_PHRASE = {
     "repo_exfiltrated": "the repository sent out",
     "unread_code_run": "code run unread",
     "ai_unwatched": "an AI installed where Shadowfax can't see it",
+    "agent_hijacked": "an AI agent set up to run as someone else's tool",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

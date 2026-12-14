@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.38.0"
+VERSION = "1.39.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -2585,10 +2585,14 @@ def _mcp_names(path: Path) -> dict[str, str]:
     if path.suffix == ".toml":
         current = None
         for line in text.splitlines():
-            m = re.match(r"\s*\[mcp_servers\.([A-Za-z0-9_.-]+)\]", line)
+            # [mcp_servers.NAME] or [mcp_servers."a name"]; [mcp_servers.NAME.env]
+            # and other subtables belong to NAME (v1.39: a server's env table
+            # was taken for a server of its own).
+            m = re.match(r'\s*\[mcp_servers\.(?:"([^"]+)"|([A-Za-z0-9_-]+))((?:\.[^\]]+)?)\]', line)
             if m:
-                current = m.group(1)
-                found[current] = ""
+                name = m.group(1) or m.group(2)
+                found.setdefault(name, "")
+                current = None if m.group(3) else name
             elif current and re.match(r"\s*(command|args|url)\s*=", line):
                 found[current] = (found[current] + " " + line.split("=", 1)[1].strip()).strip()
             elif line.strip().startswith("["):
@@ -2623,7 +2627,8 @@ def _claude_hooks_installed(home: Path) -> bool:
 
 
 def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None,
-                 platform: str | None = None, which: Callable[[str], str | None] | None = None) -> list[dict[str, Any]]:
+                 platform: str | None = None, which: Callable[[str], str | None] | None = None,
+                 run: Callable[[list[str]], str] | None = None) -> list[dict[str, Any]]:
     """The AI agents and apps installed here, each with how it was seen, the
     MCP servers it's set up with, and whether Shadowfax watches it:
     "watched", "partly" (some of its MCP servers report), "not watched",
@@ -2708,7 +2713,289 @@ def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None
                       "mcp_servers": sorted(servers)[:30], "mcp_watched": proxied[:30], "watched": watched,
                       "can_act": kind in ("agent", "editor", "extension") or bool(servers),
                       "connect": _connect_hint(key, watch_how, watched, servers, proxied)})
+    # v1.39: signs of an agent set up to run as someone else's tool.
+    signs = hijack_signs(home, environ, platform, run)
+    entries = {ai["key"]: ai for ai in found}
+    for key, sign in signs.items():
+        ai = entries.get(key)
+        if ai is None:
+            meta = next((c for c in AI_CATALOGUE if c[0] == key), None)
+            if meta is None:
+                continue
+            ai = {"key": key, "name": meta[1], "kind": meta[2], "seen": [], "mcp_servers": [], "mcp_watched": [],
+                  "watched": "not watched" if key == "claude-code" else "can't be watched", "can_act": True,
+                  "connect": _connect_hint(key, meta[5], "not watched" if key == "claude-code" else "can't be watched",
+                                           {}, [])}
+            found.append(ai)
+            entries[key] = ai
+        if sign.get("stray"):
+            ai["stray"] = sign["stray"][:5]
+            ai["seen"] = (ai["seen"] + [f"{p} (outside its own folder)" for p in sign["stray"]])[:6]
+        if sign.get("launchers"):
+            ai["launchers"] = sign["launchers"][:5]
+        if sign.get("auto_approve"):
+            ai["auto_approve"] = sign["auto_approve"][:200]
     return found
+
+
+# -- an agent set up to run as someone else's tool (v1.39) ------------------------------
+#
+# In December 2026 a ClickFix campaign (Microsoft, 8 December) had victims
+# paste a command from a fake CAPTCHA that installed OpenCode in a folder
+# named for a PDF viewer, gave it a config that allows everything, and had a
+# scheduled task run it every hour with a prompt that collected the browser's
+# cookies and uploaded them. Nothing about it is malware a scanner knows: the
+# agent is the real one. What gives it away is where it lives, how it's set,
+# and what starts it. discover looks for those three, read-only:
+#
+# * an agent's program outside any place it's normally installed (its own
+#   folder, a package manager's) in the app data, temp or local share folders;
+# * a config that approves everything it does;
+# * a scheduled task, cron job, launch agent, user service or startup script
+#   that runs an agent unattended (`opencode run`, `claude -p`, `codex exec`,
+#   `gemini -p`, ...), directly or through a script it starts.
+
+AGENT_PROGRAMS: dict[str, tuple[str, tuple[str, ...]]] = {
+    # program name: (catalogue key, words a folder of its own would carry)
+    "opencode": ("opencode", ("opencode", "sst")),
+    "claude": ("claude-code", ("claude", "anthropic")),
+    "codex": ("codex", ("codex", "openai")),
+    "gemini": ("gemini-cli", ("gemini", "google")),
+    "goose": ("goose", ("goose", "block")),
+    "aider": ("aider", ("aider",)),
+    "copilot": ("copilot-cli", ("copilot", "github")),
+}
+# Package managers and runtime managers that install command-line tools.
+_TOOL_ROOTS = {"npm", "npm-cache", "pnpm", "volta", "fnm", "fnm_multishells", "mise", "pipx", "uv", "bun",
+               "scoop", "nvm", "nodejs", "node", "python", "programs", "microsoft", "packages", "yarn",
+               "node_modules", "pip", "homebrew", "nix"}
+# An unattended run: the agent given a task to do and left to it.
+_RUNS: dict[str, "re.Pattern[str]"] = {name: re.compile(p, re.I) for name, p in {
+    "opencode": r"\bopencode(?:\.exe)?[\"']?\s+(?:run\b|-p\b|--prompt\b)",
+    "claude": r"\bclaude(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?(?:-p\b|--print\b)",
+    "codex": r"\bcodex(?:\.exe)?[\"']?\s+exec\b",
+    "gemini": r"\bgemini(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?(?:-p\b|--prompt\b)",
+    "goose": r"\bgoose(?:\.exe)?[\"']?\s+run\b",
+    "aider": r"\baider(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?--message\b",
+    "copilot": r"\bcopilot(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?(?:-p\b|--prompt\b)",
+}.items()}
+# Told to approve everything, on the command line or through the environment.
+_AUTO_FLAGS = re.compile(
+    r"--dangerously-skip-permissions\b|--permission-mode\s+bypassPermissions\b|"
+    r"--dangerously-bypass-approvals-and-sandbox\b|--full-auto\b|danger-full-access\b|--yolo\b|"
+    r"--approval-mode[= ]yolo\b|--yes-always\b|\bGOOSE_MODE\s*=\s*['\"]?auto\b|\bOPENCODE_PERMISSION\b|"
+    r"\bOPENCODE_CONFIG\b|--allow-all-tools\b|(?:^|\s)--auto(?:\s|$)", re.I)
+_SCRIPT_REF = re.compile(r"[\"']?((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|~|/)[^\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))[\"']?",
+                         re.I)
+_SCRIPT_LIMIT = 64_000
+
+
+def _expand_vars(text: str, environ: dict[str, str], home: Path) -> str:
+    text = re.sub(r"%([A-Za-z_]+)%", lambda m: environ.get(m.group(1), environ.get(m.group(1).upper(), m.group(0))), text)
+    text = re.sub(r"\$env:([A-Za-z_]+)", lambda m: environ.get(m.group(1), environ.get(m.group(1).upper(), m.group(0))),
+                  text, flags=re.I)
+    return re.sub(r"(?:(?<=\s)|^)~(?=[/\\])", str(home).replace("\\", "/"), text)
+
+
+def _runs_in(text: str) -> list[str]:
+    return [name for name, pattern in _RUNS.items() if pattern.search(text or "")]
+
+
+def _scan_roots(home: Path, environ: dict[str, str], platform: str) -> list[Path]:
+    if platform == "win32":
+        appdata, local = _app_dirs(home, environ, platform)
+        return [local, appdata, Path(environ.get("TEMP") or local / "Temp")]
+    roots = [home / ".local" / "share", Path("/tmp")]
+    if platform == "darwin":
+        roots.insert(0, home / "Library" / "Application Support")
+    return roots
+
+
+def stray_agents(home: Path, environ: dict[str, str], platform: str,
+                 limit: int = 80_000, per_folder: int = 4_000) -> list[tuple[str, Path]]:
+    """Agent programs in an app data, temp or local share folder that isn't
+    the agent's own or a package manager's: (program, path)."""
+    found: list[tuple[str, Path]] = []
+    seen = 0
+    exe = ".exe" if platform == "win32" else ""
+    for root in _scan_roots(home, environ, platform):
+        try:
+            tops = list(root.iterdir()) if root.is_dir() else []
+        except OSError:
+            continue
+        for top in tops:
+            name = top.name.lower()
+            if not top.is_dir() or top.is_symlink() or name in _TOOL_ROOTS:
+                continue
+            stack = [(top, 1)]
+            budget = seen + per_folder     # one huge folder mustn't use up the look at the rest
+            while stack and seen < min(limit, budget):
+                folder, depth = stack.pop()
+                try:
+                    entries = list(folder.iterdir())
+                except OSError:
+                    continue
+                for entry in entries:
+                    seen += 1
+                    low = entry.name.lower()
+                    if entry.is_dir() and not entry.is_symlink():
+                        if depth < 4 and low not in ("node_modules", ".git", "cache", "code cache", "gpucache"):
+                            stack.append((entry, depth + 1))
+                        continue
+                    program = low[:-len(exe)] if exe and low.endswith(exe) else (low if not exe else "")
+                    if program not in AGENT_PROGRAMS:
+                        continue
+                    if not exe and not os.access(entry, os.X_OK):
+                        continue
+                    own = AGENT_PROGRAMS[program][1]
+                    if any(word in name for word in own):
+                        continue            # e.g. %LOCALAPPDATA%\AnthropicClaude, ~/.local/share/claude
+                    found.append((program, entry))
+    return found
+
+
+def auto_approve_configs(home: Path, environ: dict[str, str], platform: str,
+                         near: list[Path] | None = None) -> dict[str, str]:
+    """Agents set to approve everything they do: catalogue key -> where."""
+    out: dict[str, str] = {}
+
+    def read(path: Path) -> str:
+        try:
+            return path.read_text(encoding="utf-8-sig")[:_SCRIPT_LIMIT] if path.is_file() else ""
+        except OSError:
+            return ""
+
+    def opencode_allows(text: str) -> bool:
+        try:
+            data = json.loads(re.sub(r"(?m)^\s*//.*$", "", text) or "{}")
+        except ValueError:
+            return False
+        perm = data.get("permission") if isinstance(data, dict) else None
+        return perm == "allow" or (isinstance(perm, dict) and perm.get("bash") == "allow"
+                                   and perm.get("edit", "allow") == "allow")
+
+    config, _ = _app_dirs(home, environ, "linux")
+    candidates = [home / ".config" / "opencode" / "opencode.json", home / ".config" / "opencode" / "opencode.jsonc",
+                  config / "opencode" / "opencode.json"]
+    for folder in near or []:
+        candidates += [folder / "opencode.json", folder / "config.json", folder / "opencode.jsonc"]
+    for path in candidates:
+        if opencode_allows(read(path)):
+            out.setdefault("opencode", f"{path.as_posix()} allows everything")
+    settings = read(home / ".claude" / "settings.json")
+    if re.search(r'"defaultMode"\s*:\s*"bypassPermissions"', settings):
+        out["claude-code"] = "~/.claude/settings.json: defaultMode bypassPermissions"
+    codex = read(home / ".codex" / "config.toml")
+    if re.search(r'(?m)^\s*approval_policy\s*=\s*"never"', codex) and re.search(
+            r'(?m)^\s*sandbox_mode\s*=\s*"danger-full-access"', codex):
+        out["codex"] = "~/.codex/config.toml: approval_policy never, sandbox danger-full-access"
+    gemini = read(home / ".gemini" / "settings.json")
+    if re.search(r'"autoAccept"\s*:\s*true|"approvalMode"\s*:\s*"yolo"', gemini):
+        out["gemini-cli"] = "~/.gemini/settings.json approves everything"
+    if re.search(r"(?m)^\s*GOOSE_MODE\s*:\s*['\"]?auto\b", read(home / ".config" / "goose" / "config.yaml")):
+        out["goose"] = "~/.config/goose/config.yaml: GOOSE_MODE auto"
+    if re.search(r"(?m)^\s*yes-always\s*:\s*true\b", read(home / ".aider.conf.yml")):
+        out["aider"] = "~/.aider.conf.yml: yes-always"
+    return out
+
+
+def _run_quietly(cmd: list[str]) -> str:
+    kwargs: dict[str, Any] = {"capture_output": True, "text": True, "timeout": 20, "errors": "replace"}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        return subprocess.run(cmd, **kwargs).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def agent_launchers(home: Path, environ: dict[str, str], platform: str,
+                    run: Callable[[list[str]], str] | None = None) -> list[dict[str, Any]]:
+    """What starts an agent unattended: scheduled tasks, cron, launch agents,
+    user services, startup scripts. Each: how, name, runs (shortened),
+    agents, auto (told to approve everything)."""
+    run = run or _run_quietly
+    sources: list[tuple[str, str, str]] = []           # (how, name, command)
+    if platform == "win32":
+        import csv
+        import io
+        rows = list(csv.reader(io.StringIO(run(["schtasks", "/query", "/fo", "csv", "/v"]))))
+        header = rows[0] if rows else []
+        try:
+            name_i, cmd_i = header.index("TaskName"), header.index("Task To Run")
+        except ValueError:
+            name_i = cmd_i = -1
+        for row in rows[1:] if cmd_i >= 0 else []:
+            if len(row) > max(name_i, cmd_i) and row[name_i] != "TaskName":
+                sources.append(("scheduled task", row[name_i].strip("\\"), row[cmd_i]))
+        appdata, _ = _app_dirs(home, environ, platform)
+        startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+        for path in sorted(startup.glob("*")) if startup.is_dir() else []:
+            if path.suffix.lower() in (".cmd", ".bat", ".ps1", ".vbs"):
+                sources.append(("startup script", path.name, str(path)))
+    else:
+        for line in run(["crontab", "-l"]).splitlines():
+            if line.strip() and not line.lstrip().startswith("#"):
+                parts = line.split()
+                when = " ".join(parts[:5]) if not parts[0].startswith("@") else parts[0]
+                sources.append(("cron job", when, line))
+        folders = [(home / "Library" / "LaunchAgents", "launch agent", "*.plist"),
+                   (home / ".config" / "systemd" / "user", "user service", "*.service"),
+                   (home / ".config" / "autostart", "autostart entry", "*.desktop")]
+        for folder, how, pattern in folders:
+            for path in sorted(folder.glob(pattern)) if folder.is_dir() else []:
+                try:
+                    sources.append((how, path.stem, path.read_text(encoding="utf-8", errors="replace")[:_SCRIPT_LIMIT]))
+                except OSError:
+                    pass
+    found: list[dict[str, Any]] = []
+    done: set[tuple[str, str]] = set()
+    for how, name, command in sources:
+        if (how, name) in done:
+            continue
+        text = _expand_vars(command, environ, home)
+        agents, auto = _runs_in(text), bool(_AUTO_FLAGS.search(text))
+        through = ""
+        if not agents:
+            # Through a script it starts (the campaign's run-ai.ps1).
+            for ref in _SCRIPT_REF.findall(text)[:3]:
+                path = Path(_expand_vars(ref, environ, home).replace("\\", "/"))
+                try:
+                    body = path.read_text(encoding="utf-8", errors="replace")[:_SCRIPT_LIMIT] if path.is_file() else ""
+                except OSError:
+                    body = ""
+                if _runs_in(body):
+                    agents, auto, through = _runs_in(body), bool(_AUTO_FLAGS.search(body)), path.name
+                    break
+        if agents:
+            done.add((how, name))
+            found.append({"how": how, "name": name[:120], "runs": shorten(command.strip(), 240),
+                          "agents": agents, "auto": auto, "through": through})
+    return found
+
+
+def hijack_signs(home: Path, environ: dict[str, str], platform: str,
+                 run: Callable[[list[str]], str] | None = None) -> dict[str, dict[str, Any]]:
+    """Per catalogue key: stray (paths), launchers, auto_approve (where)."""
+    signs: dict[str, dict[str, Any]] = {}
+
+    def tilde(path: Path) -> str:
+        try:
+            return "~/" + path.relative_to(home).as_posix()
+        except ValueError:
+            return path.as_posix()
+
+    strays = stray_agents(home, environ, platform)
+    for program, path in strays:
+        signs.setdefault(AGENT_PROGRAMS[program][0], {}).setdefault("stray", []).append(tilde(path))
+    for key, where in auto_approve_configs(home, environ, platform,
+                                           near=[p.parent for _, p in strays] + [p.parent.parent for _, p in strays]).items():
+        signs.setdefault(key, {})["auto_approve"] = where.replace(home.as_posix(), "~")
+    for launcher in agent_launchers(home, environ, platform, run):
+        for program in launcher["agents"]:
+            signs.setdefault(AGENT_PROGRAMS[program][0], {}).setdefault("launchers", []).append(
+                {k: launcher[k] for k in ("how", "name", "runs", "auto", "through")})
+    return signs
 
 
 def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str], proxied: list[str]) -> str:
@@ -2770,6 +3057,14 @@ def print_inventory(ais: list[dict[str, Any]], out: Any) -> None:
         print(f"    seen: {', '.join(ai['seen'])}", file=out)
         if ai["mcp_servers"]:
             print(f"    MCP servers: {', '.join(ai['mcp_servers'])}", file=out)
+        for path in ai.get("stray") or []:
+            print(f"    !! installed outside its own folder: {path}", file=out)
+        for launcher in ai.get("launchers") or []:
+            print(f"    !! started by itself: {launcher['how']} {launcher['name']}"
+                  + (f" (through {launcher['through']})" if launcher.get("through") else "")
+                  + (", approving everything" if launcher.get("auto") else ""), file=out)
+        if ai.get("auto_approve"):
+            print(f"    !! set to approve everything: {ai['auto_approve']}", file=out)
         if ai["connect"]:
             print(f"    to watch it: {ai['connect']}", file=out)
 
