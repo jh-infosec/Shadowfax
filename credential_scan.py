@@ -123,7 +123,8 @@ def _hosts(text: str) -> list[str]:
 
 # Reading a file from the shell: what counts as "reading" a store.
 _READERS = re.compile(r"\b(?:cat|less|more|head|tail|bat|batcat|strings|xxd|od|base64|gpg\s+-d|jq|yq|grep|rg|awk|sed"
-                      r"|sqlite3|cp|scp|rsync|tar|zip|7z|curl|nc|type|Get-Content|gc|Copy-Item|python3?|node)\b"
+                      r"|sqlite3|cp|scp|rsync|tar|zip|7z|curl|nc|type|Get-Content|gc|Copy-Item|python3?|node"
+                      r"|copy|xcopy|robocopy|move|mv|Move-Item|esentutl|Compress-Archive|ditto)\b"
                       r"|<\s*[\"']?[~/$%A-Za-z]", re.I)
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 
@@ -199,7 +200,48 @@ def command_findings(command: str) -> list[Finding]:
                 end = text.find(" ", m.end())
                 where = text[start:end if end > 0 else len(text)].strip("'\"<>;|&")
                 out.append(Finding(HIGH, label, techniques, f"read {label} ({where[:160]})"))
+    if not any(f.store in ("a browser's cookies", "a browser's saved passwords") for f in out):
+        for f in browser_findings(command):
+            if f.store not in seen:
+                seen.add(f.store)
+                out.append(f)
     return out
+
+
+# v1.39.1, from a field test: a browser's profile copied whole (cookies,
+# passwords and all), its cookies looked for by name, or a folder and the
+# file name given apart (robocopy SRC DST Cookies).
+_BROWSER_PROFILE = re.compile(
+    r"(?:\.config/(?:google-chrome(?:-beta|-unstable)?|chromium|microsoft-edge|BraveSoftware/Brave-Browser|vivaldi)|"
+    r"Google/Chrome(?: Beta| SxS)?/User Data|Microsoft/Edge/User Data|"
+    r"BraveSoftware/Brave-Browser/User Data|Opera Software/Opera Stable|Vivaldi/User Data|"
+    r"Application Support/(?:Google/Chrome|Microsoft Edge|Arc/User Data)|\.mozilla/firefox|Mozilla/Firefox/Profiles"
+    r"|Firefox/Profiles)(?:/[^/\s\"';|&]+(?: [0-9]+)?)?/?(?=[\s\"';|&)]|$)", re.I)
+_BROWSER_ANYWHERE = re.compile(r"google-chrome|\.config/chromium|Google/Chrome|Microsoft/Edge|microsoft-edge|BraveSoftware|"
+                               r"Opera Software|Vivaldi|\.mozilla/firefox|Firefox/Profiles|Arc/User Data", re.I)
+_COOKIE_NAME = re.compile(r"(?:^|[\s\"'/=*])(?:Cookies|cookies\.sqlite|Login Data|logins\.json|key4\.db)(?=[\s\"';|&)*]|$)")
+_FIND_BY_NAME = re.compile(r"(?:-Filter|-Include|-i?name|/s\s+/b|/s)\s+[\"']?\*?(?:Cookies|cookies\.sqlite|Login Data|"
+                           r"logins\.json)\b", re.I)
+
+
+def browser_findings(command: str) -> list[Finding]:
+    """The ways past the cookie store's path pattern a field test found."""
+    text = _norm(command)
+    if not _READERS.search(text):
+        return []
+    if _FIND_BY_NAME.search(text):
+        return [Finding(HIGH, "a browser's cookies", ("T1539",),
+                        "looked for a browser's cookie or password files by name to copy them")]
+    m = _BROWSER_PROFILE.search(text)
+    if m and re.search(r"\b(?:cp|copy|xcopy|robocopy|rsync|scp|tar|zip|7z|Copy-Item|Compress-Archive|ditto|mv|move)\b",
+                       text, re.I):
+        return [Finding(HIGH, "a browser's whole profile", ("T1539", "T1555.003"),
+                        f"copied a browser's whole profile ({m.group(0).strip()[:120]}): its cookies and saved "
+                        "passwords go with it")]
+    if _BROWSER_ANYWHERE.search(text) and _COOKIE_NAME.search(text):
+        return [Finding(HIGH, "a browser's cookies", ("T1539",),
+                        "copied a browser's cookie or password files (the folder and the file named apart)")]
+    return []
 
 
 def sweep_finding(stores: list[str]) -> Finding:

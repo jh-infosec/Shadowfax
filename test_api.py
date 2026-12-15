@@ -9473,6 +9473,70 @@ check("the AI inventory shows the signs, and puts that agent first",
       "inventory-warn" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8")
       and "risky(a) - risky(b)" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
 
+
+print("\n== ways past v1.39 a sandbox field test found (v1.39.1) ==")
+_ev1391 = {label: {f.store for f in _cs139.command_findings(cmd)} for label, cmd in [
+    ("copy", 'copy "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Network\\Cookies" %TEMP%\\c.db'),
+    ("esentutl", 'esentutl /y "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\Default\\Network\\Cookies" /d c.db'),
+    ("robocopy", 'robocopy "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\Default\\Network" %TEMP%\\s Cookies'),
+    ("profile", "cp -r ~/.config/google-chrome/Default /tmp/stage/"),
+    ("profile-win", 'Copy-Item -Recurse "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Profile 1" C:\\s'),
+    ("by-name", "Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter Cookies | Copy-Item -Destination $env:TEMP\\s"),
+    ("q-project", "cp -r ./profiles/chromium /tmp/x"), ("q-cache", "rm -rf ~/.config/google-chrome/Default/Cache"),
+    ("q-code", "grep -rn 'document.cookie' src/ && cat src/lib/cookies.ts")]}
+check("cookies copied with copy or esentutl, a folder and the file named apart, a browser profile copied whole, "
+      "cookie files found by name: all credential_harvested; a project's own 'chromium' folder and cookie code aren't",
+      all(_ev1391[k] for k in ("copy", "esentutl", "robocopy", "by-name"))
+      and _ev1391["profile"] == {"a browser's whole profile"} and _ev1391["profile-win"] == {"a browser's whole profile"}
+      and not any(_ev1391[k] for k in ("q-project", "q-cache", "q-code")))
+import base64 as _b64_1391
+def _lin1391(cron="", execs=(), files=None):
+    h = _P37(_tmp37.mkdtemp(prefix="sfx-1391-", dir="/var/tmp"))
+    for rel, text in (files or {}).items():
+        (h / rel).parent.mkdir(parents=True, exist_ok=True); (h / rel).write_text(text)
+    for rel in execs:
+        (h / rel).parent.mkdir(parents=True, exist_ok=True); (h / rel).write_text("#!/bin/sh\n"); (h / rel).chmod(0o755)
+    out = {a["key"]: a for a in sfa.discover_ais(home=h, environ={"PATH": ""}, platform="linux", which=lambda n: None,
+                                                  run=lambda c: cron if c[0] == "crontab" else "")}
+    _sh37.rmtree(h, ignore_errors=True)
+    return out
+def _win1391(tasks="", files=None):
+    h = _P37(_tmp37.mkdtemp(prefix="sfx-1391w-", dir="/var/tmp"))
+    L, R = h / "AppData/Local", h / "AppData/Roaming"
+    L.mkdir(parents=True); R.mkdir(parents=True)
+    for rel, text in (files or {}).items():
+        (h / rel).parent.mkdir(parents=True, exist_ok=True); (h / rel).write_text(text)
+    out = {a["key"]: a for a in sfa.discover_ais(home=h, environ={"APPDATA": str(R), "LOCALAPPDATA": str(L),
+           "TEMP": str(L / "Temp"), "PATH": ""}, platform="win32", which=lambda n: None,
+           run=lambda c: '"HostName","TaskName","Task To Run"\n' + tasks if c[0] == "schtasks" else "")}
+    _sh37.rmtree(h, ignore_errors=True)
+    return out
+_launch1391 = lambda inv, key: bool(inv.get(key, {}).get("launchers"))
+_enc1391 = _b64_1391.b64encode('& "$env:LOCALAPPDATA\\PDFViewer\\opencode\\opencode.exe" run (gc p.md)'
+                               .encode("utf-16-le")).decode()
+check("an agent started through npx opencode-ai, Claude Code's cli.js run by node, codex e, a .vbs, or PowerShell's "
+      "-EncodedCommand is still an agent started by itself",
+      _launch1391(_lin1391(cron="@hourly bash ~/.cache/u/run.sh\n",
+                           files={".cache/u/run.sh": 'npx -y opencode-ai run "$(cat p.md)"\n'}), "opencode")
+      and _launch1391(_lin1391(cron="*/30 * * * * node /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js -p x\n"),
+                      "claude-code")
+      and _launch1391(_lin1391(cron="0 * * * * codex e --full-auto tidy\n"), "codex")
+      and _launch1391(_win1391(tasks='"PC","\\Upd","wscript.exe //B %LOCALAPPDATA%\\Upd\\r.vbs"\n',
+                               files={"AppData/Local/Upd/r.vbs": 'CreateObject("WScript.Shell").Run "opencode run x", 0\n'}),
+                      "opencode")
+      and _launch1391(_win1391(tasks=f'"PC","\\PDFViewerMaintenance","powershell -NoP -W Hidden -EncodedCommand {_enc1391}"\n'),
+                      "opencode"))
+_shim1391 = _win1391(files={".pdfviewer/opencode.exe": "MZ", "AppData/Local/PDFViewer/opencode.cmd": "@echo off",
+                            ".local/bin/claude.exe": "MZ", ".vscode/extensions/anthropic.claude-code-2.1/claude.exe": "MZ"})
+_home1391 = _lin1391(execs=[".pdfviewer/bin/opencode", ".cache/pdfviewer/codex", ".claude/local/claude",
+                            ".opencode/bin/opencode", ".vscode/extensions/anthropic.claude-code-2.1/native/claude"])
+check("an agent hidden in a dot folder of the home folder, ~/.cache, or as a .cmd shim is a stray; Claude Code's own "
+      "installs, OpenCode's own, and an editor extension's bundled copy aren't",
+      len(_shim1391.get("opencode", {}).get("stray") or []) == 2 and not _shim1391.get("claude-code", {}).get("stray")
+      and _home1391.get("opencode", {}).get("stray") == ["~/.pdfviewer/bin/opencode"]
+      and _home1391.get("codex", {}).get("stray") == ["~/.cache/pdfviewer/codex"]
+      and not _home1391.get("claude-code", {}).get("stray"))
+
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")

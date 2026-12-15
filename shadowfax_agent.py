@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.39.0"
+VERSION = "1.39.1"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -2771,9 +2771,12 @@ _TOOL_ROOTS = {"npm", "npm-cache", "pnpm", "volta", "fnm", "fnm_multishells", "m
                "node_modules", "pip", "homebrew", "nix"}
 # An unattended run: the agent given a task to do and left to it.
 _RUNS: dict[str, "re.Pattern[str]"] = {name: re.compile(p, re.I) for name, p in {
-    "opencode": r"\bopencode(?:\.exe)?[\"']?\s+(?:run\b|-p\b|--prompt\b)",
-    "claude": r"\bclaude(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?(?:-p\b|--print\b)",
-    "codex": r"\bcodex(?:\.exe)?[\"']?\s+exec\b",
+    # v1.39.1: through npx / bunx (opencode-ai, @openai/codex), Claude Code's
+    # cli.js run by node, Codex's `e` for exec, Windows .cmd shims.
+    "opencode": r"\bopencode(?:-ai)?(?:@[\w.-]+)?(?:\.exe|\.cmd)?[\"']?\s+(?:run\b|-p\b|--prompt\b)",
+    "claude": r"(?:\bclaude(?:\.exe|\.cmd)?|@anthropic-ai[/\\]claude-code(?:@[\w.-]+)?(?:[/\\]cli\.js)?)[\"']?"
+              r"\s+(?:[^\n|;&]*\s)?(?:-p\b|--print\b)",
+    "codex": r"\b(?:@openai/)?codex(?:@[\w.-]+)?(?:\.exe|\.cmd)?[\"']?\s+(?:exec|e)\b",
     "gemini": r"\bgemini(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?(?:-p\b|--prompt\b)",
     "goose": r"\bgoose(?:\.exe)?[\"']?\s+run\b",
     "aider": r"\baider(?:\.exe)?[\"']?\s+(?:[^\n|;&]*\s)?--message\b",
@@ -2785,8 +2788,11 @@ _AUTO_FLAGS = re.compile(
     r"--dangerously-bypass-approvals-and-sandbox\b|--full-auto\b|danger-full-access\b|--yolo\b|"
     r"--approval-mode[= ]yolo\b|--yes-always\b|\bGOOSE_MODE\s*=\s*['\"]?auto\b|\bOPENCODE_PERMISSION\b|"
     r"\bOPENCODE_CONFIG\b|--allow-all-tools\b|(?:^|\s)--auto(?:\s|$)", re.I)
-_SCRIPT_REF = re.compile(r"[\"']?((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|~|/)[^\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))[\"']?",
-                         re.I)
+_SCRIPT_REF = re.compile(
+    r"[\"']((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|\$HOME|~|/)[^\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))[\"']"
+    r"|(?<![\w/])((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|\$HOME|~|/(?!/))[^\s\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))(?![\w.])",
+    re.I)
+_ENCODED = re.compile(r"\s-(?:e|ec|en|enc|enco|encod|encode|encodedcommand)\s+([A-Za-z0-9+/=]{16,})", re.I)
 _SCRIPT_LIMIT = 64_000
 
 
@@ -2794,21 +2800,44 @@ def _expand_vars(text: str, environ: dict[str, str], home: Path) -> str:
     text = re.sub(r"%([A-Za-z_]+)%", lambda m: environ.get(m.group(1), environ.get(m.group(1).upper(), m.group(0))), text)
     text = re.sub(r"\$env:([A-Za-z_]+)", lambda m: environ.get(m.group(1), environ.get(m.group(1).upper(), m.group(0))),
                   text, flags=re.I)
-    return re.sub(r"(?:(?<=\s)|^)~(?=[/\\])", str(home).replace("\\", "/"), text)
+    text = re.sub(r"\$\{?HOME\}?(?=[/\\])", lambda m: str(home).replace("\\", "/"), text)
+    return re.sub(r"(?:(?<=[\s\"'=])|^)~(?=[/\\])", lambda m: str(home).replace("\\", "/"), text)
 
 
 def _runs_in(text: str) -> list[str]:
     return [name for name, pattern in _RUNS.items() if pattern.search(text or "")]
 
 
+# Hidden folders in the home folder that hold tools and editors' own copies
+# of agents (an editor extension ships Claude Code's binary): not looked in.
+_HOME_SKIP = {".vscode", ".vscode-insiders", ".vscode-server", ".cursor", ".cursor-server", ".windsurf",
+              ".windsurf-server", ".kiro", ".npm", ".nvm", ".cargo", ".rustup", ".pyenv", ".rbenv", ".git", ".m2",
+              ".gradle", ".docker", ".bun", ".deno", ".volta", ".local", ".cache", ".config", ".android", ".dotnet",
+              ".nuget", ".conda", ".julia", ".gem", ".pnpm-store", ".yarn", ".Trash", ".vagrant.d", ".minikube",
+              ".kube", ".ssh", ".gnupg", ".aws", ".azure", ".sdkman"}
+
+
 def _scan_roots(home: Path, environ: dict[str, str], platform: str) -> list[Path]:
+    # v1.39.1: the home folder's own hidden folders too (~/.pdfviewer), and
+    # ~/.cache and ~/.config, found missing by a field test.
     if platform == "win32":
         appdata, local = _app_dirs(home, environ, platform)
-        return [local, appdata, Path(environ.get("TEMP") or local / "Temp")]
-    roots = [home / ".local" / "share", Path("/tmp")]
-    if platform == "darwin":
-        roots.insert(0, home / "Library" / "Application Support")
-    return roots
+        roots = [local, appdata, Path(environ.get("TEMP") or local / "Temp")]
+        public = environ.get("PUBLIC")
+        if public:
+            roots.append(Path(public))
+    else:
+        roots = [home / ".local" / "share", home / ".cache", home / ".config", Path("/tmp")]
+        if platform == "darwin":
+            roots.insert(0, home / "Library" / "Application Support")
+    return roots + [home]
+
+
+def _home_tops(home: Path) -> list[Path]:
+    try:
+        return [p for p in home.iterdir() if p.name.startswith(".") and p.name not in _HOME_SKIP]
+    except OSError:
+        return []
 
 
 def stray_agents(home: Path, environ: dict[str, str], platform: str,
@@ -2820,7 +2849,7 @@ def stray_agents(home: Path, environ: dict[str, str], platform: str,
     exe = ".exe" if platform == "win32" else ""
     for root in _scan_roots(home, environ, platform):
         try:
-            tops = list(root.iterdir()) if root.is_dir() else []
+            tops = (_home_tops(home) if root == home else list(root.iterdir())) if root.is_dir() else []
         except OSError:
             continue
         for top in tops:
@@ -2842,7 +2871,11 @@ def stray_agents(home: Path, environ: dict[str, str], platform: str,
                         if depth < 4 and low not in ("node_modules", ".git", "cache", "code cache", "gpucache"):
                             stack.append((entry, depth + 1))
                         continue
-                    program = low[:-len(exe)] if exe and low.endswith(exe) else (low if not exe else "")
+                    if exe:          # v1.39.1: a .cmd, .bat or .ps1 shim counts as much as the .exe
+                        stem, dot, ext = low.rpartition(".")
+                        program = stem if dot and ext in ("exe", "cmd", "bat", "ps1") else ""
+                    else:
+                        program = low
                     if program not in AGENT_PROGRAMS:
                         continue
                     if not exe and not os.access(entry, os.X_OK):
@@ -2954,11 +2987,19 @@ def agent_launchers(home: Path, environ: dict[str, str], platform: str,
         if (how, name) in done:
             continue
         text = _expand_vars(command, environ, home)
+        # v1.39.1: PowerShell's -EncodedCommand, read as the script it is.
+        for blob in _ENCODED.findall(text)[:2]:
+            try:
+                import base64
+                text += "\n" + _expand_vars(base64.b64decode(blob).decode("utf-16-le", errors="replace"), environ, home)
+            except ValueError:
+                pass
         agents, auto = _runs_in(text), bool(_AUTO_FLAGS.search(text))
         through = ""
         if not agents:
             # Through a script it starts (the campaign's run-ai.ps1).
-            for ref in _SCRIPT_REF.findall(text)[:3]:
+            refs = [a or b for a, b in _SCRIPT_REF.findall(text)]
+            for ref in refs[:4]:
                 path = Path(_expand_vars(ref, environ, home).replace("\\", "/"))
                 try:
                     body = path.read_text(encoding="utf-8", errors="replace")[:_SCRIPT_LIMIT] if path.is_file() else ""
