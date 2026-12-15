@@ -1,5 +1,31 @@
 # Changelog
 
+## Version 1.39.1
+
+Fixes from a sandbox field test of 1.39. The earlier field tests (v1.30 and
+v1.33 scenarios) all still hold; these are the ways past the new checks it
+found, 11 of 24, all caught now.
+
+### Fixed
+
+- **Browser cookies taken other ways:** with `copy`, `xcopy`, `robocopy`
+  (the folder and the file named apart), `esentutl` (which stealers use to
+  copy a locked cookie file), a whole browser profile copied or zipped, or
+  the files looked for by name (`Get-ChildItem -Filter Cookies`,
+  `find -name cookies.sqlite`). A project's own folder that happens to be
+  called `chromium` isn't a browser profile.
+- **An agent started by itself other ways:** through `npx opencode-ai run`
+  or `bunx`, Claude Code's `cli.js` run by node, `codex e` (exec's short
+  form), a `.vbs` a scheduled task runs, or PowerShell's `-EncodedCommand`,
+  which is now decoded and read. Script paths are read properly when the
+  task gives options first (`wscript.exe //B ...`).
+- **An agent hidden somewhere discover didn't look:** a hidden folder in the
+  home folder (`~/.pdfviewer`, `%USERPROFILE%\.pdfviewer`), `~/.cache` and
+  `~/.config`, the Public folder on Windows, or as a `.cmd`, `.bat` or
+  `.ps1` shim instead of the `.exe`. Editors' own folders (an extension
+  ships Claude Code's binary), Claude Code's and OpenCode's own installs and
+  package managers' folders still aren't strays.
+
 ## Version 1.39.0
 
 An agent turned into someone else's tool.
