@@ -9628,6 +9628,29 @@ check("the AI inventory shows them for that computer",
       len(_inv140.get("exposed") or []) == 3 and len(_inv140.get("outdated") or []) == 3
       and "MCP on this computer" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
 
+
+print("\n== the overview strip (v1.41) ==")
+_ov141 = client.get("/overview").json()
+_al141 = [a for a in client.get("/alerts", params={"limit": 100000}).json()]
+_open141 = [a for a in _al141 if not a["acknowledged"] and a["category"] != "undeclared_agent"]
+_busy141 = _ov141["busiest"]
+check("GET /overview: 24 hourly buckets by severity, open counts that leave out acknowledged alerts and building "
+      "blocks, the busiest agents worst first, the incidents and the computers' AI",
+      len(_ov141["buckets"]) == 24 and set(_ov141["buckets"][0]) >= {"start", "critical", "high", "medium", "low"}
+      and sum(_ov141["open"].values()) == len(_open141) and 1 <= len(_busy141) <= 5
+      and [_app_sev141 for _app_sev141 in [b["worst"] for b in _busy141]] == sorted(
+          [b["worst"] for b in _busy141], key=lambda s: ["critical", "high", "medium", "low", "info"].index(s))
+      and _ov141["incidents"]["count"] == len(client.get("/incidents").json())
+      and set(_ov141["computers"]) == {"count", "unwatched", "hijacked", "exposed", "outdated"}
+      and _ov141["computers"]["count"] >= 1 and _ov141["computers"]["exposed"] == 3
+      and _ov141["computers"]["outdated"] == 3
+      and TestClient(app).get("/overview").status_code == 401 and client.get("/overview?hours=0").status_code == 422)
+_fam141 = (_root131 / "frontend/src/constants.js").read_text(encoding="utf-8")
+_famcats141 = set(re.findall(r'"([a-z_]+)"', _fam141.split("CATEGORY_FAMILIES")[1]))
+check("every one of the detectors' categories is in a family of the category filter, and only once",
+      set(_detectors.NATIVE_CATEGORIES) <= _famcats141
+      and all(_fam141.split("CATEGORY_FAMILIES")[1].count(f'"{c}"') == 1 for c in _detectors.NATIVE_CATEGORIES))
+
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")

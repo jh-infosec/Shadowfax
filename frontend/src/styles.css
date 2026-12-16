@@ -1483,3 +1483,40 @@ html, body, #root { height: 100%; }
   background: var(--crit); color: #0b0f17; font: 700 10px/14px var(--mono); text-align: center; }
 .inventory-warn.soft { color: var(--med); }
 .inventory-warn.soft::before { background: var(--med); }
+
+/* v1.41: the overview strip. */
+.overview { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: var(--s4); flex-shrink: 0; }
+.ov-card { padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); min-width: 0;
+  text-align: left; color: inherit; font: inherit; }
+button.ov-card { cursor: pointer; border: 1px solid var(--hair); }
+button.ov-card:hover { border-color: var(--hair-strong); background: rgba(77, 141, 255, 0.05); }
+button.ov-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ov-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.ov-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.ov-meta { font-size: 11.5px; color: var(--muted-2); }
+.ov-chart { width: 100%; height: 56px; display: block; }
+.ov-zero { fill: var(--hair-strong); }
+.ov-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--muted-2); margin-top: -4px; }
+.ov-levels { display: flex; gap: var(--s3); flex-wrap: wrap; }
+.ov-level { background: none; border: none; padding: 0; color: var(--text); font: 12px var(--mono); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; }
+.ov-level:hover { color: #ffffff; text-decoration: underline; }
+.ov-level.zero { color: var(--muted-2); }
+.ov-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.ov-list li { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.ov-actor { background: none; border: none; padding: 0; font: 12.5px var(--mono); cursor: pointer; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; flex: 1; }
+.ov-count { font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ov-big { font: 600 30px/1 var(--mono); color: #ffffff; font-variant-numeric: tabular-nums; }
+.ov-unit { font-size: 12px; font-weight: 400; color: var(--muted); }
+.ov-note { font-size: 12px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.ov-bad { color: #f3a5a9; }
+.ov-computers.warn { border-color: rgba(239, 74, 82, 0.45); }
+.ov-empty { font-size: 12px; color: var(--muted-2); }
+@media (max-width: 1280px) { .overview { grid-template-columns: 1fr 1fr; } }
+/* The category filter's families. */
+.fb-family + .fb-family { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--hair); }
+.fb-family-head { font-weight: 600; color: var(--text); }
+.fb-family-count { margin-left: auto; font: 11px var(--mono); color: var(--muted-2); }
+.fb-family-item { padding-left: 22px; }

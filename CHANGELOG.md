@@ -1,5 +1,26 @@
 # Changelog
 
+## Version 1.41.0
+
+The overview strip.
+
+### Added
+
+- **An overview strip** above the question box: open alerts over the last 24
+  hours by severity, hour by hour (a severity under the chart filters the
+  table to it); the five agents with the most open alerts, worst first (one
+  opens that agent); the incidents, with the riskiest one's summary (opens
+  the incidents); and the AI on your computers, in red when one is set up as
+  someone else's tool or has an MCP server open to the network (opens the AI
+  inventory). It doesn't follow the table's filters. Open means not
+  acknowledged and not muted, without building blocks. `GET /overview`
+  serves it.
+- **The category filter in families**: secrets and credentials, ways in and
+  staying in, data leaving, instructions and injection, tools, MCP and
+  plugins, the agent's own setup, outside what it was given, damage and
+  false results, sign-ins and accounts, known bad, Shadowfax itself, and
+  Other for what other tools report. A family's own box ticks all of it.
+
 ## Version 1.40.0
 
 MCP servers open to the network.

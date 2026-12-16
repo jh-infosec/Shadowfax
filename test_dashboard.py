@@ -295,6 +295,45 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           blocks_before == 0 and blocks_shown > 0 and "building block" in page.inner_text(".table-toolbar"),
           f"{blocks_before} before, {blocks_shown} shown")
 
+    # v1.41: the overview strip: four panels, each opening what it sums up,
+    # and the category filter in families.
+    page.wait_for_selector(".overview .ov-card", timeout=10000)
+    cards = page.locator(".overview .ov-card").count()
+    bars = page.locator(".ov-chart rect[style]").count()
+    first = page.locator(".ov-busiest .ov-actor").first.inner_text().strip()
+    page.locator(".ov-busiest .ov-actor").first.click()
+    page.wait_for_selector(".drawer .drawer-actor", timeout=10000)
+    opened = page.inner_text(".drawer .drawer-actor").strip()
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    page.click(".ov-incidents")
+    page.wait_for_selector(".drawer .incident-row", timeout=10000)
+    incidents_open = page.locator(".drawer .incident-row").count() > 0
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("the overview strip shows the last 24 hours by severity, the busiest agents, the incidents and the computers' "
+          "AI; an agent there opens that agent, the incidents panel opens the incidents",
+          cards == 4 and bars > 0 and first and opened == first and incidents_open,
+          f"{cards} cards, {bars} bars, {first!r} -> {opened!r}")
+    page.click(".ov-level:has-text('critical')")
+    page.wait_for_timeout(1200)
+    sevs = {s.strip().lower() for s in page.locator(".table-wrap tbody tr .sev-pill").all_inner_texts()}
+    page.click(".clear-link")
+    page.wait_for_timeout(1200)
+    check("a severity under the chart filters the table to it", sevs == {"critical"}, str(sevs))
+    page.click(".fb-pop button:has-text('Category')")
+    page.wait_for_timeout(300)
+    heads = [h.strip() for h in page.locator(".fb-family-head").all_inner_texts()]
+    page.locator(".fb-family-head", has_text="Secrets and credentials").locator("input").check()
+    page.wait_for_timeout(1200)
+    cats = {c.strip() for c in page.locator(".table-wrap tbody tr td:nth-child(2)").all_inner_texts()}
+    page.keyboard.press("Escape")
+    page.click(".clear-link")
+    page.wait_for_timeout(1200)
+    check("the category filter is grouped into families, and a family's box ticks all of it",
+          any(h.startswith("Secrets and credentials") for h in heads) and len(heads) >= 4
+          and cats and cats <= {"credential_harvested", "secret_exposed", "secret_saved", "session_token_reuse",
+                                "canary_triggered"}, f"{heads[:4]} -> {sorted(cats)[:4]}")
     # v1.38: the AI inventory, empty on a fresh server, says how to fill it.
     page.click(".inventory-btn")
     page.wait_for_selector(".inventory-drawer", timeout=10000)

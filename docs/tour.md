@@ -36,6 +36,18 @@ button each for severity, actor and category that says what it's set to and
 opens a list, then "show muted"), and the table in a panel with a toolbar
 saying how many alerts it holds. Every gap is a step of one spacing scale.
 
+**The overview strip** (v1.41), above the question box, says how things
+stand whatever the table is filtered to: open alerts over the last 24 hours
+by severity (a severity under the chart filters the table to it), the five
+agents with the most open alerts (one opens that agent), the incidents with
+the riskiest one's summary (it opens the incidents), and the AI on your
+computers, red when one is set up as someone else's tool or has an MCP
+server open to the network (it opens the AI inventory). Open means not
+acknowledged and not muted; building blocks are left out. The category
+filter groups the detectors' categories in families (secrets and
+credentials, ways in and staying in, data leaving, ...), and a family's own
+box ticks all of it.
+
 **The alert table,** one line per alert since v1.31: its severity, what it
 is, the agent (a click opens the agent), the target, what happened, its ATT&CK
 or ATLAS technique, and when. Explain, notes, acknowledge and mute sit at the

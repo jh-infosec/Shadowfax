@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { SEVERITIES, ACTOR_TYPES, SEVERITY_COLOUR } from "../constants.js";
+import { SEVERITIES, ACTOR_TYPES, SEVERITY_COLOUR, CATEGORY_FAMILIES } from "../constants.js";
 import Icon from "./icons.jsx";
 
 // The filter bar above the table (v1.33), the way Elastic puts its filters:
@@ -47,6 +47,17 @@ export default function FilterBar({ filters, onFiltersChange, categories, showMu
     set.has(value) ? set.delete(value) : set.add(value);
     onFiltersChange({ ...filters, [group]: set });
   };
+  const setFamily = (cats, on) => {
+    const set = new Set(filters.category);
+    cats.forEach((c) => (on ? set.add(c) : set.delete(c)));
+    onFiltersChange({ ...filters, category: set });
+  };
+  const families = (cats) => {
+    const known = new Set(CATEGORY_FAMILIES.flatMap(([, members]) => members));
+    const out = CATEGORY_FAMILIES.map(([name, members]) => [name, members.filter((c) => cats.includes(c))]);
+    out.push(["Other", cats.filter((c) => !known.has(c))]);
+    return out.filter(([, members]) => members.length > 0);
+  };
   const reset = () => onFiltersChange({
     severity: new Set(SEVERITIES), actorType: new Set(ACTOR_TYPES), category: new Set(), search: "",
   });
@@ -86,12 +97,27 @@ export default function FilterBar({ filters, onFiltersChange, categories, showMu
                onChange={(e) => setCatQuery(e.target.value)} aria-label="Find a category" />
         <div className="fb-list">
           {categories.length === 0 && <div className="fb-empty">none yet</div>}
-          {shownCats.map((c) => (
-            <label className="check-row" key={c}>
-              <input type="checkbox" checked={filters.category.has(c)} onChange={() => toggle("category", c)} />
-              {c.replace(/_/g, " ")}
-            </label>
-          ))}
+          {/* v1.41: grouped by family; a family's own box ticks all of it. */}
+          {families(shownCats).map(([family, cats]) => {
+            const ticked = cats.filter((c) => filters.category.has(c)).length;
+            return (
+              <div className="fb-family" key={family}>
+                <label className="check-row fb-family-head">
+                  <input type="checkbox" checked={ticked === cats.length}
+                         ref={(el) => { if (el) el.indeterminate = ticked > 0 && ticked < cats.length; }}
+                         onChange={() => setFamily(cats, ticked !== cats.length)} />
+                  {family}
+                  <span className="fb-family-count">{cats.length}</span>
+                </label>
+                {cats.map((c) => (
+                  <label className="check-row fb-family-item" key={c}>
+                    <input type="checkbox" checked={filters.category.has(c)} onChange={() => toggle("category", c)} />
+                    {c.replace(/_/g, " ")}
+                  </label>
+                ))}
+              </div>
+            );
+          })}
         </div>
         <div className="fb-note">None ticked shows every category.</div>
       </Popover>
