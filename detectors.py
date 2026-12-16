@@ -129,6 +129,10 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.39: an AI agent set up to run as someone else's tool: installed in
     # a strange folder, approving everything, started by a scheduled task.
     "agent_hijacked",
+    # v1.40: an MCP server listening on the network, not just its computer;
+    # an MCP tool installed at a version with a published hole.
+    "mcp_exposed",
+    "mcp_vulnerable",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -851,6 +855,56 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             alerts.append(_mk_alert(e, sev, "agent_hijacked", what, discriminator=f"{key[0]}|{key[1]}|{sev}",
                                     technique_ids=sorted(set(techniques)),
                                     evidence="\n".join(stray + [str(x.get("runs") or "")[:240] for x in launchers])[:600]))
+
+    # v1.40: what the connector's discover found about MCP servers on the
+    # computer: listening on the network, or installed at a version with a
+    # published hole. Once per (computer, port) and (computer, package,
+    # version).
+    risk_reported: set[tuple[str, ...]] = set()
+
+    def watch_mcp_risks(e: dict, meta: dict) -> None:
+        host = str(meta.get("host") or e.get("target") or "a computer")[:120]
+        exposed = meta.get("exposed") if isinstance(meta.get("exposed"), list) else []
+        for r in [x for x in exposed if isinstance(x, dict)][:20]:
+            try:
+                port = int(r.get("port"))
+            except (TypeError, ValueError):
+                continue
+            key = (host, "port", str(port))
+            if key in risk_reported:
+                continue
+            risk_reported.add(key)
+            addr = str(r.get("address") or "0.0.0.0")[:60]
+            command = str(r.get("command") or "")[:200]
+            if r.get("inspector"):
+                sev, what = "critical", (
+                    f"the MCP Inspector on {host} is listening on the network ({addr}:{port}), not just that "
+                    f"computer. Its proxy starts whatever command it's asked to start, so anyone who can reach that "
+                    f"port can run programs there. Bind it to 127.0.0.1 and keep its session token on")
+            else:
+                name = str(r.get("server") or "")[:64]
+                label = f"the MCP server '{name}'" if name else "an MCP server"
+                sev, what = "high", (
+                    f"{label} on {host} is listening on the network ({addr}:{port}), not just that computer: anyone "
+                    f"who can reach it can call its tools, and attackers' agents find exposed MCP servers within "
+                    f"minutes (AWS, December 2026). Bind it to 127.0.0.1, or put sign-in in front of it")
+            alerts.append(_mk_alert(e, sev, "mcp_exposed", what, discriminator=f"{host}|{port}",
+                                    technique_ids=["T1190", "T1133"], evidence=command or None))
+        outdated = meta.get("outdated") if isinstance(meta.get("outdated"), list) else []
+        for r in [x for x in outdated if isinstance(x, dict)][:20]:
+            package = str(r.get("package") or "?")[:80]
+            version = str(r.get("version") or "?")[:40]
+            key = (host, "pkg", package, version)
+            if key in risk_reported:
+                continue
+            risk_reported.add(key)
+            sev = str(r.get("severity") or "medium")
+            sev = sev if sev in ("high", "medium") else "medium"
+            issue = str(r.get("issue") or "a version with a published hole")[:300]
+            alerts.append(_mk_alert(
+                e, sev, "mcp_vulnerable", f"{package} {version} is installed on {host} ({str(r.get('where') or '')[:120]}): "
+                f"{issue}", discriminator=f"{host}|{package}|{version}",
+                technique_ids=["T1528"] if package == "mcp-remote" else ["T1203"]))
 
     def watch_mcp_call(e: dict, meta: dict) -> None:
         tool = str(meta.get("tool") or "")
@@ -1666,6 +1720,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if e["event_type"] == "ai_inventory":               # v1.38
             watch_inventory(e, meta)
             watch_hijack(e, meta)                            # v1.39
+            watch_mcp_risks(e, meta)                         # v1.40
             continue
         if e["event_type"] == "reporting_stopped":
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",

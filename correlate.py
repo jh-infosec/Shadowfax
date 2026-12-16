@@ -79,6 +79,8 @@ _CATEGORY_PHRASE = {
     "unread_code_run": "code run unread",
     "ai_unwatched": "an AI installed where Shadowfax can't see it",
     "agent_hijacked": "an AI agent set up to run as someone else's tool",
+    "mcp_exposed": "an MCP server open to the network",
+    "mcp_vulnerable": "an MCP tool with a known hole",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
 }

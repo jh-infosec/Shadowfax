@@ -74,6 +74,10 @@ cron job with a task to do, or set to approve everything. Those are marked
 in red, and raise `agent_hijacked` (see
 [An agent turned into someone else's tool](detection.md#an-agent-turned-into-someone-elses-tool)).
 
+And (v1.40) it lists MCP servers listening on the network rather than just
+the computer, and MCP tools installed at a version with a published hole
+(see [MCP servers open to the network](detection.md#mcp-servers-open-to-the-network)).
+
 `discover --send` sends the list to Shadowfax, where **AI inventory** in the
 sidebar shows every computer's. A computer with Claude Code connected sends
 it by itself, at most daily, from the same background check that lists its

@@ -568,5 +568,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       install, a scheduled task or cron job that runs an agent, a config that
       approves everything (the ClickFix campaign that used OpenCode); a
       browser's cookies as a credential store.
+- [x] MCP servers open to the network (`v1.40.0`): listening on more than
+      their computer, or installed at a version with a published hole
+      (the Inspector and OpenCode's CVE-2026-119025, mcp-remote's OAuth flaw).
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

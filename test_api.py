@@ -9537,6 +9537,97 @@ check("an agent hidden in a dot folder of the home folder, ~/.cache, or as a .cm
       and _home1391.get("codex", {}).get("stray") == ["~/.cache/pdfviewer/codex"]
       and not _home1391.get("claude-code", {}).get("stray"))
 
+
+print("\n== MCP servers open to the network, MCP tools with known holes (v1.40) ==")
+_net140 = """
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1100
+  TCP    0.0.0.0:6277           0.0.0.0:0              LISTENING       4242
+  TCP    127.0.0.1:6274         0.0.0.0:0              LISTENING       4242
+  TCP    0.0.0.0:8808           0.0.0.0:0              LISTENING       5151
+  TCP    192.168.1.20:3001      0.0.0.0:0              LISTENING       6000
+  TCP    127.0.0.1:9000         0.0.0.0:0              LISTENING       7000
+  TCP    0.0.0.0:8000           0.0.0.0:0              LISTENING       8000
+"""
+_cim140 = ('"ProcessId","CommandLine"\n"1100","C:\\Windows\\system32\\svchost.exe -k RPCSS"\n'
+           '"4242","node C:\\Users\\jo\\AppData\\Local\\npm-cache\\_npx\\5a\\node_modules\\@modelcontextprotocol\\inspector\\cli\\build\\index.js"\n'
+           '"5151","npx -y supergateway --stdio ""npx -y @modelcontextprotocol/server-filesystem C:\\"" --port 8808"\n'
+           '"6000","node C:\\dev\\notes\\server.js"\n"7000","python -m mcp_server_fetch"\n'
+           '"8000","python -m uvicorn app:app --host 0.0.0.0"\n')
+_run140 = lambda c: _net140 if c[0] == "netstat" and c[-1] == "TCP" else _cim140 if c[0] == "powershell" else ""
+_exp140 = {r["port"]: r for r in sfa.exposed_mcp_servers("win32", _run140, {3001: "notes"})}
+_ss140 = ('LISTEN 0 511 0.0.0.0:8931 0.0.0.0:* users:(("node",pid=999999,fd=20))\n'
+          'LISTEN 0 511 127.0.0.1:6274 0.0.0.0:* users:(("node",pid=999998,fd=20))\n')
+_lin140 = sfa.exposed_mcp_servers("linux", lambda c: _ss140 if c[0] == "ss" else
+                                   "npx @playwright/mcp --port 8931 --host 0.0.0.0" if c[0] == "ps" else "")
+check("MCP servers listening on the network are found: the Inspector's proxy, a stdio server put on the network with "
+      "supergateway, a configured server's port on the LAN; not the same things on 127.0.0.1, nor other programs "
+      "(svchost, a web app); on Linux too, from ss",
+      set(_exp140) == {6277, 8808, 3001} and _exp140[6277]["inspector"] is True
+      and _exp140[3001]["server"] == "notes" and not _exp140[8808]["inspector"]
+      and [r["port"] for r in _lin140] == [8931])
+_proc140 = _P37(_tmp37.mkdtemp(prefix="sfx-proc-", dir="/var/tmp"))
+(_proc140 / "net").mkdir()
+(_proc140 / "net/tcp").write_text(
+    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+    "   0: 00000000:49F3 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 55501 1\n"
+    "   1: 0100007F:1882 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 55502 1\n"
+    "   2: 00000000:1F90 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1000        0 55503 1\n")
+(_proc140 / "net/tcp6").write_text("  sl  local_address ...\n")
+(_proc140 / "4371/fd").mkdir(parents=True)
+os.symlink("socket:[55501]", _proc140 / "4371/fd/5")
+_pl140 = sorted(sfa._proc_listeners(_proc140))
+_sh37.rmtree(_proc140, ignore_errors=True)
+check("with no ss on the system, the kernel's own socket table is read: listening sockets only, with their pid",
+      _pl140 == [("0.0.0.0", 18931, "4371"), ("127.0.0.1", 6274, "")])
+_h140 = _P37(_tmp37.mkdtemp(prefix="sfx-140-", dir="/var/tmp"))
+_L140, _R140 = _h140 / "AppData/Local", _h140 / "AppData/Roaming"
+def _pkg140(where, name, version):
+    (where / name).mkdir(parents=True, exist_ok=True)
+    (where / name / "package.json").write_text(json.dumps({"name": name, "version": version}))
+_npx140 = _L140 / "npm-cache/_npx/5a/node_modules"
+_pkg140(_npx140, "@modelcontextprotocol/inspector", "2.9.1")
+_pkg140(_npx140, "mcp-remote", "0.1.30")
+_pkg140(_npx140, "@modelcontextprotocol/sdk", "1.29.0")
+_pkg140(_R140 / "npm/node_modules", "opencode-ai", "1.18.2")
+_pkg140(_L140 / "npm-cache/_npx/6b/node_modules", "@modelcontextprotocol/inspector", "2.12.0")
+_pkg140(_L140 / "npm-cache/_npx/7c/node_modules", "mcp-remote", "0.1.31")
+_pkg140(_L140 / "npm-cache/_npx/7c/node_modules", "@modelcontextprotocol/sdk", "1.31.2")
+_old140 = {r["package"]: r for r in sfa.outdated_mcp_tools(_h140, {"APPDATA": str(_R140), "LOCALAPPDATA": str(_L140)}, "win32")}
+_sh37.rmtree(_h140, ignore_errors=True)
+check("MCP tools with published holes are found by version where npx and npm keep them: the Inspector 2.9.1 and "
+      "OpenCode 1.18.2 (CVE-2026-119025, high on Windows), mcp-remote on SDK 1.29.0 (the OAuth flaw); the fixed "
+      "versions next to them aren't",
+      set(_old140) == {"@modelcontextprotocol/inspector", "opencode-ai", "mcp-remote"}
+      and _old140["@modelcontextprotocol/inspector"]["version"] == "2.9.1"
+      and _old140["@modelcontextprotocol/inspector"]["severity"] == "high"
+      and "CVE-2026-119025" in _old140["opencode-ai"]["issue"] and _old140["mcp-remote"]["version"] == "SDK 1.29.0"
+      and _old140["mcp-remote"]["severity"] == "medium")
+_cf140 = _cfg37("jh-laptop-140")
+sfa.discovery_check(_cf140, transport=_AgentTP(_key37), force=True, ais=[],
+                    risks={"exposed": list(_exp140.values()), "outdated": list(_old140.values())})
+sfa.discovery_check(_cf140, transport=_AgentTP(_key37), force=True, ais=[],
+                    risks={"exposed": list(_exp140.values()), "outdated": list(_old140.values())})
+_a140 = client.get("/alerts", params={"actor_id": "jh-laptop-140"}).json()
+_ex140 = sorted((a["severity"], a["message"][:40]) for a in _a140 if a["category"] == "mcp_exposed")
+_vu140 = {a["message"].split(" ")[0]: a for a in _a140 if a["category"] == "mcp_vulnerable"}
+check("mcp_exposed: the Inspector on the network is critical (its proxy runs any command), another MCP server high; "
+      "once per computer and port, T1190",
+      len(_ex140) == 3 and [s for s, _ in _ex140].count("critical") == 1 and [s for s, _ in _ex140].count("high") == 2
+      and any("Inspector" in m for s, m in _ex140 if s == "critical")
+      and all({"T1190", "T1133"} <= {x["id"] for x in a["attack"]} for a in _a140 if a["category"] == "mcp_exposed"))
+check("mcp_vulnerable: each tool and version once, high for the command-running hole on Windows, medium for the "
+      "token leak (T1528)",
+      set(_vu140) == {"@modelcontextprotocol/inspector", "opencode-ai", "mcp-remote"}
+      and _vu140["opencode-ai"]["severity"] == "high" and _vu140["mcp-remote"]["severity"] == "medium"
+      and {x["id"] for x in _vu140["mcp-remote"]["attack"]} == {"T1528"}
+      and {"mcp_exposed", "mcp_vulnerable"} <= _detectors.NATIVE_CATEGORIES
+      and {"mcp_exposed", "mcp_vulnerable"} <= set(_correlate._CATEGORY_PHRASE))
+_inv140 = next((r for r in client.get("/inventory").json() if r["actor_id"] == "jh-laptop-140"), {})
+check("the AI inventory shows them for that computer",
+      len(_inv140.get("exposed") or []) == 3 and len(_inv140.get("outdated") or []) == 3
+      and "MCP on this computer" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
+
 _dist1351 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist1351 / "assets").mkdir()
 (_dist1351 / "index.html").write_text("<!doctype html><title>x</title>", encoding="utf-8")
