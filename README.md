@@ -32,7 +32,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 62 deterministic detectors, including
+- **Catches what matters for agents.** 64 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.32 | The detection meter: open alerts by severity, machine against human, a light and a tone for each new detection |
 | 1.33 | An Elastic-style page: navigation on the left, an account menu, a filter bar, panels, one spacing scale |
 | 1.34 | Fixes from the field test: five evasions caught, building blocks hidden, the version on screen, narrow windows |
 | 1.35 | The globe: arcs between cities on the sign-in, while connecting, in the sidebar and the desktop app |
@@ -242,6 +241,7 @@ recent versions:
 | 1.37 | The world fills the screen: zoom in on the sign-in globe and it grows over the whole page, sharper land |
 | 1.38 | AI on this computer: the connector lists the AI installed and what Shadowfax sees of each; an AI inventory |
 | 1.39 | An agent turned into someone else's tool: a stray install, a scheduled task, approving everything; cookies |
+| 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
 
 ## Licence
 

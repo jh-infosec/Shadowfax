@@ -63,6 +63,24 @@ export default function InventoryDrawer({ onClose }) {
                   {" · "}reported {String(h.reported_at).replace("T", " ").slice(0, 16)}
                 </span>
               </div>
+              {/* v1.40: MCP servers open to the network, MCP tools with known holes. */}
+              {((h.exposed || []).length > 0 || (h.outdated || []).length > 0) && (
+                <div className="inventory-row hijacked inventory-risks">
+                  <div className="inventory-main"><span className="inventory-name">MCP on this computer</span></div>
+                  {(h.exposed || []).map((r) => (
+                    <div key={`p${r.port}`} className="inventory-warn">
+                      {r.inspector ? "The MCP Inspector" : r.server ? <>The MCP server <span className="mono">{r.server}</span></> : "An MCP server"}
+                      {" "}is listening on the network: <span className="mono">{r.address}:{r.port}</span>
+                      {r.command ? <div className="inventory-seen mono">{r.command}</div> : null}
+                    </div>
+                  ))}
+                  {(h.outdated || []).map((r) => (
+                    <div key={`${r.package}${r.version}`} className="inventory-warn">
+                      <span className="mono">{r.package} {r.version}</span>: {r.issue}
+                    </div>
+                  ))}
+                </div>
+              )}
               {ais.length === 0 && <div className="empty-state">No AI found on this computer.</div>}
               {ais.map((a) => {
                 const [label, tone] = STATE[a.watched] || [a.watched, "muted"];

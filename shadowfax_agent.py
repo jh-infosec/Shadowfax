@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.39.1"
+VERSION = "1.40.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -3039,6 +3039,239 @@ def hijack_signs(home: Path, environ: dict[str, str], platform: str,
     return signs
 
 
+# -- MCP servers open to the network, and MCP tools with known holes (v1.40) ----------
+#
+# AWS's decoys (December 2026) were found within 87 seconds of going live, and
+# an attacker's AI agent read a fake MCP server's tool list and called its
+# credential tool within a third of a second. An MCP server is a remote
+# control for whatever its tools reach; one listening on every network
+# interface, with no sign-in, is a remote control anyone on the network (or
+# the internet) can pick up. Developers start them that way without meaning
+# to: the Inspector's proxy, a stdio server put on the network with
+# supergateway or `--host 0.0.0.0`, a local server's port forwarded.
+#
+# discover lists, read-only, the sockets listening on something other than
+# this computer alone, whose program looks like an MCP server or that a
+# configured MCP server's URL points at; and the versions of MCP tools with
+# published holes in the npm global folder and npx's cache, where the
+# servers people start with npx actually run from.
+
+_MCP_PROCESS = re.compile(
+    r"@modelcontextprotocol/|\bmcp-server[\w-]*|\bserver-(?:filesystem|github|everything|memory|puppeteer|fetch|git)\b"
+    r"|\bfastmcp\b|\bmcp-remote\b|\bsupergateway\b|\bmcp-proxy\b|\bmcpo\b|(?:^|[/\\s])mcp(?:[-_.]\w+)*(?:\.py|\.js)?\b"
+    r"|\b(?:-m|run)\s+mcp\b", re.I)
+_LOOPBACK = re.compile(r"^(?:127\.|\[?::1\]?$|localhost$)")
+# (package folder under node_modules, fixed version, what, severity off Windows, on Windows)
+_KNOWN_HOLES: list[tuple[str, tuple[int, ...], tuple[int, ...], str, str, str]] = [
+    ("@modelcontextprotocol/inspector", (2, 0, 0), (2, 12, 0),
+     "MCP Inspector 2.0 to 2.11 runs a command hidden in a malicious server's sign-in address when you connect to it "
+     "(CVE-2026-119025, through the open package on Windows and WSL); fixed in 2.12.0", "medium", "high"),
+    ("opencode-ai", (0,), (1, 18, 33),
+     "OpenCode before 1.18.33 runs a command hidden in a malicious MCP server's sign-in address "
+     "(CVE-2026-119025); fixed in 1.18.33", "medium", "high"),
+]
+_SDK_FIXED = (1, 31, 0)
+
+
+def _version(text: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(text).split("-")[0])[:3]
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def _package_version(path: Path) -> str:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return ""
+    return str(data.get("version") or "") if isinstance(data, dict) else ""
+
+
+def _node_module_dirs(home: Path, environ: dict[str, str], platform: str) -> list[Path]:
+    """Where npm puts global packages, and npx's cache of the ones it ran."""
+    dirs: list[Path] = []
+    if platform == "win32":
+        appdata, local = _app_dirs(home, environ, platform)
+        dirs.append(appdata / "npm" / "node_modules")
+        cache = local / "npm-cache" / "_npx"
+    else:
+        dirs += [home / ".npm-global" / "lib" / "node_modules", home / ".local" / "lib" / "node_modules",
+                 Path("/usr/local/lib/node_modules"), Path("/usr/lib/node_modules"),
+                 Path("/opt/homebrew/lib/node_modules")]
+        cache = home / ".npm" / "_npx"
+    try:
+        dirs += [d / "node_modules" for d in sorted(cache.iterdir())[:400]] if cache.is_dir() else []
+    except OSError:
+        pass
+    return [d for d in dirs if d.is_dir()]
+
+
+def outdated_mcp_tools(home: Path, environ: dict[str, str], platform: str) -> list[dict[str, Any]]:
+    """MCP tools with published holes, by version, in npm's global folder and
+    npx's cache: the Inspector and OpenCode before their fixes for
+    CVE-2026-119025, and mcp-remote on an MCP SDK before 1.31.0 (a malicious
+    server could get your refresh token sent to it)."""
+    found: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def tilde(path: Path) -> str:
+        try:
+            return "~/" + path.relative_to(home).as_posix()
+        except ValueError:
+            return path.as_posix()
+
+    for nm in _node_module_dirs(home, environ, platform):
+        for package, low, fixed, what, sev, sev_win in _KNOWN_HOLES:
+            version = _package_version(nm / package / "package.json")
+            if version and low <= _version(version) < fixed and (package, version) not in seen:
+                seen.add((package, version))
+                found.append({"package": package, "version": version, "where": tilde(nm / package), "issue": what,
+                              "severity": sev_win if platform == "win32" else sev})
+        version = _package_version(nm / "@modelcontextprotocol" / "sdk" / "package.json")
+        if (nm / "mcp-remote").is_dir() and version and _version(version) < _SDK_FIXED \
+                and ("mcp-remote", version) not in seen:
+            seen.add(("mcp-remote", version))
+            found.append({"package": "mcp-remote", "version": f"SDK {version}", "where": tilde(nm / "mcp-remote"),
+                          "issue": "mcp-remote on an MCP SDK before 1.31.0: a malicious server can name a sign-in "
+                                   "server of its own and get your stored refresh token sent to it; fixed in SDK "
+                                   "1.31.0", "severity": "medium"})
+    return found[:20]
+
+
+def _listeners(platform: str, run: Callable[[list[str]], str]) -> list[tuple[str, int, str]]:
+    """(address, port, pid) of the TCP sockets listening here."""
+    out: list[tuple[str, int, str]] = []
+    if platform == "win32":
+        for line in run(["netstat", "-ano", "-p", "TCP"]).splitlines() + run(["netstat", "-ano", "-p", "TCPv6"]).splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[0].upper().startswith("TCP") and parts[3].upper() == "LISTENING":
+                addr, _, port = parts[1].rpartition(":")
+                if port.isdigit():
+                    out.append((addr.strip("[]") or "0.0.0.0", int(port), parts[4]))
+    elif platform == "darwin":
+        for line in run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"]).splitlines()[1:]:
+            parts = line.split()
+            if len(parts) >= 9:
+                addr, _, port = parts[8].rpartition(":")
+                if port.isdigit():
+                    out.append(("0.0.0.0" if addr == "*" else addr.strip("[]"), int(port), parts[1]))
+    else:
+        for line in run(["ss", "-ltnpH"]).splitlines():
+            parts = line.split()
+            if len(parts) >= 4:
+                addr, _, port = parts[3].rpartition(":")
+                pid = re.search(r"pid=(\d+)", line)
+                if port.isdigit():
+                    out.append(("0.0.0.0" if addr in ("*", "") else addr.strip("[]"), int(port),
+                                pid.group(1) if pid else ""))
+        if not out and run is _run_quietly:
+            out = _proc_listeners()       # no ss (a minimal system): the kernel's own table
+    return out
+
+
+def _proc_listeners(root: Path = Path("/proc")) -> list[tuple[str, int, str]]:
+    """Listening TCP sockets from /proc/net/tcp and tcp6, with the pid of the
+    process holding each where it's ours to see."""
+    sockets: dict[str, tuple[str, int]] = {}
+    for name in ("tcp", "tcp6"):
+        try:
+            lines = (root / "net" / name).read_text().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            parts = line.split()
+            if len(parts) < 10 or parts[3] != "0A":          # 0A: listening
+                continue
+            hexaddr, hexport = parts[1].split(":")
+            if len(hexaddr) == 8:
+                addr = ".".join(str(int(hexaddr[i:i + 2], 16)) for i in (6, 4, 2, 0))
+            else:
+                addr = "::" if set(hexaddr) == {"0"} else ("::1" if hexaddr.endswith("01000000") and
+                                                             set(hexaddr[:24]) == {"0"} else hexaddr)
+            sockets[parts[9]] = (addr, int(hexport, 16))
+    owners: dict[str, str] = {}
+    try:
+        pids = [p for p in root.iterdir() if p.name.isdigit()]
+    except OSError:
+        pids = []
+    for proc in pids:
+        try:
+            for fd in (proc / "fd").iterdir():
+                link = os.readlink(fd)
+                if link.startswith("socket:["):
+                    owners.setdefault(link[8:-1], proc.name)
+        except OSError:
+            continue
+    return [(addr, port, owners.get(inode, "")) for inode, (addr, port) in sockets.items()]
+
+
+def _command_lines(platform: str, run: Callable[[list[str]], str], pids: set[str]) -> dict[str, str]:
+    if not pids:
+        return {}
+    lines: dict[str, str] = {}
+    if platform == "win32":
+        import csv
+        import io
+        text = run(["powershell", "-NoProfile", "-Command",
+                    "Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Csv -NoTypeInformation"])
+        for row in csv.reader(io.StringIO(text)):
+            if len(row) >= 2 and row[0] in pids:
+                lines[row[0]] = row[1]
+    else:
+        for pid in pids:
+            try:
+                lines[pid] = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+            except OSError:
+                lines[pid] = run(["ps", "-o", "command=", "-p", pid]).strip()
+    return lines
+
+
+def exposed_mcp_servers(platform: str, run: Callable[[list[str]], str] | None = None,
+                        configured_ports: dict[int, str] | None = None) -> list[dict[str, Any]]:
+    """MCP servers listening on the network, not just this computer: their
+    program looks like an MCP server, or a configured MCP server's URL
+    points at their port."""
+    run = run or _run_quietly
+    open_ = [(a, p, pid) for a, p, pid in _listeners(platform, run) if not _LOOPBACK.match(a)]
+    commands = _command_lines(platform, run, {pid for _, _, pid in open_ if pid})
+    found, done = [], set()
+    for addr, port, pid in open_:
+        command = commands.get(pid, "")
+        named = (configured_ports or {}).get(port)
+        if not (_MCP_PROCESS.search(command.replace("\\", "/")) or named) or port in done:
+            continue
+        done.add(port)
+        inspector = "inspector" in command.lower()
+        found.append({"address": addr, "port": port, "pid": pid, "command": shorten(mask_secrets(command), 200),
+                      "server": named or "", "inspector": inspector})
+    return found[:20]
+
+
+def _configured_ports(found: list[dict[str, Any]], home: Path, environ: dict[str, str], platform: str) -> dict[int, str]:
+    """Ports of MCP servers the apps are set up to reach on this computer."""
+    ports: dict[int, str] = {}
+    appdata, _ = _app_dirs(home, environ, platform)
+    for _, _, _, _, configs, _ in AI_CATALOGUE:
+        for how, what in configs:
+            path = home / what if how == "home" else appdata / what if how == "appdata" else None
+            if path is None or not path.is_file():
+                continue
+            for name, start in _mcp_names(path).items():
+                m = re.search(r"https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)"
+                              r":(\d{2,5})", start)
+                if m:
+                    ports.setdefault(int(m.group(1)), name)
+    return ports
+
+
+def mcp_risks(home: Path | None = None, environ: dict[str, str] | None = None, platform: str | None = None,
+              run: Callable[[list[str]], str] | None = None) -> dict[str, list[dict[str, Any]]]:
+    home = Path(home or Path.home())
+    environ = dict(os.environ if environ is None else environ)
+    platform = platform or sys.platform
+    return {"exposed": exposed_mcp_servers(platform, run, _configured_ports([], home, environ, platform)),
+            "outdated": outdated_mcp_tools(home, environ, platform)}
+
+
 def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str], proxied: list[str]) -> str:
     if watched == "watched":
         return ""
@@ -3058,26 +3291,33 @@ def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str
     return "Shadowfax has no way to see inside it yet."
 
 
-def inventory_event(agent_id: str, ais: list[dict[str, Any]], task: str | None = None) -> dict[str, Any]:
+def inventory_event(agent_id: str, ais: list[dict[str, Any]], task: str | None = None,
+                    risks: dict[str, list[dict[str, Any]]] | None = None) -> dict[str, Any]:
     host = socket.gethostname() or "this computer"
     return make_event(agent_id, "ai_inventory", host, {
-        "host": host, "platform": sys.platform, "ais": ais, "reported_by": f"shadowfax_agent/{VERSION}"}, task)
+        "host": host, "platform": sys.platform, "ais": ais, **(risks or {}),
+        "reported_by": f"shadowfax_agent/{VERSION}"}, task)
 
 
 def discovery_check(config: Config, transport: Any = None, force: bool = False,
-                    ais: list[dict[str, Any]] | None = None, now: float | None = None) -> bool:
+                    ais: list[dict[str, Any]] | None = None, now: float | None = None,
+                    risks: dict[str, list[dict[str, Any]]] | None = None) -> bool:
     """Send the inventory when it changed or a day has passed. True if sent."""
     if os.environ.get("SHADOWFAX_AI_DISCOVERY") == "0" and not force:
         return False
-    ais = discover_ais() if ais is None else ais
-    digest = hashlib.sha256(json.dumps(ais, sort_keys=True).encode()).hexdigest()[:16]
+    if ais is None:                # the background check: look at everything
+        ais, risks = discover_ais(), (mcp_risks() if risks is None else risks)
+    risks = risks or {}
+    digest = hashlib.sha256(json.dumps([ais, {k: [{x: v for x, v in r.items() if x != "pid"} for r in rs]
+                                               for k, rs in (risks or {}).items()}],
+                                       sort_keys=True).encode()).hexdigest()[:16]
     state_file = config.spool_dir / "inventory.json"
     state = _read_json(state_file)
     now = now or time.time()
     if not force and state.get("digest") == digest and now - float(state.get("sent") or 0) < DISCOVERY_EVERY:
         return False
     reporter = Reporter(config=config, transport=transport, background=False)
-    reporter.send(inventory_event(config.agent_id, ais, config.task))
+    reporter.send(inventory_event(config.agent_id, ais, config.task, risks))
     reporter.flush()
     if reporter.problem:
         return False
@@ -3086,6 +3326,16 @@ def discovery_check(config: Config, transport: Any = None, force: bool = False,
     except OSError:
         pass
     return True
+
+
+def print_risks(risks: dict[str, list[dict[str, Any]]], out: Any) -> None:
+    for r in risks.get("exposed") or []:
+        what = "the MCP Inspector" if r.get("inspector") else f"the MCP server '{r['server']}'" if r.get("server") \
+            else "an MCP server"
+        print(f"\n  !! {what} is listening on the network ({r['address']}:{r['port']}), not just this computer:"
+              f"\n     {r.get('command') or '(program not known)'}", file=out)
+    for r in risks.get("outdated") or []:
+        print(f"\n  !! {r['package']} {r['version']} ({r['where']}): {r['issue']}", file=out)
 
 
 def print_inventory(ais: list[dict[str, Any]], out: Any) -> None:
@@ -3258,16 +3508,18 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "discover":
         ais = discover_ais()
+        risks = mcp_risks()        # v1.40: MCP servers open to the network, MCP tools with known holes
         if args.json:
-            print(json.dumps(ais, indent=2))
+            print(json.dumps({"ais": ais, **risks}, indent=2))
         else:
             print_inventory(ais, sys.stdout)
+            print_risks(risks, sys.stdout)
         if args.send:
             config = Config.load()
             if not config.api_key:
                 print("\nNot sent: run configure first (the Shadowfax URL and an API key).", file=sys.stderr)
                 return 1
-            sent = discovery_check(config, ais=ais, force=True)
+            sent = discovery_check(config, ais=ais, force=True, risks=risks)
             print("\nSent to Shadowfax: see AI inventory on the dashboard." if sent
                   else "\nCouldn't send it now; it's kept and goes with the next report.", file=sys.stderr)
         return 0

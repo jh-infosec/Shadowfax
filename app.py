@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.39.1"
+VERSION = "1.40.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1449,8 +1449,11 @@ def ai_inventory(identity: dict = Depends(require_role("viewer"))):
         meta = e.get("metadata") if isinstance(e.get("metadata"), dict) else {}
         host = str(meta.get("host") or e.get("target") or "?")
         ais = [a for a in (meta.get("ais") or []) if isinstance(a, dict)] if isinstance(meta.get("ais"), list) else []
+        # v1.40: and the MCP servers open to the network, the MCP tools with known holes.
+        risks = {k: [r for r in meta.get(k) or [] if isinstance(r, dict)][:20] if isinstance(meta.get(k), list) else []
+                 for k in ("exposed", "outdated")}
         latest[host] = {"host": host, "platform": meta.get("platform"), "actor_id": e["actor_id"],
-                        "reported_at": e["timestamp"], "ais": ais}
+                        "reported_at": e["timestamp"], "ais": ais, **risks}
     return sorted(latest.values(), key=lambda r: r["reported_at"], reverse=True)
 
 

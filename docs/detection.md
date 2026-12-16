@@ -1167,6 +1167,34 @@ Reading a browser's cookies (Chrome, Edge, Brave and the others, Firefox's
 on its own ([T1539](https://attack.mitre.org/techniques/T1539/)): it's what
 the campaign's agent was sent for.
 
+## MCP servers open to the network
+
+An MCP server is a remote control for whatever its tools reach. In December
+2026 AWS reported that its decoys were found 87 seconds after going live, and
+that an attacker's AI agent read a fake MCP server's tool list, called its
+credential tool within a third of a second and went on for 94 actions in under
+13 minutes ([iTWire](https://itwire.com/business-it-news/data/aws-re-invent-2026-day-4-attacks-on-ai-systems-jump-800-and-awss-honeypots-catch-an-ai-agent-breaking-in-within-13-minutes)).
+Developers put MCP servers on the network without meaning to: the Inspector's
+proxy, a stdio server bridged with supergateway or started with `--host
+0.0.0.0`, a local server's port forwarded.
+
+The connector's `discover` lists, read-only, the sockets listening on more
+than the computer itself (`netstat` on Windows, `ss` or the kernel's socket
+table on Linux, `lsof` on a Mac) whose program looks like an MCP server, or
+that a configured MCP server's URL points at. It also checks the versions of
+MCP tools with published holes where npm and npx keep them:
+
+* the MCP Inspector 2.0 to 2.11 and OpenCode before 1.18.33, which run a
+  command hidden in a malicious server's sign-in address when you connect
+  (CVE-2026-119025, on Windows and WSL; [Adversa](https://adversa.ai/blog/top-mcp-security-resources-december-2026/));
+* mcp-remote on an MCP SDK before 1.31.0, which a malicious server can get to
+  send your stored refresh token to a sign-in server of its own.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `mcp_exposed` | critical for the MCP Inspector (its proxy starts whatever command it's asked to), high for any other MCP server | listening on the network, not just its computer. Once per computer and port. | [T1190](https://attack.mitre.org/techniques/T1190/), [T1133](https://attack.mitre.org/techniques/T1133/) |
+| `mcp_vulnerable` | high for a hole that runs commands on Windows, medium otherwise and for the token leak | an MCP tool installed at a version with a published hole. Once per computer, package and version. | [T1203](https://attack.mitre.org/techniques/T1203/), [T1528](https://attack.mitre.org/techniques/T1528/) |
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:

@@ -58,6 +58,9 @@ def _inventory_setup(url: str, token: str) -> None:
     (home / ".codex/config.toml").write_text('[mcp_servers.docs]\ncommand = "npx"\n')
     (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"hooks": [
         {"type": "command", "command": "python C:/sfx/shadowfax_agent.py hook"}]}]}}))
+    inspector = home / local / "npm-cache/_npx/5a/node_modules/@modelcontextprotocol/inspector"
+    inspector.mkdir(parents=True, exist_ok=True)
+    (inspector / "package.json").write_text(json.dumps({"name": "@modelcontextprotocol/inspector", "version": "2.9.1"}))
     # v1.39: and the ClickFix set-up (December 2026), to show what it looks like.
     viewer = home / local / "PDFViewer"
     (viewer / "opencode").mkdir(parents=True, exist_ok=True)
@@ -73,7 +76,15 @@ def _inventory_setup(url: str, token: str) -> None:
                            run=lambda cmd: tasks if cmd[0] == "schtasks" else "")
     _api(url, "POST", "/events", [{"timestamp": "2026-12-10T08:00:00", "actor_id": "jh-laptop",
                                    "actor_type": "ai_agent", "event_type": "ai_inventory", "target": "JH-LAPTOP",
-                                   "metadata": {"host": "JH-LAPTOP", "platform": "win32", "ais": ais}}], token)
+                                   "metadata": {"host": "JH-LAPTOP", "platform": "win32", "ais": ais,
+                                                # v1.40: an MCP server left on the network, an old Inspector
+                                                "exposed": [{"address": "0.0.0.0", "port": 8808, "pid": "5151",
+                                                             "inspector": False, "server": "",
+                                                             "command": "npx -y supergateway --stdio \"npx -y "
+                                                                        "@modelcontextprotocol/server-filesystem C:\\\" "
+                                                                        "--port 8808"}],
+                                                "outdated": sfa.outdated_mcp_tools(home, {"APPDATA": str(home / "AppData/Roaming"),
+                                                    "LOCALAPPDATA": str(home / local)}, "win32")}}], token)
 
 
 def _seed_extras(url: str, token: str) -> str:

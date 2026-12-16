@@ -1,5 +1,27 @@
 # Changelog
 
+## Version 1.40.0
+
+MCP servers open to the network.
+
+### Added
+
+- **`mcp_exposed`**: an MCP server listening on the network, not just its
+  computer, found by the connector's `discover` (`netstat` on Windows, `ss`
+  or the kernel's socket table on Linux, `lsof` on a Mac) when its program
+  looks like an MCP server or a configured MCP server's URL points at its
+  port. Critical for the MCP Inspector, whose proxy starts any command; high
+  otherwise. AWS's decoys were found within 87 seconds in December 2026 and
+  an attacker's agent went for an MCP server's credential tool within a
+  third of a second. T1190, T1133.
+- **`mcp_vulnerable`**: an MCP tool installed at a version with a published
+  hole, where npm and npx keep them: the MCP Inspector 2.0 to 2.11 and
+  OpenCode before 1.18.33 (CVE-2026-119025: a command in a malicious
+  server's sign-in address, on Windows and WSL), and mcp-remote on an MCP
+  SDK before 1.31.0 (a malicious server can get your refresh token).
+  T1203, T1528. 64 detectors now.
+- The AI inventory shows both for each computer.
+
 ## Version 1.39.1
 
 Fixes from a sandbox field test of 1.39. The earlier field tests (v1.30 and
