@@ -18,6 +18,7 @@ import DemoBanner from "./components/DemoBanner.jsx";
 import TwoFactorModal from "./components/TwoFactorModal.jsx";
 import SubjectsDrawer from "./components/SubjectsDrawer.jsx";
 import InventoryDrawer from "./components/InventoryDrawer.jsx";
+import OverviewStrip from "./components/OverviewStrip.jsx";
 import ProfileDraftModal from "./components/ProfileDraftModal.jsx";
 import ExplanationModal from "./components/ExplanationModal.jsx";
 import NotesModal from "./components/NotesModal.jsx";
@@ -51,6 +52,7 @@ export default function App() {
   const [stats, setStats] = useState(null);
   const [updatedAt, setUpdatedAt] = useState(null);
   const [alerts, setAlerts] = useState([]);
+  const [overview, setOverview] = useState(null);   // v1.41
   const [connected, setConnected] = useState(true);
   const [error, setError] = useState(null);
 
@@ -167,6 +169,8 @@ export default function App() {
       ]);
       setStats(statsResult);
       setAlerts(alertsResult);
+      // v1.41: the strip doesn't hold up the table, and a failure leaves the last one.
+      api.getOverview().then(setOverview).catch(() => {});
       setUpdatedAt(new Date());
       setConnected(true);
       setError(null);
@@ -512,6 +516,11 @@ export default function App() {
               {updatedAt && <span>Updated {updatedAt.toTimeString().slice(0, 8)}</span>}
             </div>
           </header>
+          <OverviewStrip overview={overview}
+                         onSelectActor={setSelectedActorId}
+                         onOpenIncidents={() => setIncidentsOpen(true)}
+                         onOpenInventory={() => setInventoryOpen(true)}
+                         onFilterSeverity={(s) => setFilters({ ...filters, severity: new Set([s]) })} />
           <section className="panel query-panel" aria-label="Ask about the alerts">
             <NLSearch
               result={nlResult}

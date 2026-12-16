@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.33 | An Elastic-style page: navigation on the left, an account menu, a filter bar, panels, one spacing scale |
 | 1.34 | Fixes from the field test: five evasions caught, building blocks hidden, the version on screen, narrow windows |
 | 1.35 | The globe: arcs between cities on the sign-in, while connecting, in the sidebar and the desktop app |
 | 1.36 | The globe, livelier and yours to turn: drag to spin it, scroll to zoom, busier hubs, bouncing arcs |
@@ -242,6 +241,7 @@ recent versions:
 | 1.38 | AI on this computer: the connector lists the AI installed and what Shadowfax sees of each; an AI inventory |
 | 1.39 | An agent turned into someone else's tool: a stray install, a scheduled task, approving everything; cookies |
 | 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
+| 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
 
 ## Licence
 

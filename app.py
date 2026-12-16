@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.40.0"
+VERSION = "1.41.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1436,6 +1436,67 @@ def actor_detail(actor_id: str, identity: dict = Depends(require_role("viewer"))
                 "settings": watchers.describe(events),
                 "extensions": skill_scan.describe(events),
                 "subject_report": subjects.report(actor_id, events, alerts)}
+
+
+# The overview strip (v1.41)
+
+_SEV_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+OVERVIEW_BUILDING_BLOCKS = {"undeclared_agent"}      # context, as the table treats it
+
+
+@app.get("/overview")
+def overview(hours: int = Query(24, ge=1, le=24 * 14), identity: dict = Depends(require_role("viewer"))):
+    """What the page's overview strip shows, whatever the table is filtered
+    to: open alerts by hour and severity over the last `hours`, the agents with
+    the most open alerts, the incidents, and the computers' AI inventory.
+    Open means not acknowledged and not muted; building blocks are left out."""
+    now = _naive_utc_now().replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    start = now - timedelta(hours=hours)
+    with db.get_conn() as conn:
+        alerts = db.query_alerts(conn, limit=100_000)
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+        inventory_events = db.events_of_types(conn, ["ai_inventory"], limit=2000)
+    open_ = [a for a in alerts if not a.get("acknowledged") and a["category"] not in OVERVIEW_BUILDING_BLOCKS]
+    buckets = [{"start": (start + timedelta(hours=i)).isoformat(), **{s: 0 for s in _SEV_RANK}} for i in range(hours)]
+    for a in open_:
+        try:
+            ts = datetime.fromisoformat(str(a["timestamp"])[:19])
+        except ValueError:
+            continue
+        i = int((ts - start).total_seconds() // 3600)
+        if 0 <= i < hours and a["severity"] in _SEV_RANK:
+            buckets[i][a["severity"]] += 1
+    by_actor: dict[str, dict[str, Any]] = {}
+    for a in open_:
+        row = by_actor.setdefault(a["actor_id"], {"actor_id": a["actor_id"], "actor_type": a["actor_type"],
+                                                   "open": 0, "worst": "info"})
+        row["open"] += 1
+        if _SEV_RANK.get(a["severity"], 4) < _SEV_RANK[row["worst"]]:
+            row["worst"] = a["severity"]
+    busiest = sorted(by_actor.values(), key=lambda r: (_SEV_RANK[r["worst"]], -r["open"], r["actor_id"]))[:5]
+    incidents = correlate.correlate(alerts, policy.get("correlation_window_minutes", 30),
+                                    policy.get("attack_chain_min_stages", 3))
+    top = max(incidents, key=lambda i: (i.get("risk_score") or 0, i["end"]), default=None)
+    hosts: dict[str, dict[str, Any]] = {}
+    for e in inventory_events:                      # oldest first: the latest per computer wins
+        meta = e.get("metadata") if isinstance(e.get("metadata"), dict) else {}
+        hosts[str(meta.get("host") or e.get("target") or "?")] = meta
+    ais = [ai for meta in hosts.values() for ai in (meta.get("ais") or []) if isinstance(ai, dict)]
+    return {
+        "hours": hours, "buckets": buckets,
+        "open": {s: sum(1 for a in open_ if a["severity"] == s) for s in _SEV_RANK},
+        "busiest": busiest,
+        "incidents": {"count": len(incidents),
+                      "worst": min((i["severity"] for i in incidents), key=lambda s: _SEV_RANK.get(s, 4), default=None),
+                      "top": {k: top[k] for k in ("id", "actor_id", "severity", "risk_score", "summary")} if top else None},
+        "computers": {
+            "count": len(hosts),
+            "unwatched": sum(1 for ai in ais if ai.get("can_act") and ai.get("watched") in ("not watched", "partly")),
+            "hijacked": sum(1 for ai in ais if ai.get("stray") or ai.get("launchers")),
+            "exposed": sum(len(m.get("exposed") or []) for m in hosts.values() if isinstance(m.get("exposed"), list)),
+            "outdated": sum(len(m.get("outdated") or []) for m in hosts.values() if isinstance(m.get("outdated"), list)),
+        },
+    }
 
 
 @app.get("/inventory")

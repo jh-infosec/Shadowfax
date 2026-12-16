@@ -254,6 +254,11 @@ export function getAlerts(filters = {}) {
   return request(`/alerts${qs ? `?${qs}` : ""}`);
 }
 
+// v1.41: the overview strip above the table.
+export function getOverview() {
+  return request("/overview");
+}
+
 // v1.38: the AI installed on each computer, from the connectors.
 export function getInventory() {
   return request("/inventory");

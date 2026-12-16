@@ -538,12 +538,12 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The detection meter (`v1.32.0`): open alerts by severity with level
       bars, machine against human, and a light, a count-up and a tone (that
       can be switched off) for each new detection.
-- [ ] An overview strip above the table: severity counts, alerts over time,
-      the busiest agents, open incidents.
+- [x] An overview strip above the table (`v1.41.0`): alerts over the last
+      24 hours by severity, the busiest agents, incidents, your computers' AI.
 - [x] A cleaner top bar and sidebar (`v1.33.0`): one header with an
       account menu, navigation on the left, the filters in a bar above the
       table with a search box for categories, one spacing scale.
-- [ ] The category filter grouped by family (secrets, persistence, MCP...).
+- [x] The category filter grouped by family (`v1.41.0`).
 - [ ] Icons and typography: one icon set, sans-serif for text and monospace
       only for commands and ids, one spacing scale.
 - [ ] The README and the docs, with the same care.
