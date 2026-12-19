@@ -544,8 +544,13 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       account menu, navigation on the left, the filters in a bar above the
       table with a search box for categories, one spacing scale.
 - [x] The category filter grouped by family (`v1.41.0`).
-- [ ] Icons and typography: one icon set, sans-serif for text and monospace
-      only for commands and ids, one spacing scale.
+- [x] The JHinfosec look (`v1.42.0`): the style of the GitHub profile.
+      The frequency core in place of the globe, its colours, corner
+      brackets and blue filled button; Chakra Petch for headings, IBM Plex
+      Sans for text, JetBrains Mono for commands and ids, shipped with it;
+      new icons and favicon.
+- [ ] One icon set across the dashboard, and monospace only for commands
+      and ids.
 - [ ] The README and the docs, with the same care.
 - [x] Fixes from the field tests (`v1.34.0`): zsh's TCP module, awk and
       telnet shells, payloads in base64 and PowerShell's -EncodedCommand,
@@ -555,7 +560,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       table and the meter on narrower windows.
 - [x] The globe (`v1.35.0`): a dotted world with arcs between cities on
       the sign-in screen, while connecting, in the sidebar (where a warm arc
-      is a new alert) and behind the desktop app's connect window.
+      is a new alert) and behind the desktop app's connect window. Replaced
+      by the frequency core in `v1.42.0`.
 - [x] The globe, yours to turn (`v1.36.0`): drag to spin it, scroll or
       pinch to zoom, double-click to reset; busier hubs, arcs bouncing on,
       lights across the land.

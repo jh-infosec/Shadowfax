@@ -1,37 +1,53 @@
+/* v1.42: the profile's fonts, shipped with the dashboard (fonts/LICENSE.txt,
+   the SIL Open Font License), so nothing is fetched from anywhere else. */
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("./fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("./fonts/chakra-petch-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("./fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("./fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+
 :root {
-  /* v1.29: ShadowSnip's Console look. Deep navy, an electric blue accent,
-     outlined buttons with one filled primary, scanlines and a faint network
-     behind everything (the end of this file). */
-  --bg: #04080f;
-  --panel: #07101e;
-  --panel-2: #0b1729;
-  --inset: #050b14;
-  --border: #1c3662;
-  --border-soft: #10213b;
-  --hair: rgba(77, 141, 255, 0.16);
-  --hair-strong: rgba(77, 141, 255, 0.42);
-  --text: #d5e1f4;
-  --muted: #7e899a;
-  --muted-2: #5f6b7e;
-  --accent: #4d8dff;
-  --accent-hi: #9dc0ff;
-  --accent-dim: #203c6d;
-  --accent-bg: #142646;
+  /* v1.42: the JHinfosec look, from the GitHub profile. Near black with a
+     green cast, the signal green accent (pale mint at its brightest), a blue
+     for the one filled button, Chakra Petch for headings, IBM Plex Sans for
+     reading and JetBrains Mono for anything a machine said. The scanlines and
+     the faint network behind everything are at the end of this file. */
+  --bg: #040606;
+  --panel: #0a0f10;
+  --panel-2: #0e1517;
+  --inset: #060a0b;
+  --border: #1d3a30;
+  --border-soft: #12221d;
+  --hair: rgba(47, 209, 138, 0.16);
+  --hair-strong: rgba(47, 209, 138, 0.42);
+  --text: #dfe6e2;
+  --muted: #90969d;
+  --muted-2: #646b72;
+  --accent: #2fd18a;
+  --accent-hi: #7dffc0;
+  --accent-dim: #1a5a40;
+  --accent-bg: #0e2a1f;
+  --blue: #3fa9ff;
+  --blue-hi: #8fcbff;
   --crit: #ef4a52;
-  --crit-dim: #311a27;
+  --crit-dim: #311a1f;
   --high: #f0964a;
-  --high-dim: #312826;
+  --high-dim: #312822;
   --med: #e8c14a;
-  --med-dim: #303026;
+  --med-dim: #302e22;
   --low: #5bb6d6;
-  --low-dim: #162e3f;
+  --low-dim: #142c35;
   /* info (v0.11): the fifth rung of the shared ladder. Deliberately the
-     quietest colour on the page -- it is context, not a call to action. */
+     quietest colour on the page: it is context, not a call to action. */
   --info: #7a8499;
-  --info-dim: #1c2534;
+  --info-dim: #1b2225;
   --danger: #e5484d;
+  --display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", "Roboto Mono", Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -900,35 +916,35 @@ table.alert-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 
 /* The window: a navy gradient, two blue glows, a vignette, scanlines every
    four pixels, and the network (backdrop.svg, drawn by make_backdrop.py). */
-html { background: #03060c; }
+html { background: #030505; }
 body {
   background:
-    repeating-linear-gradient(to bottom, rgba(77, 141, 255, 0.035) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(to bottom, rgba(47, 209, 138, 0.035) 0 1px, transparent 1px 4px),
     url("./backdrop.svg") center / cover no-repeat,
     radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.47) 100%),
-    radial-gradient(circle at 85% -10%, rgba(77, 141, 255, 0.16), rgba(77, 141, 255, 0.05) 30%, transparent 65%),
-    radial-gradient(circle at -10% 30%, rgba(77, 141, 255, 0.08), transparent 50%),
-    linear-gradient(to bottom, #060c17, #04080f 50%, #03060c);
+    radial-gradient(circle at 85% -10%, rgba(47, 209, 138, 0.16), rgba(47, 209, 138, 0.05) 30%, transparent 65%),
+    radial-gradient(circle at -10% 30%, rgba(47, 209, 138, 0.08), transparent 50%),
+    linear-gradient(to bottom, #070b0c, #040606 50%, #030505);
   background-attachment: fixed;
   min-height: 100vh;
 }
 .login-screen, .password-screen { background: transparent; }
-.password-screen { background: rgba(3, 6, 12, 0.92); }
+.password-screen { background: rgba(3, 5, 5, 0.92); }
 
 /* Panels: glass over the backdrop, a hairline in the accent. */
-.topbar { background: rgba(7, 16, 30, 0.72); border-bottom: 1px solid var(--hair); }
-.sidebar { background: rgba(7, 16, 30, 0.66); border-right: 1px solid var(--hair); }
-.table-wrap { background: rgba(5, 11, 20, 0.84); }
+.topbar { background: rgba(9, 13, 14, 0.72); border-bottom: 1px solid var(--hair); }
+.sidebar { background: rgba(9, 13, 14, 0.66); border-right: 1px solid var(--hair); }
+.table-wrap { background: rgba(6, 9, 10, 0.84); }
 .alert-table thead th {
   background: var(--inset); color: var(--muted); border-bottom: 1px solid var(--hair-strong);
 }
 .alert-table tbody tr { border-bottom-color: var(--border-soft); }
-.alert-table tbody tr:hover { background: rgba(77, 141, 255, 0.07); }
+.alert-table tbody tr:hover { background: rgba(47, 209, 138, 0.07); }
 .drawer, .policy-modal, .login-card {
-  background: rgba(7, 16, 30, 0.97); border-color: var(--hair-strong);
+  background: rgba(9, 13, 14, 0.97); border-color: var(--hair-strong);
 }
 .drawer { border-left: 1px solid var(--hair-strong); box-shadow: -18px 0 50px rgba(0, 0, 0, 0.45); }
-.drawer-overlay, .policy-modal-overlay { background: rgba(2, 6, 13, 0.6); }
+.drawer-overlay, .policy-modal-overlay { background: rgba(2, 4, 4, 0.6); }
 .incident-row.active, .incident-row:hover { background: var(--accent-bg); border-color: var(--accent); }
 
 /* The brand in the monospace ShadowSnip uses. */
@@ -940,37 +956,37 @@ body {
   background: transparent; color: var(--accent-hi); border: 1px solid var(--hair-strong);
   border-radius: 4px; transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.btn:hover { background: rgba(77, 141, 255, 0.10); border-color: var(--accent); color: var(--accent-hi); }
-.btn:active { background: rgba(77, 141, 255, 0.18); }
+.btn:hover { background: rgba(47, 209, 138, 0.10); border-color: var(--accent); color: var(--accent-hi); }
+.btn:active { background: rgba(47, 209, 138, 0.18); }
 .btn.primary {
   background: var(--accent); border-color: var(--accent); color: #ffffff;
-  box-shadow: 0 0 14px rgba(77, 141, 255, 0.35);
+  box-shadow: 0 0 14px rgba(47, 209, 138, 0.35);
 }
-.btn.primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: #02060d; }
+.btn.primary:hover { background: var(--accent-hi); border-color: var(--accent-hi); color: #020605; }
 .btn.danger { background: #2b1926; border-color: #762c36; color: #ea6d71; }
 .btn.danger:hover { background: #3a1c27; border-color: var(--danger); }
 .btn:disabled:hover { background: transparent; border-color: var(--hair-strong); }
 .ack-btn, .assign-btn, .notes-btn, .mute-btn {
   background: transparent; border-color: var(--hair-strong); color: var(--accent-hi);
 }
-.stat { background: rgba(5, 11, 20, 0.7); }
-.attack-badge { background: rgba(5, 11, 20, 0.7); }
+.stat { background: rgba(6, 9, 10, 0.7); }
+.attack-badge { background: rgba(6, 9, 10, 0.7); }
 
 /* Fields: dark wells with a hairline that lights up when focused. */
 .search, .nlsearch-input, .login-input, .policy-textarea, .case-input,
 .password-body input, .accounts-form input, .accounts-form select,
 .intel-add input, .intel-add select, .intel-lookup input, .mute-end input {
-  background: rgba(5, 11, 21, 0.7); border: 1px solid var(--hair-strong); border-radius: 6px; color: var(--text);
+  background: rgba(6, 9, 10, 0.7); border: 1px solid var(--hair-strong); border-radius: 6px; color: var(--text);
 }
 .search:focus, .nlsearch-input:focus, .login-input:focus, .policy-textarea:focus, .case-input:focus,
 .password-body input:focus, .accounts-form input:focus, .intel-add input:focus, .intel-lookup input:focus,
 .mute-end input:focus { outline: none; border-color: var(--accent); }
 
 /* Scrollbars in the accent, thin, as ShadowSnip's lists have. */
-* { scrollbar-width: thin; scrollbar-color: #2a4a80 transparent; }
+* { scrollbar-width: thin; scrollbar-color: #1f5c43 transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2a4a80; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: #1f5c43; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
 
 @media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }
@@ -1015,7 +1031,7 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
   padding: 9px 10px; vertical-align: middle;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.alert-table.compact tbody tr:hover { background: rgba(77, 141, 255, 0.07); }
+.alert-table.compact tbody tr:hover { background: rgba(47, 209, 138, 0.07); }
 .alert-table.compact tbody tr.selected { background: var(--accent-bg); }
 .alert-table.compact tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--sev), 0 0 0 0 transparent; }
 .alert-table.compact tbody tr.selected td { border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
@@ -1058,15 +1074,15 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
   min-width: 22px; height: 22px; padding: 0 4px; border-radius: 4px; font-size: 11px; line-height: 20px;
   background: transparent; border: 1px solid var(--hair-strong); color: var(--accent-hi);
 }
-.icon-btn:hover { background: rgba(77, 141, 255, 0.14); border-color: var(--accent); color: #ffffff; }
+.icon-btn:hover { background: rgba(47, 209, 138, 0.14); border-color: var(--accent); color: #ffffff; }
 .icon-btn.has-notes { color: var(--accent); border-color: var(--accent); text-transform: none; }
 .alert-table.compact .explain-link { font-size: 11px; }
 
 /* The alert panel: a case file for one alert. */
-.ap-overlay { position: fixed; inset: 0; background: rgba(2, 6, 13, 0.45); z-index: 40; }
+.ap-overlay { position: fixed; inset: 0; background: rgba(2, 4, 4, 0.45); z-index: 40; }
 .alert-panel {
   position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); z-index: 41; overflow-y: auto;
-  background: rgba(7, 16, 30, 0.98); border-left: 1px solid var(--hair-strong);
+  background: rgba(9, 13, 14, 0.98); border-left: 1px solid var(--hair-strong);
   box-shadow: -18px 0 50px rgba(0, 0, 0, 0.45); padding: 0 22px 24px;
   animation: ap-in 0.16s ease-out;
 }
@@ -1093,7 +1109,7 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
 .ap-evidence {
   margin: 0; padding: 10px 12px 10px 26px; position: relative; white-space: pre-wrap; word-break: break-word;
   font-family: var(--mono); font-size: 12px; line-height: 1.55; color: #cfe0ff;
-  background: rgba(2, 6, 13, 0.75); border: 1px solid var(--hair); border-radius: 6px;
+  background: rgba(2, 4, 4, 0.75); border: 1px solid var(--hair); border-radius: 6px;
 }
 .ap-evidence::before { content: "›"; position: absolute; left: 11px; top: 9px; color: var(--accent); }
 .ap-tech { display: flex; flex-direction: column; gap: 6px; }
@@ -1112,15 +1128,15 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
 .meter {
   position: relative; margin-left: auto; display: grid; grid-template-columns: auto; gap: 5px;
   padding: 7px 12px 8px; min-width: 330px; overflow: hidden;
-  background: linear-gradient(180deg, rgba(10, 22, 40, 0.75), rgba(4, 9, 17, 0.75));
+  background: linear-gradient(180deg, rgba(12, 18, 18, 0.75), rgba(5, 8, 9, 0.75));
   border: 1px solid var(--hair);
-  --b: rgba(77, 141, 255, 0.75); --l: 8px; --w: 1px;
+  --b: rgba(47, 209, 138, 0.75); --l: 8px; --w: 1px;
   background-image:
     linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
     linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
     linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
     linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
-    linear-gradient(180deg, rgba(10, 22, 40, 0.75), rgba(4, 9, 17, 0.75));
+    linear-gradient(180deg, rgba(12, 18, 18, 0.75), rgba(5, 8, 9, 0.75));
   background-size:
     var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l),
     var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l), 100% 100%;
@@ -1191,7 +1207,7 @@ table.alert-table.compact { table-layout: fixed; font-size: 12.5px; }
 .meter-origin-label b { color: var(--muted); font-weight: 600; letter-spacing: 0; }
 .meter-origin-bar { flex: 1; height: 2px; background: rgba(213, 225, 244, 0.35); position: relative; }
 .meter-origin-bar > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent);
-  box-shadow: 0 0 6px rgba(77, 141, 255, 0.6); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
+  box-shadow: 0 0 6px rgba(47, 209, 138, 0.6); transition: width 0.7s cubic-bezier(.2,.8,.2,1); }
 
 @media (prefers-reduced-motion: reduce) {
   .meter-live.on, .meter-level.hit::after, .meter-delta, .meter-scan { animation: none; }
@@ -1234,17 +1250,17 @@ html, body, #root { height: 100%; }
   display: flex; align-items: center; gap: var(--s2); height: 40px; margin: 0; padding: 0 var(--s2) 0 var(--s1);
   background: transparent; border: 1px solid transparent; border-radius: 20px; color: var(--text);
 }
-.user-box:hover, .user-menu .user-box[aria-expanded="true"] { border-color: var(--hair-strong); background: rgba(77, 141, 255, 0.06); }
+.user-box:hover, .user-menu .user-box[aria-expanded="true"] { border-color: var(--hair-strong); background: rgba(47, 209, 138, 0.06); }
 .avatar {
   width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  font-family: var(--mono); font-size: 13px; font-weight: 700; color: #02060d;
+  font-family: var(--mono); font-size: 13px; font-weight: 700; color: #020605;
   background: linear-gradient(135deg, var(--accent-hi), var(--accent));
 }
 .user-box .user-id { font-size: 13px; }
 .user-box .icon { color: var(--muted); }
 .menu {
   position: absolute; right: 0; top: calc(100% + var(--s2)); z-index: 60; min-width: 230px; padding: var(--s2);
-  background: rgba(7, 16, 30, 0.98); border: 1px solid var(--hair-strong); border-radius: var(--radius);
+  background: rgba(9, 13, 14, 0.98); border: 1px solid var(--hair-strong); border-radius: var(--radius);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 .menu-head { padding: var(--s2) var(--s3) var(--s3); font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--hair); margin-bottom: var(--s1); }
@@ -1254,7 +1270,7 @@ html, body, #root { height: 100%; }
   background: none; border: 0; border-radius: 4px; color: var(--text); font-size: 13px; text-align: left;
 }
 .menu-item .icon { color: var(--muted); }
-.menu-item:hover { background: rgba(77, 141, 255, 0.10); }
+.menu-item:hover { background: rgba(47, 209, 138, 0.10); }
 .menu-item:hover .icon { color: var(--accent-hi); }
 .menu-sep { height: 1px; background: var(--hair); margin: var(--s1) 0; }
 
@@ -1275,16 +1291,16 @@ html, body, #root { height: 100%; }
   font-size: 13px; text-align: left; transition: background 0.12s, color 0.12s;
 }
 .nav-item .icon { flex-shrink: 0; color: var(--muted-2); }
-.nav-item:hover { background: rgba(77, 141, 255, 0.07); color: var(--text); }
+.nav-item:hover { background: rgba(47, 209, 138, 0.07); color: var(--text); }
 .nav-item:hover .icon { color: var(--accent-hi); }
-.nav-item.active { background: var(--accent-bg); border-color: rgba(77, 141, 255, 0.35); color: #ffffff; }
+.nav-item.active { background: var(--accent-bg); border-color: rgba(47, 209, 138, 0.35); color: #ffffff; }
 .nav-item.active .icon { color: var(--accent); }
 .nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-count {
   min-width: 22px; padding: 1px 6px; border-radius: 10px; text-align: center; font-family: var(--mono); font-size: 10.5px;
   color: var(--muted); background: rgba(255, 255, 255, 0.05);
 }
-.nav-item.active .nav-count { color: var(--accent-hi); background: rgba(77, 141, 255, 0.16); }
+.nav-item.active .nav-count { color: var(--accent-hi); background: rgba(47, 209, 138, 0.16); }
 .nav-foot {
   margin-top: auto; padding: var(--s3); font-size: 11px; line-height: 1.5; color: var(--muted-2);
   border-top: 1px solid var(--hair); display: flex; gap: var(--s2); align-items: baseline;
@@ -1299,16 +1315,16 @@ html, body, #root { height: 100%; }
 .page-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted-2); white-space: nowrap; }
 
 .panel {
-  background: rgba(7, 16, 30, 0.82); border: 1px solid var(--hair); border-radius: var(--radius);
+  background: rgba(9, 13, 14, 0.82); border: 1px solid var(--hair); border-radius: var(--radius);
 }
 .query-panel { padding: var(--s3) var(--s4); flex-shrink: 0; }
 .query-panel .nlsearch { margin: 0; }
 .query-panel .nlsearch-form { gap: var(--s3); }
 .nlsearch-field {
   flex: 1; display: flex; align-items: center; gap: var(--s2); height: 36px; padding: 0 var(--s3);
-  background: rgba(2, 6, 13, 0.6); border: 1px solid var(--hair-strong); border-radius: var(--radius);
+  background: rgba(2, 4, 4, 0.6); border: 1px solid var(--hair-strong); border-radius: var(--radius);
 }
-.nlsearch-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(77, 141, 255, 0.15); }
+.nlsearch-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(47, 209, 138, 0.15); }
 .nlsearch-field .nlsearch-spark { display: inline-flex; color: var(--accent); }
 .query-panel .nlsearch-input, .query-panel .nlsearch-input:focus {
   flex: 1; height: 100%; padding: 0; background: transparent; border: 0; outline: none; box-shadow: none;
@@ -1320,7 +1336,7 @@ html, body, #root { height: 100%; }
 .filterbar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; flex-shrink: 0; }
 .fb-search {
   flex: 1 1 260px; display: flex; align-items: center; gap: var(--s2); height: var(--ctl-h); padding: 0 var(--s3);
-  background: rgba(2, 6, 13, 0.6); border: 1px solid var(--hair-strong); border-radius: var(--radius); color: var(--muted);
+  background: rgba(2, 4, 4, 0.6); border: 1px solid var(--hair-strong); border-radius: var(--radius); color: var(--muted);
 }
 .fb-search:focus-within { border-color: var(--accent); }
 .fb-search .search, .fb-search .search:focus {
@@ -1329,7 +1345,7 @@ html, body, #root { height: 100%; }
 .fb-pop { position: relative; }
 .fb-button {
   display: inline-flex; align-items: center; gap: var(--s2); height: var(--ctl-h); padding: 0 var(--s3);
-  background: rgba(7, 16, 30, 0.82); border: 1px solid var(--hair-strong); border-radius: var(--radius);
+  background: rgba(9, 13, 14, 0.82); border: 1px solid var(--hair-strong); border-radius: var(--radius);
   color: var(--text); font-size: 12.5px;
 }
 .fb-button:hover, .fb-pop.open .fb-button { border-color: var(--accent); }
@@ -1338,12 +1354,12 @@ html, body, #root { height: 100%; }
 .fb-button .icon { color: var(--muted); }
 .fb-panel {
   position: absolute; left: 0; top: calc(100% + var(--s2)); z-index: 55; min-width: 200px; padding: var(--s3);
-  background: rgba(7, 16, 30, 0.98); border: 1px solid var(--hair-strong); border-radius: var(--radius);
+  background: rgba(9, 13, 14, 0.98); border: 1px solid var(--hair-strong); border-radius: var(--radius);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 .fb-panel.wide { width: 300px; }
 .fb-panel .check-row { padding: 6px var(--s1); border-radius: 4px; }
-.fb-panel .check-row:hover { background: rgba(77, 141, 255, 0.07); }
+.fb-panel .check-row:hover { background: rgba(47, 209, 138, 0.07); }
 .fb-cat-search { width: 100%; margin-bottom: var(--s2); }
 .fb-list { max-height: 320px; overflow-y: auto; margin: 0 calc(var(--s1) * -1); padding: 0 var(--s1); }
 .fb-note, .fb-empty { margin-top: var(--s2); font-size: 11px; color: var(--muted-2); }
@@ -1360,7 +1376,7 @@ html, body, #root { height: 100%; }
 .tt-count b { color: var(--text); font-family: var(--mono); font-weight: 600; }
 .tt-hint { font-size: 11.5px; color: var(--muted-2); }
 .table-panel .table-wrap { background: transparent; }
-.alert-table.compact thead th { padding: var(--s3) var(--s3); background: rgba(4, 9, 17, 0.96); }
+.alert-table.compact thead th { padding: var(--s3) var(--s3); background: rgba(5, 8, 9, 0.96); }
 .alert-table.compact td { padding: var(--s3) var(--s3); }
 .alert-table.compact thead th:first-child, .alert-table.compact td:first-child { padding-left: var(--s4); }
 .alert-table.compact thead th:last-child, .alert-table.compact td:last-child { padding-right: var(--s4); }
@@ -1413,46 +1429,35 @@ html, body, #root { height: 100%; }
   .meter-level { padding-right: 12px; }
 }
 
-/* v1.35: the globe. On the sign-in screen it sits beside the card; on a
-   narrow screen it moves behind it, dimmed. While the console connects it
-   turns alone in the middle. */
-.login-screen { gap: clamp(16px, 4vw, 64px); position: relative; overflow: hidden; }
-.login-world { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
-.login-globe-spot { width: min(48vw, 560px); height: min(48vw, 560px); }
-/* v1.37: the whole screen, behind the caption and the card. */
-.login-globe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
-.login-world-caption { text-align: center; max-width: 420px; margin-top: -12px; }
-.login-world-title { font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em; color: var(--text); }
-.login-world-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-.login-card { position: relative; z-index: 1; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
-@media (max-width: 860px) {
-  .login-world { position: absolute; inset: 0; justify-content: center; opacity: 0.35; pointer-events: none; }
-  .login-globe-spot { width: min(130vw, 640px); height: min(130vw, 640px); }
-  .login-globe { opacity: 0.35; pointer-events: none; }
-  .login-world-caption { display: none; }
+/* v1.42: the frequency core. On the sign-in screen the canvas is the whole
+   screen and the core sits to the right of the form, its cables running off
+   the edges; on a narrow screen it moves behind the form, dimmed. While the
+   console connects it hums alone in the middle. */
+.login-screen { position: relative; overflow: hidden; justify-content: flex-start; padding: 40px clamp(20px, 6vw, 96px); }
+.login-core { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.login-world { position: absolute; z-index: 1; pointer-events: none; right: clamp(8px, 5vw, 96px); top: 50%;
+  transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; }
+.login-core-spot { width: min(46vw, 78vh, 620px); height: min(46vw, 78vh, 620px); }
+.login-side { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 28px; max-width: 460px; }
+.login-card { position: relative; z-index: 2; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5); }
+@media (max-width: 1100px) {
+  .login-screen { justify-content: center; }
+  .login-world { right: 50%; transform: translate(50%, -50%); opacity: 0.3; }
+  .login-core { opacity: 0.35; }
+  .login-core-spot { width: min(120vw, 640px); height: min(120vw, 640px); }
+  .login-terminal { display: none; }
+  .login-side { align-items: center; text-align: center; }
 }
 .app.splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 100vh; }
-.splash-globe { width: min(60vmin, 420px); height: min(60vmin, 420px); display: block; }
-.splash-label { font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
-/* v1.35: the world in the sidebar, above the footer. */
-.nav-world { margin-top: auto; display: flex; justify-content: center; padding: var(--s2) 0 0; }
+.splash-core { width: min(64vmin, 460px); height: min(64vmin, 460px); display: block; }
+.splash-label { font-family: var(--mono); font-size: 12px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--accent-hi); }
+/* The core in the sidebar, above the footer, fading out at its edge. */
+.nav-world { margin-top: auto; display: flex; justify-content: center; padding: var(--s2) 0 0; user-select: none; }
 .nav-world + .nav-foot { margin-top: 0; }
-.nav-globe { width: 180px; height: 180px; display: block; }
+.nav-core { width: 180px; height: 180px; display: block;
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 72%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 72%, transparent 100%); }
 @media (max-height: 760px) { .nav-world { display: none; } .nav-world + .nav-foot { margin-top: auto; } }
-/* v1.36: the small globe fades out at its canvas's edge, so zoomed in it
-   looks through a lens instead of being cut off square. (The sign-in one
-   has the whole screen, v1.37.) */
-.nav-globe {
-  -webkit-mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
-  mask-image: radial-gradient(circle closest-side, #000 80%, transparent 100%);
-}
-.nav-world { user-select: none; }
-.login-world-hint { font-size: 11px; color: var(--muted-2); margin-top: 6px; font-family: var(--mono); letter-spacing: 0.04em; }
-.login-world { z-index: 1; pointer-events: none; }
-.login-card { z-index: 2; }
-/* v1.37: zoomed in, the world fills the screen and the caption steps aside. */
-.login-world-caption { transition: opacity 0.3s ease; }
-.login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }
 
 /* v1.38: the AI inventory. */
 .inventory-drawer { width: min(720px, 96vw); }
@@ -1461,7 +1466,7 @@ html, body, #root { height: 100%; }
 .inventory-host-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--hair); margin-bottom: var(--s2); }
 .inventory-host-name { font-size: 13px; color: #ffffff; }
 .inventory-host-meta { font-size: 11.5px; color: var(--muted-2); }
-.inventory-row { padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-left: 2px solid var(--hair-strong); border-radius: 4px; margin-bottom: var(--s2); background: rgba(5, 11, 20, 0.6); }
+.inventory-row { padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-left: 2px solid var(--hair-strong); border-radius: 4px; margin-bottom: var(--s2); background: rgba(6, 9, 10, 0.6); }
 .inventory-row.bad { border-left-color: var(--high); }
 .inventory-row.warn { border-left-color: var(--med); }
 .inventory-row.ok { border-left-color: var(--low); }
@@ -1489,7 +1494,7 @@ html, body, #root { height: 100%; }
 .ov-card { padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s2); min-width: 0;
   text-align: left; color: inherit; font: inherit; }
 button.ov-card { cursor: pointer; border: 1px solid var(--hair); }
-button.ov-card:hover { border-color: var(--hair-strong); background: rgba(77, 141, 255, 0.05); }
+button.ov-card:hover { border-color: var(--hair-strong); background-color: rgba(14, 30, 24, 0.95); }
 button.ov-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ov-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .ov-title { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
@@ -1520,3 +1525,103 @@ button.ov-card:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .fb-family-head { font-weight: 600; color: var(--text); }
 .fb-family-count { margin-left: auto; font: 11px var(--mono); color: var(--muted-2); }
 .fb-family-item { padding-left: 22px; }
+
+/* ---------------------------------------------------------------------------
+   v1.42: the JHinfosec look, over everything above. Corner brackets, the
+   display face for names and numbers, the blue filled button, the sign-in
+   hero with its terminal panel.
+   --------------------------------------------------------------------------- */
+body {
+  background:
+    repeating-linear-gradient(to bottom, rgba(47, 209, 138, 0.025) 0 1px, transparent 1px 4px),
+    url("./backdrop.svg") center / cover no-repeat,
+    radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.5) 100%),
+    radial-gradient(circle at 12% -10%, rgba(47, 209, 138, 0.10), rgba(47, 209, 138, 0.03) 30%, transparent 62%),
+    radial-gradient(circle at 100% 100%, rgba(63, 169, 255, 0.05), transparent 45%),
+    linear-gradient(to bottom, #070b0c, #040606 50%, #030505);
+  background-attachment: fixed;
+}
+.brand-name, .page-title, .drawer-actor, .incident-title, .ov-big, .login-title, .policy-modal h2 {
+  font-family: var(--display);
+}
+.brand-name { font-weight: 700; font-size: 18px; letter-spacing: 0.1em; color: #f2fff8; }
+.page-title { font-weight: 700; font-size: 24px; letter-spacing: 0.01em; }
+.ov-big { font-weight: 700; font-size: 32px; color: #f2fff8; }
+
+/* Buttons as the profile has them: the primary filled blue and glowing, the
+   rest outlined; labels in the display face, in capitals. */
+.btn { font-weight: 500; }
+.btn.primary {
+  background: linear-gradient(100deg, var(--blue) 0%, #6cc0ff 55%, var(--blue) 100%);
+  border-color: var(--blue); color: #04080f; font-family: var(--display); font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em; box-shadow: 0 0 18px rgba(63, 169, 255, 0.35);
+}
+.btn.primary:hover { background: var(--blue-hi); border-color: var(--blue-hi); color: #04080f; }
+.btn.primary:disabled:hover { background: var(--blue); border-color: var(--blue); }
+
+/* The corner brackets from the profile's frames, on the cards that summarise. */
+.ov-card, .login-card, .login-terminal {
+  --b: rgba(125, 255, 192, 0.55); --l: 10px; --w: 1.5px;
+  background-image:
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b)),
+    linear-gradient(var(--b), var(--b)), linear-gradient(var(--b), var(--b));
+  background-size: var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l),
+    var(--l) var(--w), var(--w) var(--l), var(--l) var(--w), var(--w) var(--l);
+  background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+  background-repeat: no-repeat;
+  background-color: rgba(9, 13, 14, 0.9);
+}
+
+/* The sign-in: an eyebrow with its leading line, the name in the display
+   face with the second half in green, the form, and beside the core a
+   terminal panel. Screen corners bracketed like the profile's banner. */
+.login-frame { position: absolute; inset: 18px; z-index: 1; pointer-events: none;
+  --b: rgba(125, 255, 192, 0.5); --l: 26px; --w: 1.5px;
+  background:
+    linear-gradient(var(--b), var(--b)) top left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) top left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) top right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) top right / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom left / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom left / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom right / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--b), var(--b)) bottom right / var(--w) var(--l) no-repeat; }
+.eyebrow { display: flex; align-items: center; gap: 12px; font: 500 11px var(--mono); letter-spacing: 0.32em;
+  text-transform: uppercase; color: var(--muted); }
+.eyebrow::before { content: ""; width: 28px; height: 1.5px; background: var(--accent); }
+.login-title { margin: 10px 0 0; font-weight: 700; font-size: clamp(48px, 6vw, 84px); line-height: 0.95;
+  letter-spacing: -0.01em; color: #f2fff8; }
+.login-title .hl { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); -webkit-background-clip: text;
+  background-clip: text; color: transparent; text-shadow: 0 0 28px rgba(47, 209, 138, 0.25); }
+.login-lede { margin: 14px 0 0; font-size: 15px; line-height: 1.6; color: #b9c2be; max-width: 440px; }
+.login-card { width: min(380px, 92vw); border: 1px solid var(--hair); border-radius: 4px; padding: 26px;
+  backdrop-filter: blur(6px); }
+.login-brand .brand-name { font-size: 15px; letter-spacing: 0.18em; }
+.login-submit { padding: 11px; }
+.login-terminal { margin-top: -6%; width: min(360px, 30vw); border: 1px solid var(--hair-strong); border-radius: 4px;
+  padding: 10px 12px 12px; font: 11.5px/1.65 var(--mono); color: #cfe0d8;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(47, 209, 138, 0.08); }
+.lt-bar { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted-2); border-bottom: 1px solid var(--hair); padding-bottom: 6px; margin-bottom: 6px; }
+.lt-live { color: var(--accent); }
+.lt-live::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px;
+  background: var(--accent); box-shadow: 0 0 6px var(--accent); vertical-align: 1px; }
+.lt-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-line.dim { color: var(--muted); }
+.lt-line.ok { color: var(--accent-hi); }
+.lt-line.warn { color: var(--high); }
+.lt-cursor { color: var(--accent); animation: lt-blink 1s steps(1) infinite; }
+@keyframes lt-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .lt-cursor { animation: none; } }
+
+/* Small labels in the mono, spaced out, like the profile's chips. */
+.nav-heading, .ov-title, .splash-label { letter-spacing: 0.22em; }
+.sev-badge { border-radius: 2px; }
+.ov-computers.warn { --b: rgba(239, 74, 82, 0.7); }
+/* A shade on the left of the sign-in, so the cables running behind the words
+   and the form stay in the background. */
+.login-screen::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(4, 6, 6, 0.82) 0%, rgba(4, 6, 6, 0.6) 30%, rgba(4, 6, 6, 0) 52%); }
+@media (max-width: 1100px) { .login-screen::before { background: rgba(4, 6, 6, 0.45); } }

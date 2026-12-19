@@ -79,16 +79,16 @@ async function main() {
     conn.require === "undefined" && conn.process === "undefined" && conn.node === "undefined"
     && conn.connectApi === "object" && conn.desktopApi === "undefined");
 
-  // v1.35.1: the globe behind the form turns. Two pictures of its canvas a
+  // v1.42: the frequency core behind the form moves. Two pictures of its canvas a
   // moment apart must differ.
-  const globeFrame = () => connect.evaluate(() => {
-    const c = document.getElementById("globe");
-    return c && window.ShadowfaxGlobe ? c.toDataURL() : "";
+  const coreFrame = () => connect.evaluate(() => {
+    const c = document.getElementById("core");
+    return c && window.ShadowfaxCore ? c.toDataURL() : "";
   });
-  const frame1 = await globeFrame();
+  const frame1 = await coreFrame();
   await connect.waitForTimeout(800);
-  const frame2 = await globeFrame();
-  check("the globe behind the connect form is drawn and turning",
+  const frame2 = await coreFrame();
+  check("the frequency core behind the connect form is drawn and moving",
     frame1.length > 5000 && frame2.length > 5000 && frame1 !== frame2);
 
   const tryAddress = async (address) => {
@@ -237,7 +237,7 @@ async function main() {
   if (process.env.SFX_SCREENSHOT) {
     // The README's picture of the connect window (screenshots.py can't drive
     // Electron, so it is taken here, from the real app).
-    await sw.waitForTimeout(3000);       // v1.35.1: time for the globe to send a few arcs
+    await sw.waitForTimeout(3000);       // time for the core to send a few packets
     await sw.screenshot({ path: process.env.SFX_SCREENSHOT });
   }
   await app.close();

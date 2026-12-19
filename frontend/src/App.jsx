@@ -24,7 +24,7 @@ import ExplanationModal from "./components/ExplanationModal.jsx";
 import NotesModal from "./components/NotesModal.jsx";
 import NLSearch from "./components/NLSearch.jsx";
 import Login from "./components/Login.jsx";
-import Globe from "./components/Globe.jsx";
+import Core from "./components/Core.jsx";
 import { SEVERITIES, ACTOR_TYPES } from "./constants.js";
 import * as api from "./api.js";
 import { createAlertWatcher, desktopBridge } from "./desktop.js";
@@ -429,8 +429,8 @@ export default function App() {
   if (!authChecked) {
     return (
       <div className="app splash">
-        {/* v1.35: the globe turns while the console finds out who you are. */}
-        <Globe className="splash-globe" speed={9} every={220} sparks={30} />
+        {/* v1.42: the frequency core hums while the console finds out who you are. */}
+        <Core className="splash-core" cables={16} reach={0.9} stars={0} />
         <div className="splash-label">Connecting…</div>
       </div>
     );

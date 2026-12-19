@@ -4735,7 +4735,8 @@ _linked38 = set(_re.findall(r'(?:src|href)="([\w.-]+\.(?:js|css))"', _html38))
 check("every file the app loads is in the installer's file list (a missing one only shows "
       "up as a blank window on someone's PC)",
       {f"{r}.js" for r in _reqs38} | _pages38 | {f"build/{a}" for a in _assets38} | _linked38 <= _files38
-      and all((_D38 / f).exists() for f in _files38) and {"preload.js", "connect.html"} <= _pages38)
+      and all((_D38 / f).exists() for f in _files38) and {"preload.js", "connect.html"} <= _pages38
+      and set(_re.findall(r'url\("(fonts/[\w.-]+)"\)', (_D38 / "connect.css").read_text(encoding="utf-8"))) <= _files38)
 check("every page runs isolated and sandboxed, with no Node.js and no webviews",
       all(s in _main38 for s in ("contextIsolation: true", "sandbox: true", "nodeIntegration: false",
                                  "webviewTag: false", "app.enableSandbox()"))
@@ -9054,14 +9055,14 @@ _css129 = (_root129 / "frontend/src/styles.css").read_text(encoding="utf-8")
 _ccss129 = (_root129 / "desktop/connect.css").read_text(encoding="utf-8")
 check("the dashboard wears ShadowSnip's Console look: deep navy, the electric blue accent, ShadowSnip's text "
       "colour, scanlines and the network behind everything, outlined buttons and a filled primary",
-      all(f"{k}: {v};" in _css129 for k, v in (("--bg", "#04080f"), ("--panel", "#07101e"),
-                                                ("--accent", "#4d8dff"), ("--text", "#d5e1f4")))
-      and 'url("./backdrop.svg")' in _css129 and "repeating-linear-gradient(to bottom, rgba(77, 141, 255" in _css129
+      all(f"{k}: {v};" in _css129 for k, v in (("--bg", "#040606"), ("--panel", "#0a0f10"),
+                                                ("--accent", "#2fd18a"), ("--text", "#dfe6e2")))
+      and 'url("./backdrop.svg")' in _css129 and "repeating-linear-gradient(to bottom, rgba(47, 209, 138" in _css129
       and ".btn {\n  background: transparent;" in _css129 and ".btn.primary {\n  background: var(--accent);" in _css129)
 check("and so does the desktop app's connect window, its window colour and its backdrop, which ships with it "
       "and stays inside its content security policy (a file, not a data: URL)",
-      "--accent: #4d8dff;" in _ccss129 and 'url("backdrop.svg")' in _ccss129 and "data:" not in _ccss129
-      and (_root129 / "desktop/main.js").read_text(encoding="utf-8").count('backgroundColor: "#04080f"') == 2
+      "--accent: #2fd18a;" in _ccss129 and 'url("backdrop.svg")' in _ccss129 and "data:" not in _ccss129
+      and (_root129 / "desktop/main.js").read_text(encoding="utf-8").count('backgroundColor: "#040606"') == 2
       and '"backdrop.svg"' in (_root129 / "desktop/package.json").read_text(encoding="utf-8")
       and "img-src 'self'" in (_root129 / "desktop/connect.html").read_text(encoding="utf-8"))
 check("the backdrop is make_backdrop.py's, the same in both places, and drawing it again changes nothing",
@@ -9090,10 +9091,10 @@ check("the panel has the whole alert: message, agent, target, evidence, every te
                                    "api.explainAlert", "api.secondOpinion")))
 _icons131 = (_root131 / "desktop/make_icons.py").read_text(encoding="utf-8")
 _fav131 = (_root131 / "frontend/public/favicon.svg").read_text(encoding="utf-8")
-check("the mark is the radar in ShadowSnip's corner brackets, in its blue: the desktop icons, the dashboard's "
+check("the mark in ShadowSnip's corner brackets (since v1.42 the frequency core, in green): the desktop icons, the dashboard's "
       "favicon and brand, the connect window",
-      "FRAME = " in _icons131 and "#38bdf8" not in _icons131 and "#4d8dff" in _icons131
-      and "#4d8dff" in _fav131 and "M9 19V9h10" in _fav131
+      "FRAME = " in _icons131 and "#38bdf8" not in _icons131 and "#4d8dff" not in _icons131
+      and "def orb(" in _icons131 and "#7dffc0" in _fav131 and "<polyline" in _fav131 and "M72 152V72h80" in _fav131
       and '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />'
       in (_root131 / "frontend/index.html").read_text(encoding="utf-8")
       and ".brand .radar {" in _css131 and "top left / var(--l) var(--w) no-repeat" in _css131
@@ -9221,92 +9222,82 @@ check("the table drops the target below 1,480 pixels so 'what happened' stays re
       and "Shadowfax v{version}" in (_root131 / "frontend/src/components/Sidebar.jsx").read_text(encoding="utf-8"))
 
 
-print("\n== the globe (v1.35) ==")
-import make_globe as _mg135
-_gf135 = (_root131 / "frontend/src/globe.js").read_text(encoding="utf-8")
-_gd135 = (_root131 / "desktop/globe.js").read_text(encoding="utf-8")
-_land135 = re.search(r'var LAND = "([A-Za-z0-9+/=]+)";', _gf135)
-_bits135 = _b64_134.b64decode(_land135.group(1)) if _land135 else b""
-_fine137 = re.search(r'var LAND_FINE = "([A-Za-z0-9+/=]+)";', _gf135)
-check("the dashboard and the desktop app turn the same globe: one file, made by make_globe.py's engine",
-      _gf135 == _gd135 and _land135 is not None
-      and _fine137 is not None
-      and _gf135 == _mg135.ENGINE.replace("__LAND_FINE__", _fine137.group(1)).replace("__FINE__", str(_mg135.FINE))
-      .replace("__LAND__", _land135.group(1)).replace("__POINTS__", str(_mg135.POINTS)))
-_on135 = lambda i: bool(_bits135[i // 8] & (1 << (i % 8)))
-_share135 = sum(_on135(i) for i in range(_mg135.POINTS)) / _mg135.POINTS
-check("one bit per point of the lattice, about the share of the Earth that is land",
-      len(_bits135) == (_mg135.POINTS + 7) // 8 and 0.25 < _share135 < 0.33)
-_pts135 = _mg135.lattice()
-def _near135(lon, lat):
-    rad = __import__("math").radians
-    def dist(p):
-        a, b = rad(lat), rad(p[1])
-        return -(__import__("math").sin(a) * __import__("math").sin(b)
-                 + __import__("math").cos(a) * __import__("math").cos(b) * __import__("math").cos(rad(lon - p[0])))
-    return min(range(len(_pts135)), key=lambda i: dist(_pts135[i]))
-_land_at135 = {name: _on135(_near135(lon, lat)) for name, lon, lat in (
-    ("Sahara", 10, 23), ("Brazil", -55, -10), ("Siberia", 100, 62), ("Australia", 134, -25),
-    ("Chukotka", 175, 66), ("mid-Pacific", -150, 0), ("South Atlantic", -20, -16.4), ("Indian Ocean", 80, -30))}
-check("land is land and sea is sea, across the date line too (a ring that crosses it once claimed a band of the "
-      "South Atlantic)",
-      all(_land_at135[k] for k in ("Sahara", "Brazil", "Siberia", "Australia", "Chukotka"))
-      and not any(_land_at135[k] for k in ("mid-Pacific", "South Atlantic", "Indian Ocean")))
+print("\n== the frequency core (v1.42, in place of v1.35's globe) ==")
+_gf135 = (_root131 / "frontend/src/core.js").read_text(encoding="utf-8")
+_gd135 = (_root131 / "desktop/core.js").read_text(encoding="utf-8")
+check("the dashboard and the desktop app draw the same core, one file; the globe and its generator are gone",
+      _gf135 == _gd135 and "root.ShadowfaxCore = { start: start" in _gf135
+      and not (_root131 / "frontend/src/globe.js").exists() and not (_root131 / "desktop/globe.js").exists()
+      and not (_root131 / "make_globe.py").exists() and not (_root131 / "frontend/src/components/Globe.jsx").exists())
 _login135 = (_root131 / "frontend/src/components/Login.jsx").read_text(encoding="utf-8")
 _side135 = (_root131 / "frontend/src/components/Sidebar.jsx").read_text(encoding="utf-8")
-_comp135 = (_root131 / "frontend/src/components/Globe.jsx").read_text(encoding="utf-8")
-check("it turns beside the sign-in, while the console connects, and in the sidebar, where a warm arc means a "
+_comp135 = (_root131 / "frontend/src/components/Core.jsx").read_text(encoding="utf-8")
+check("it hums beside the sign-in, while the console connects, and in the sidebar, where a warm packet means a "
       "new alert and nothing else does",
-      '<Globe className="login-globe"' in _login135 and '<Globe className="splash-globe"' in _appsrc134
-      and "<Globe className=\"nav-globe\" calm" in _side135 and "alertCounts={stats ? stats.alert_counts" in _appsrc134
+      '<Core className="login-core" anchor={spot} interactive' in _login135
+      and '<Core className="splash-core"' in _appsrc134
+      and '<Core className="nav-core" calm' in _side135 and "pulse={pulse}" in _side135
+      and "alertCounts={stats ? stats.alert_counts" in _appsrc134
       and "handle.current.pulse(pulse.level)" in _comp135 and 'aria-hidden="true"' in _comp135
-      and 'var CALM = [["#4d8dff"' in _gf135 and "stop.pulse = function (level)" in _gf135)
+      and "opts.calm ? GREEN" in _gf135 and "stop.pulse = function (level)" in _gf135
+      and "waves.push({ t: 0, colour: rgb(colour) });" in _gf135)
+check("the profile's core: cables with plugs and packets, a segmented ring with a green tick in each segment, boxes "
+      "on the rim, a runner round it, words round the rim, and in the middle the orb of signal rows",
+      all(k in _gf135 for k in ("function drawCables", "A plug on each cable", "function drawBody", "var segs = 36",
+                                "function drawNodes", "function drawRunner", "function drawLabels", "function drawOrb",
+                                "var ROWS = 17;", "Math.cos(lat)", "hash(i + j * 97, tick)"))
+      and 'const LABELS = ["AGENTS WATCHED", "LEDGER VERIFIED"];' in _login135)
 check("calmer for people who asked for less motion, never frozen (v1.35.1: with Windows' animation effects off "
-      "it stood still and looked broken), and no library: a canvas and nothing fetched",
-      "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { speed = speed * 0.7;" in _gf135
-      and "still" not in _gf135 and "import" not in _gf135 and "fetch(" not in _gf135
+      "a frozen picture looked broken), and no library: a canvas and nothing fetched",
+      "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { pace = pace * 0.6;" in _gf135
+      and "import" not in _gf135 and "fetch(" not in _gf135
       and "XMLHttpRequest" not in _gf135 and "eval(" not in _gf135 and "innerHTML" not in _gf135)
+check("yours to stir: the orb's rows lift toward the pointer and a click sends a ping, and every listener and "
+      "watcher is let go when it stops",
+      'on(canvas, "pointermove"' in _gf135 and 'on(canvas, "click"' in _gf135 and "canvas.dataset.excite" in _gf135
+      and "canvas.dataset.pings" in _gf135 and "removeEventListener" in _gf135
+      and "new ResizeObserver(size)" in _gf135 and "watcher.disconnect()" in _gf135)
 _html135 = (_root131 / "desktop/connect.html").read_text(encoding="utf-8")
 _pkg135 = json.loads((_root131 / "desktop/package.json").read_text(encoding="utf-8"))
 check("the desktop app's connect window loads it as its own file, so its locked-down page (scripts from itself "
-      "only) is unchanged, and the packaged app includes it",
-      '<script src="globe.js"></script>' in _html135
-      and _html135.index('src="globe.js"') < _html135.index('src="connect.js"')
-      and "script-src 'self';" in _html135 and "unsafe-inline" not in _html135
-      and "globe.js" in _pkg135["build"]["files"]
-      and "ShadowfaxGlobe.start(globeCanvas" in (_root131 / "desktop/connect.js").read_text(encoding="utf-8"))
+      "only, and now fonts from itself only) holds, and the packaged app includes it and the fonts",
+      '<script src="core.js"></script>' in _html135
+      and _html135.index('src="core.js"') < _html135.index('src="connect.js"')
+      and "script-src 'self';" in _html135 and "font-src 'self';" in _html135 and "unsafe-inline" not in _html135
+      and "core.js" in _pkg135["build"]["files"] and "fonts/LICENSE.txt" in _pkg135["build"]["files"]
+      and sum(f.startswith("fonts/") and f.endswith(".woff2") for f in _pkg135["build"]["files"]) == 5
+      and "ShadowfaxCore.start(coreCanvas" in (_root131 / "desktop/connect.js").read_text(encoding="utf-8"))
+_css142 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
+check("on the sign-in the canvas is the whole screen, the core anchored where it sits with its cables running off "
+      "the edges, a terminal panel beside it saying what it does (and nothing from the server), the hero and form "
+      "on the left",
+      'className="login-core-spot" ref={spot}' in _login135 and 'className="login-terminal"' in _login135
+      and ".login-core { position: absolute; inset: 0; width: 100%; height: 100%;" in _css142
+      and "far() - R" in _gf135 and "api." not in _login135.split("const TERMINAL")[1].split("];")[0]
+      and '<h1 className="login-title"><span>Shadow</span><span className="hl">fax</span></h1>' in _login135)
 
-
-check("v1.36: the sign-in globe is yours to turn: drag to spin it (it carries on when let go), the wheel or a "
-      "pinch to zoom within limits, double-click to put it back; livelier, with the hubs busiest, arcs bouncing on "
-      "and lights across the land",
-      "sparks={30} interactive" in _login135 and "speed={9}" in _login135 and "interactive" in _side135
-      and 'on(canvas, "pointerdown"' in _gf135 and 'on(canvas, "wheel"' in _gf135 and "{ passive: false }" in _gf135
-      and 'on(canvas, "dblclick"' in _gf135 and "ZOOM_MIN = 0.6," in _gf135 and "ZOOM_MAX = opts.zoomMax || 2.2" in _gf135
-      and "canvas.dataset.zoom" in _gf135 and '["Johannesburg", -26.2, 28.0, 3]' in _gf135
-      and "arc.hops < 3" in _gf135 and "sparks.push" in _gf135
-      and "removeEventListener" in _gf135 and "mask-image: radial-gradient" in (
-          _root131 / "frontend/src/styles.css").read_text(encoding="utf-8"))
-_fb137 = _b64_134.b64decode(_fine137.group(1)) if _fine137 else b""
-_fon137 = lambda i: bool(_fb137[i // 8] & (1 << (i % 8)))
-_fpts137 = _mg135.lattice(_mg135.FINE)
-def _fnear137(lon, lat):
-    m = __import__("math")
-    return max(range(len(_fpts137)), key=lambda i: m.sin(m.radians(lat)) * m.sin(m.radians(_fpts137[i][1]))
-               + m.cos(m.radians(lat)) * m.cos(m.radians(_fpts137[i][1])) * m.cos(m.radians(lon - _fpts137[i][0])))
-_fshare137 = sum(_fon137(i) for i in range(_mg135.FINE)) / _mg135.FINE
-check("v1.37: a lattice three times finer for a globe zoomed in to fill the screen, land and sea right on it too",
-      len(_fb137) == (_mg135.FINE + 7) // 8 and _mg135.FINE == 3 * _mg135.POINTS and 0.25 < _fshare137 < 0.33
-      and _fon137(_fnear137(10, 23)) and _fon137(_fnear137(28.0, -26.2)) and _fon137(_fnear137(175, 66))
-      and not _fon137(_fnear137(-20, -16.4)) and not _fon137(_fnear137(-150, 0)))
-_css137 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
-check("and on the sign-in the canvas is the whole screen, the globe anchored where it sits and zooming to 4.5 "
-      "times, drifting to the middle; the caption steps aside, and the small globe keeps its lens",
-      "anchor={spot} zoomMax={4.5}" in _login135 and 'className="login-globe-spot" ref={spot}' in _login135
-      and ".login-globe { position: absolute; inset: 0; width: 100%; height: 100%;" in _css137
-      and '.login-globe[data-zoomed="1"] ~ .login-world .login-world-caption { opacity: 0; }' in _css137
-      and ".nav-globe {\n  -webkit-mask-image" in _css137 and "W / 2 - homeX" in _gf135
-      and "new ResizeObserver(size)" in _gf135 and "watcher.disconnect()" in _gf135)
+print("\n== the JHinfosec look (v1.42) ==")
+_fonts142 = sorted(p.name for p in (_root131 / "frontend/src/fonts").glob("*.woff2"))
+_dfonts142 = sorted(p.name for p in (_root131 / "desktop/fonts").glob("*.woff2"))
+check("the profile's fonts ship with it, under their licence: Chakra Petch for headings, IBM Plex Sans to read, "
+      "JetBrains Mono for anything a machine said; nothing fetched from a font service",
+      len(_fonts142) == 8 and all(any(f.startswith(n) for f in _fonts142)
+                                  for n in ("chakra-petch", "ibm-plex-sans", "jetbrains-mono"))
+      and set(_dfonts142) <= set(_fonts142) and len(_dfonts142) == 5
+      and all((_root131 / d / "LICENSE.txt").read_text(encoding="utf-8").count("SIL Open Font License") >= 1
+              for d in ("frontend/src/fonts", "desktop/fonts"))
+      and '--display: "Chakra Petch"' in _css142 and '--sans: "IBM Plex Sans"' in _css142
+      and all(_css142.count(f'url("./fonts/{f}")') == 1 for f in _fonts142)
+      and "fonts.googleapis" not in _css142 and "fonts.gstatic" not in _css142)
+check("the profile's colours: near black with a green cast, the signal green accent, the blue filled button, "
+      "corner brackets on the summary cards, and the old blue gone from the stylesheets",
+      all(f"{k}: {v};" in _css142 for k, v in (("--bg", "#040606"), ("--accent", "#2fd18a"),
+                                                ("--accent-hi", "#7dffc0"), ("--blue", "#3fa9ff")))
+      and "border-color: var(--blue); color: #04080f; font-family: var(--display);" in _css142
+      and ".ov-card, .login-card, .login-terminal {" in _css142
+      and "4d8dff" not in _css142 and "77, 141, 255" not in _css142
+      and "4d8dff" not in (_root131 / "desktop/connect.css").read_text(encoding="utf-8")
+      and "77, 141, 255" not in (_root131 / "desktop/connect.css").read_text(encoding="utf-8"))
 
 print("\n== AI on this computer (v1.38) ==")
 _h138 = _P37(_tmp37.mkdtemp(prefix="sfx-inv-"))

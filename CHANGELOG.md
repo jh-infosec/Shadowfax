@@ -1,5 +1,41 @@
 # Changelog
 
+## Version 1.42.0
+
+A new look, from the JHinfosec GitHub profile.
+
+### Changed
+
+- **The frequency core in place of the globe**, the profile's mark drawn
+  live: a ring of segments with cables running out of it, packets running
+  along them, boxes on the rim, and in the middle an orb of signal rows
+  that jitter like a frequency. On the sign-in its cables run off the edges
+  of the screen; point at the orb to stir it, click to send a ping. In the
+  sidebar a new alert comes in along a cable in its severity's colour and a
+  wave of that colour runs down through the orb. While connecting, and
+  behind the desktop app's connect window, it hums on its own. Calmer, not
+  frozen, with reduced motion asked for.
+- **The sign-in** is laid out like the profile's banner: an eyebrow, the
+  name in large type with its second half in green, a line on what it does,
+  the form, corner brackets on the screen, and a terminal panel beside the
+  core.
+- **The colours**: near black with a green cast, the signal green
+  (`#2fd18a`, pale mint at its brightest) where the blue was, and the one
+  filled button in the profile's blue. Corner brackets on the overview's
+  cards. The severity colours are unchanged.
+- **The fonts**: Chakra Petch for names, headings and the big numbers, IBM
+  Plex Sans for text, JetBrains Mono for commands and ids. They ship with
+  the dashboard and the desktop app (SIL Open Font License), so nothing is
+  fetched from anywhere; the connect window's content security policy
+  allows fonts from itself only.
+- **The icons**: the desktop app's icon, its tray icon and the favicon are
+  the frequency core in the profile's corner brackets.
+
+### Removed
+
+- The globe, `make_globe.py` and the land data it carried, about 35 KB of
+  the dashboard's script.
+
 ## Version 1.41.0
 
 The overview strip.
