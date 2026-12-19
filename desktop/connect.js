@@ -9,7 +9,8 @@
 // form, so it isn't one to touch.
 const coreCanvas = document.getElementById("core");
 if (coreCanvas && window.ShadowfaxCore) {
-  window.ShadowfaxCore.start(coreCanvas, { speed: 0.8, cables: 18, stars: 20 });
+  window.ShadowfaxCore.start(coreCanvas, { speed: 0.8, cables: 18, stars: 20, fps: 24,
+                                          under: document.getElementById("core-still") });
 }
 
 const api = window.shadowfaxConnect;

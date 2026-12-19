@@ -162,7 +162,7 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("the sign-in form is served", page.locator('input[type="password"]').count() == 1)
     # v1.42: the frequency core beside the sign-in, and it moves. Two
     # pictures of the canvas a moment apart must differ.
-    core = page.locator("canvas.login-core")
+    core = page.locator(".login-core canvas.core")
     # v1.35.1: with reduced motion asked for (Windows' animation effects off)
     # it moves too, only calmer: frozen, it looked broken.
     page.emulate_media(reduced_motion="reduce")
@@ -200,6 +200,13 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           "scrolls",
           stirred > 0.5 and pings == 1 and settled < 0.2 and page.evaluate("window.scrollY") == 0,
           f"stirred {stirred}, pings {pings}, settled {settled}")
+    # v1.42.1: light on the computer. No more than 30 frames a second, and
+    # none at all while the window is hidden.
+    f0 = int(core.get_attribute("data-frames") or 0)
+    page.wait_for_timeout(2000)
+    f1 = int(core.get_attribute("data-frames") or 0)
+    check("the sign-in core draws no more than 30 frames a second (it drew every frame the screen had before)",
+          20 <= (f1 - f0) / 2 <= 32, f"{(f1 - f0) / 2} a second")
     fonts = page.evaluate("""async () => { await document.fonts.ready;
         return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")); }""")
     title = page.evaluate("getComputedStyle(document.querySelector('.login-title')).fontFamily")
@@ -360,9 +367,9 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("a new critical detection lights its level with +1, and the meter's edge turns red",
           page.inner_text(".meter-level.critical .meter-delta").strip() == "+1"
           and page.locator(".meter.flash.critical").count() == 1)
-    pulses = page.locator("canvas.nav-core").get_attribute("data-pulses") or "0"
+    pulses = page.locator(".nav-core canvas.core").get_attribute("data-pulses") or "0"
     check("and the sidebar's core takes it in, a packet and a wave in its colour (v1.42)",
-          page.locator("canvas.nav-core").count() == 1 and int(pulses) >= 1, f"{pulses} pulses")
+          page.locator(".nav-core canvas.core").count() == 1 and int(pulses) >= 1, f"{pulses} pulses")
     sound = page.locator(".meter-sound")
     was = sound.get_attribute("aria-pressed")
     sound.click()

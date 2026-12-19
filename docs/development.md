@@ -153,7 +153,9 @@ The frequency core (on the sign-in screen, while the console connects, in
 the sidebar and behind the desktop app's connect window) is `core.js`, a
 plain script with no library and no data, drawn fresh each frame. The same
 file lives in `frontend/src/` and `desktop/`, and the tests check the two
-match, so change one and copy it over. The fonts are in
+match, so change one and copy it over. What doesn't move is drawn once onto a second
+canvas behind it, and each frame draws only what moves, at most 30 times a
+second, so keep anything new that doesn't move in `build()`. The fonts are in
 `frontend/src/fonts/` (and the few the desktop app's connect window needs
 in `desktop/fonts/`), from the Fontsource packages, under the SIL Open Font
 License in `LICENSE.txt` beside them. The desktop icons are drawn by

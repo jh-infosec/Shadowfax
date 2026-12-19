@@ -1596,8 +1596,7 @@ body {
 .login-title .hl { background: linear-gradient(180deg, var(--accent-hi), var(--accent)); -webkit-background-clip: text;
   background-clip: text; color: transparent; text-shadow: 0 0 28px rgba(47, 209, 138, 0.25); }
 .login-lede { margin: 14px 0 0; font-size: 15px; line-height: 1.6; color: #b9c2be; max-width: 440px; }
-.login-card { width: min(380px, 92vw); border: 1px solid var(--hair); border-radius: 4px; padding: 26px;
-  backdrop-filter: blur(6px); }
+.login-card { width: min(380px, 92vw); border: 1px solid var(--hair); border-radius: 4px; padding: 26px; }
 .login-brand .brand-name { font-size: 15px; letter-spacing: 0.18em; }
 .login-submit { padding: 11px; }
 .login-terminal { margin-top: -6%; width: min(360px, 30vw); border: 1px solid var(--hair-strong); border-radius: 4px;
@@ -1625,3 +1624,7 @@ body {
 .login-screen::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(90deg, rgba(4, 6, 6, 0.82) 0%, rgba(4, 6, 6, 0.6) 30%, rgba(4, 6, 6, 0) 52%); }
 @media (max-width: 1100px) { .login-screen::before { background: rgba(4, 6, 6, 0.45); } }
+/* v1.42.1: the core's two canvases fill its box, the still one behind. */
+:where(.core-box) { display: block; position: relative; }
+.core-box > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.core-box > .core-still { pointer-events: none; }

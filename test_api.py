@@ -9241,15 +9241,30 @@ check("it hums beside the sign-in, while the console connects, and in the sideba
       and "handle.current.pulse(pulse.level)" in _comp135 and 'aria-hidden="true"' in _comp135
       and "opts.calm ? GREEN" in _gf135 and "stop.pulse = function (level)" in _gf135
       and "waves.push({ t: 0, colour: rgb(colour) });" in _gf135)
-check("the profile's core: cables with plugs and packets, a segmented ring with a green tick in each segment, boxes "
-      "on the rim, a runner round it, words round the rim, and in the middle the orb of signal rows",
-      all(k in _gf135 for k in ("function drawCables", "A plug on each cable", "function drawBody", "var segs = 36",
-                                "function drawNodes", "function drawRunner", "function drawLabels", "function drawOrb",
-                                "var ROWS = 17;", "Math.cos(lat)", "hash(i + j * 97, tick)"))
+check("the profile's core: segmented metal cables with collars and packets, a turning band with a green tick in "
+      "each segment, boxes on the rim, a runner round it, words round the rim, and in the middle the orb: twenty "
+      "rows on a tilted sphere in the profile's colours, each pulsing on its own beat, a mesh low down, blips",
+      all(k in _gf135 for k in ("function drawCable(", "function drawCollar(", "var segs = 36", "function drawBand(",
+                                "function drawNodes(", "function drawRunner(", "function drawLabels(", "function drawOrb(",
+                                "var ROWS = 20;", "var TILT = 0.2;", "var beat = 0.35 + 0.65 * Math.exp(",
+                                "function drawBlips(", '"#676e75"', '"#178a56"'))
+      and _gf135.count("ROW_COLOUR = [") == 1
       and 'const LABELS = ["AGENTS WATCHED", "LEDGER VERIFIED"];' in _login135)
+check("v1.42.1: light on the computer: what doesn't move is drawn once into a layer of its own (on a second canvas "
+      "behind), each frame clears only where something moved, at most 30 frames a second (20 in the sidebar), "
+      "nothing while it's off screen or the window is hidden, a screen-sized canvas at no more than 1.5 pixels to "
+      "each, and no shadow blur (a glow is a picture drawn once and stamped)",
+      "var fps = opts.fps || 30;" in _gf135 and "now - drawn < 1000 / fps - 2" in _gf135
+      and "document.hidden" in _gf135 and "new IntersectionObserver(" in _gf135 and "seen.disconnect()" in _gf135
+      and "W * H > 1200000 ? 1.5 : 2" in _gf135 and "uctx.drawImage(still, 0, 0)" in _gf135
+      and "ctx.clearRect(dirty[dI][0]" in _gf135 and "shadowBlur" not in _gf135
+      and "fps={20}" in _side135 and "under: under.current" in _comp135
+      and 'under: document.getElementById("core-still")' in (_root131 / "desktop/connect.js").read_text(encoding="utf-8")
+      and "backdrop-filter" not in (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8"))
 check("calmer for people who asked for less motion, never frozen (v1.35.1: with Windows' animation effects off "
       "a frozen picture looked broken), and no library: a canvas and nothing fetched",
       "prefers-reduced-motion: reduce" in _gf135 and "if (calmer) { pace = pace * 0.6;" in _gf135
+      and "fps = Math.min(fps, 20)" in _gf135
       and "import" not in _gf135 and "fetch(" not in _gf135
       and "XMLHttpRequest" not in _gf135 and "eval(" not in _gf135 and "innerHTML" not in _gf135)
 check("yours to stir: the orb's rows lift toward the pointer and a click sends a ping, and every listener and "
@@ -9273,6 +9288,7 @@ check("on the sign-in the canvas is the whole screen, the core anchored where it
       "on the left",
       'className="login-core-spot" ref={spot}' in _login135 and 'className="login-terminal"' in _login135
       and ".login-core { position: absolute; inset: 0; width: 100%; height: 100%;" in _css142
+      and ":where(.core-box) { display: block; position: relative; }" in _css142
       and "far() - R" in _gf135 and "api." not in _login135.split("const TERMINAL")[1].split("];")[0]
       and '<h1 className="login-title"><span>Shadow</span><span className="hl">fax</span></h1>' in _login135)
 

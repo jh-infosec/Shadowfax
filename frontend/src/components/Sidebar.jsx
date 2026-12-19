@@ -59,7 +59,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
       </div>
       <div className="nav-world" title="Agent traffic runs green along the cables; a warm packet and a wave through the orb is a new alert">
-        <Core className="nav-core" calm cables={12} reach={0.55} stars={0} pulse={pulse} interactive />
+        <Core className="nav-core" calm cables={12} reach={0.55} stars={0} fps={20} pulse={pulse} interactive />
       </div>
       <div className="nav-foot">
         <span className="nav-foot-dot" />
