@@ -4,18 +4,18 @@
     <meta charset="UTF-8" />
     <!-- Nothing but this page's own script and styles may load here. -->
     <meta http-equiv="Content-Security-Policy"
-          content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'" />
+          content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'none'; base-uri 'none'" />
     <title>Shadowfax</title>
     <link rel="stylesheet" href="connect.css" />
   </head>
   <body>
-    <!-- v1.35: the world it watches, turning behind the form. -->
-    <canvas id="globe" class="globe" aria-hidden="true"></canvas>
+    <!-- v1.42: the frequency core, humming behind the form. -->
+    <canvas id="core" class="core" aria-hidden="true"></canvas>
     <main>
       <div class="brand">
         <div class="radar"><div class="ring"></div><div class="sweep"></div><div class="dot"></div></div>
         <div>
-          <div class="name">SHADOWFAX</div>
+          <div class="name">Shadow<span class="hl">fax</span></div>
           <div class="sub">desktop</div>
         </div>
       </div>
@@ -44,7 +44,7 @@
         <ul id="recent"></ul>
       </section>
     </main>
-    <script src="globe.js"></script>
+    <script src="core.js"></script>
     <script src="connect.js"></script>
   </body>
 </html>

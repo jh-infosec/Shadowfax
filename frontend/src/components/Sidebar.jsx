@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
-import Globe from "./Globe.jsx";
+import Core from "./Core.jsx";
 
 const LEVELS = ["critical", "high", "medium", "low", "info"];
 
@@ -58,8 +58,8 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && canSeeLockouts && <NavItem icon="door" label="Front door" onClick={onOpenLockouts} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
       </div>
-      <div className="nav-world" title="Agent traffic; a warm arc is a new alert. Drag to turn, scroll to zoom">
-        <Globe className="nav-globe" calm every={700} speed={7} centre={0} sparks={10} pulse={pulse} interactive />
+      <div className="nav-world" title="Agent traffic runs green along the cables; a warm packet and a wave through the orb is a new alert">
+        <Core className="nav-core" calm cables={12} reach={0.55} stars={0} pulse={pulse} interactive />
       </div>
       <div className="nav-foot">
         <span className="nav-foot-dot" />

@@ -1,7 +1,7 @@
 {
   "name": "shadowfax-desktop",
   "productName": "Shadowfax",
-  "version": "1.41.0",
+  "version": "1.42.0",
   "description": "Shadowfax's dashboard as a desktop app, with notifications for new critical alerts.",
   "author": "jh-infosec",
   "license": "MIT",
@@ -38,7 +38,13 @@
       "connect.js",
       "connect.css",
       "backdrop.svg",
-      "globe.js",
+      "core.js",
+      "fonts/chakra-petch-latin-700-normal.woff2",
+      "fonts/ibm-plex-sans-latin-400-normal.woff2",
+      "fonts/ibm-plex-sans-latin-500-normal.woff2",
+      "fonts/jetbrains-mono-latin-400-normal.woff2",
+      "fonts/jetbrains-mono-latin-500-normal.woff2",
+      "fonts/LICENSE.txt",
       "build/icon.png",
       "build/tray.png",
       "build/badge.png"

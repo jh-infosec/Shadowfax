@@ -1,7 +1,7 @@
 """
 Draws backdrop.svg, the faint network behind the dashboard and the desktop
 app's connect page (v1.29). It's ShadowSnip's Console skin: a sparse
-constellation of points in the accent blue, joined to their near neighbours.
+constellation of points in the accent green (blue until v1.42), joined to their near neighbours.
 The scanlines, the glows and the vignette are CSS.
 
     python make_backdrop.py      # writes frontend/src/backdrop.svg and desktop/backdrop.svg
@@ -15,7 +15,7 @@ import random
 from pathlib import Path
 
 W, H = 1600, 1000
-ACCENT = "#4d8dff"
+ACCENT = "#2fd18a"
 
 
 def svg() -> str:
@@ -29,7 +29,7 @@ def svg() -> str:
             d = ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5
             if d < reach:
                 lines.append(f'<line x1="{ax:.0f}" y1="{ay:.0f}" x2="{bx:.0f}" y2="{by:.0f}" '
-                             f'stroke-opacity="{0.2 * (1 - d / reach):.3f}"/>')
+                             f'stroke-opacity="{0.13 * (1 - d / reach):.3f}"/>')
     for x, y in pts:
         dots.append(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{rnd.choice((1.0, 1.2, 1.6))}" '
                     f'fill-opacity="{rnd.randint(40, 110) / 255:.2f}"/>')

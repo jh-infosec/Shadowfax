@@ -1,6 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as api from "../api.js";
-import Globe from "./Globe.jsx";
+import Core from "./Core.jsx";
+
+// Set round the core's rim, and the lines in the panel beside it: what it
+// does, never anything from this server (nobody has signed in yet).
+const LABELS = ["AGENTS WATCHED", "LEDGER VERIFIED"];
+const TERMINAL = [
+  ["dim", "$ shadowfax watch --all"],
+  ["", "policy   deterministic, 60+ detectors"],
+  ["", "ledger   hash-chained, tamper-evident"],
+  ["ok", "explain  every alert, in plain words"],
+  ["warn", "alert    raised and routed to you"],
+];
 
 export default function Login({ onAuthenticated }) {
   const [username, setUsername] = useState("");
@@ -66,19 +77,30 @@ export default function Login({ onAuthenticated }) {
 
   return (
     <div className="login-screen">
-      {/* v1.35: the world it watches over, beside the sign-in. */}
-      {/* v1.37: the canvas covers the whole screen, behind everything; the
-          spot marks where the globe sits, so zooming in grows the world over
-          the screen instead of inside a box. */}
-      <Globe className="login-globe" speed={9} every={200} sparks={30} interactive anchor={spot} zoomMax={4.5} />
+      {/* v1.42: the frequency core from the JHinfosec profile. The canvas
+          covers the whole screen so the cables run off its edges; the spot
+          marks where the core itself sits. */}
+      <Core className="login-core" anchor={spot} interactive labels={LABELS} />
+      <div className="login-frame" aria-hidden="true" />
       <div className="login-world">
-        <div className="login-globe-spot" ref={spot} />
-        <div className="login-world-caption">
-          <div className="login-world-title">Every agent, every action, watched.</div>
-          <div className="login-world-sub">Arcs are agent traffic; the warm ones are what Shadowfax would raise.</div>
-          <div className="login-world-hint">Drag to turn it, scroll to zoom, double-click to reset.</div>
+        <div className="login-core-spot" ref={spot} />
+        <div className="login-terminal" aria-hidden="true">
+          <div className="lt-bar"><span>shadowfax ~ watch</span><span className="lt-live">live</span></div>
+          {TERMINAL.map(([k, line]) => (
+            <div key={line} className={`lt-line ${k}`}>{line}</div>
+          ))}
+          <div className="lt-line"><span className="lt-cursor">_</span></div>
         </div>
       </div>
+      <div className="login-side">
+        <div className="login-hero">
+          <div className="eyebrow">AI agent security operations</div>
+          <h1 className="login-title"><span>Shadow</span><span className="hl">fax</span></h1>
+          <p className="login-lede">
+            Watches what your AI agents actually do, raises what goes wrong, and explains every alert.
+            Detection stays deterministic; the language models only explain.
+          </p>
+        </div>
       <form className="login-card" onSubmit={submit}>
         <div className="login-brand">
           <div className="radar">
@@ -87,8 +109,8 @@ export default function Login({ onAuthenticated }) {
             <div className="radar-dot" />
           </div>
           <div>
-            <div className="brand-name">SHADOWFAX</div>
-            <div className="brand-sub">sign in to the console</div>
+            <div className="brand-name">SIGN IN</div>
+            <div className="brand-sub">to the Shadowfax console</div>
           </div>
         </div>
 
@@ -164,6 +186,7 @@ export default function Login({ onAuthenticated }) {
           </div>
         )}
       </form>
+      </div>
     </div>
   );
 }

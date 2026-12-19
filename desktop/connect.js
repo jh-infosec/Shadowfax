@@ -4,12 +4,12 @@
 
 "use strict";
 
-// v1.35: the turning world behind the form (globe.js, the dashboard's own),
-// started first so nothing below can keep it from turning. It sits behind the
-// form, so it isn't one to drag (v1.36: livelier, a turn in 72 seconds).
-const globeCanvas = document.getElementById("globe");
-if (globeCanvas && window.ShadowfaxGlobe) {
-  window.ShadowfaxGlobe.start(globeCanvas, { centre: 20, speed: 5, every: 450, sparks: 14 });
+// v1.42: the frequency core behind the form (core.js, the dashboard's own),
+// started first so nothing below can keep it from moving. It sits behind the
+// form, so it isn't one to touch.
+const coreCanvas = document.getElementById("core");
+if (coreCanvas && window.ShadowfaxCore) {
+  window.ShadowfaxCore.start(coreCanvas, { speed: 0.8, cables: 18, stars: 20 });
 }
 
 const api = window.shadowfaxConnect;

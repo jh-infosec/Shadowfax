@@ -149,15 +149,15 @@ The faint network behind the dashboard is `backdrop.svg`, drawn by
 `python make_backdrop.py`. It writes the same file every time, so it only
 needs running if you change how it's drawn.
 
-The turning globe (on the sign-in screen, while the console connects, in
-the sidebar and behind the desktop app's connect window) is `globe.js`,
-written into `frontend/src/` and `desktop/` by `python make_globe.py
-land-110m.json`. The land comes from Natural Earth's 1:110m land, as the
-`world-atlas` npm package ships it (`npm pack world-atlas@2.0.2`). The script
-spreads 22,000 points evenly over the sphere (and 66,000 for when it's
-zoomed in) and keeps one bit for each that falls on land, so the whole map is a few kilobytes and nothing is fetched at
-run time. The same input writes the same file, and the tests check both
-copies match the script's engine.
+The frequency core (on the sign-in screen, while the console connects, in
+the sidebar and behind the desktop app's connect window) is `core.js`, a
+plain script with no library and no data, drawn fresh each frame. The same
+file lives in `frontend/src/` and `desktop/`, and the tests check the two
+match, so change one and copy it over. The fonts are in
+`frontend/src/fonts/` (and the few the desktop app's connect window needs
+in `desktop/fonts/`), from the Fontsource packages, under the SIL Open Font
+License in `LICENSE.txt` beside them. The desktop icons are drawn by
+`python desktop/make_icons.py`.
 
 The script adds a bit of data of its own (two scanners reporting on one host, a
 few accounts and a user with two-factor on) so every screen has something on

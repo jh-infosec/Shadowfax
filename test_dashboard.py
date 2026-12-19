@@ -160,57 +160,52 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
 
     # -- sign-in ------------------------------------------------------------
     check("the sign-in form is served", page.locator('input[type="password"]').count() == 1)
-    # v1.35: the world beside the sign-in, and it turns. Two pictures of the
-    # canvas a moment apart must differ.
-    globe = page.locator("canvas.login-globe")
+    # v1.42: the frequency core beside the sign-in, and it moves. Two
+    # pictures of the canvas a moment apart must differ.
+    core = page.locator("canvas.login-core")
     # v1.35.1: with reduced motion asked for (Windows' animation effects off)
-    # it turns too, only slower: frozen, it looked broken.
+    # it moves too, only calmer: frozen, it looked broken.
     page.emulate_media(reduced_motion="reduce")
     page.reload(wait_until="networkidle")
-    calm1 = globe.screenshot() if globe.count() else b""
+    calm1 = core.screenshot() if core.count() else b""
     page.wait_for_timeout(1500)
-    calm2 = globe.screenshot() if globe.count() else b""
-    check("with reduced motion asked for, the sign-in globe still turns, slower",
-          globe.count() == 1 and len(calm1) > 2000 and calm1 != calm2)
+    calm2 = core.screenshot() if core.count() else b""
+    check("with reduced motion asked for, the sign-in core still moves, calmer",
+          core.count() == 1 and len(calm1) > 2000 and calm1 != calm2)
     page.emulate_media(reduced_motion="no-preference")
     page.reload(wait_until="networkidle")
-    first = globe.screenshot() if globe.count() else b""
+    first = core.screenshot() if core.count() else b""
     page.wait_for_timeout(700)
-    second = globe.screenshot() if globe.count() else b""
-    check("the sign-in screen has the globe, and it is turning",
-          globe.count() == 1 and len(first) > 2000 and first != second)
-    # v1.36: yours to turn. The wheel zooms (and doesn't scroll the page), a
-    # drag tilts it, a double-click puts it back.
-    gb = page.locator(".login-globe-spot").bounding_box()
+    second = core.screenshot() if core.count() else b""
+    view = page.viewport_size
+    full = core.bounding_box()
+    check("the sign-in screen has the frequency core, covering the whole screen so its cables run off the edges, "
+          "and it is moving",
+          core.count() == 1 and len(first) > 2000 and first != second
+          and round(full["width"]) == view["width"] and round(full["height"]) == view["height"])
+    # Yours to stir: point at the orb and its rows lift; click it and a ping
+    # goes out. Neither scrolls the page.
+    gb = page.locator(".login-core-spot").bounding_box()
     gx, gy = gb["x"] + gb["width"] / 2, gb["y"] + gb["height"] / 2
     page.mouse.move(gx, gy)
-    for _ in range(3):
-        page.mouse.wheel(0, -120)
-        page.wait_for_timeout(60)
-    zoomed = float(globe.get_attribute("data-zoom") or 0)
-    page.mouse.down()
-    page.mouse.move(gx + 30, gy + 90, steps=8)
-    page.mouse.up()
-    tilted = int(globe.get_attribute("data-tilt") or 0)
-    # v1.37: zoomed right in, the world fills the screen (the canvas is the
-    # whole screen) and the caption steps aside.
-    for _ in range(14):
-        page.mouse.wheel(0, -120)
-        page.wait_for_timeout(30)
+    page.wait_for_timeout(600)
+    stirred = float(core.get_attribute("data-excite") or 0)
+    page.mouse.click(gx, gy)
+    page.wait_for_timeout(100)
+    pings = int(core.get_attribute("data-pings") or 0)
+    page.mouse.move(5, 5)
     page.wait_for_timeout(700)
-    full = globe.bounding_box()
-    view = page.viewport_size
-    caption = page.evaluate("getComputedStyle(document.querySelector('.login-world-caption')).opacity")
-    check("zoomed right in, the sign-in globe fills the whole screen rather than a box, and the caption steps aside",
-          globe.get_attribute("data-zoom") == "4.50" and round(full["width"]) == view["width"]
-          and round(full["height"]) == view["height"] and float(caption) < 0.1, f"{full}, caption {caption}")
-    page.mouse.dblclick(gx, gy)
-    page.wait_for_timeout(900)
-    check("the sign-in globe zooms with the wheel without scrolling the page, tilts when dragged, and a "
-          "double-click puts it back",
-          zoomed > 1.3 and tilted > 18 and page.evaluate("window.scrollY") == 0
-          and globe.get_attribute("data-zoom") == "1.00" and globe.get_attribute("data-tilt") == "18",
-          f"zoom {zoomed}, tilt {tilted}")
+    settled = float(core.get_attribute("data-excite") or 1)
+    check("pointing at the orb stirs it and a click sends a ping; moving away lets it settle, and the page never "
+          "scrolls",
+          stirred > 0.5 and pings == 1 and settled < 0.2 and page.evaluate("window.scrollY") == 0,
+          f"stirred {stirred}, pings {pings}, settled {settled}")
+    fonts = page.evaluate("""async () => { await document.fonts.ready;
+        return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")); }""")
+    title = page.evaluate("getComputedStyle(document.querySelector('.login-title')).fontFamily")
+    check("the profile's fonts load from the dashboard itself, and the name is set in Chakra Petch",
+          all(f in fonts for f in ("Chakra Petch", "IBM Plex Sans", "JetBrains Mono"))
+          and title.startswith('"Chakra Petch"'), f"{fonts}, {title}")
     page.fill('input[type="text"]', USERNAME)
     page.fill('input[type="password"]', PASSWORD)
     page.click('button[type="submit"]')
@@ -365,9 +360,9 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("a new critical detection lights its level with +1, and the meter's edge turns red",
           page.inner_text(".meter-level.critical .meter-delta").strip() == "+1"
           and page.locator(".meter.flash.critical").count() == 1)
-    pulses = page.locator("canvas.nav-globe").get_attribute("data-pulses") or "0"
-    check("and the sidebar's globe sends an arc for it (v1.35)",
-          page.locator("canvas.nav-globe").count() == 1 and int(pulses) >= 1, f"{pulses} pulses")
+    pulses = page.locator("canvas.nav-core").get_attribute("data-pulses") or "0"
+    check("and the sidebar's core takes it in, a packet and a wave in its colour (v1.42)",
+          page.locator("canvas.nav-core").count() == 1 and int(pulses) >= 1, f"{pulses} pulses")
     sound = page.locator(".meter-sound")
     was = sound.get_attribute("aria-pressed")
     sound.click()
