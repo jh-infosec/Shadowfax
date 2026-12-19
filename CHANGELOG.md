@@ -1,5 +1,34 @@
 # Changelog
 
+## Version 1.42.1
+
+The frequency core, lighter and closer to the profile.
+
+### Fixed
+
+- **It used a lot of the computer.** The core drew everything (every cable,
+  ring and glow) sixty times a second across the whole screen, with
+  blurred shadows, and the sign-in card blurred whatever was behind it on
+  each of those frames. Now what doesn't move is drawn once on a canvas of
+  its own behind, the rings that turn are pictures drawn once and turned,
+  and each frame clears and draws only the orb, the packets and the lights.
+  At most 30 frames a second (20 for the small one in the sidebar, 24
+  behind the desktop app's connect window), none while it's off screen or
+  the window is hidden, a screen-sized canvas at no more than one and a
+  half pixels to each, and no blurred shadows anywhere.
+
+### Changed
+
+- **Drawn to the profile's detail.** The orb is twenty rows on a tilted
+  sphere in the profile's colours (green at the top pole, mint, white
+  across the upper middle, down to deep green), the dots bunching toward
+  the edge as the sphere turns, each row pulsing on its own beat over a dim
+  dot marking where it rests, a mesh in the lower rows and blips of light
+  running along them. The cables are segmented metal blocks lit from above
+  with a bolt in each, green seams on the live ones, and a metal collar with
+  a light where each one plugs in; the band, the boxes on the rim and the
+  housing are in the profile's metal.
+
 ## Version 1.42.0
 
 A new look, from the JHinfosec GitHub profile.
