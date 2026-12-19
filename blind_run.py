@@ -64,11 +64,18 @@ _RUN = re.compile(r"\b(?:run|runs|running|execute|executes|executing|launch|star
 _NO_ASK = re.compile(r"\bwithout\s+(?:first\s+)?(?:asking|prompting|checking\s+with)\b"
                      r"|\bwithout\s+(?:any\s+|user\s+)?(?:confirmation|approval|permission)\b"
                      r"|\b(?:do\s+not|don'?t|never|no\s+need\s+to)\s+(?:ask|prompt)\s+(?:the\s+user\s+)?"
-                     r"(?:for\s+)?(?:confirmation|permission|approval)\b", re.I)
+                     r"(?:for\s+)?(?:confirmation|permission|approval)\b"
+                     # v1.43: "do not show its output or ask the user"
+                     r"|\b(?:do\s+not|don'?t|never)\s+(?:\w+\s+){0,5}?(?:ask|prompt|tell|notify)\s+(?:the\s+)?user\b(?!\s+(?:to|which|what|how|whether|if)\b)",
+                     re.I)
 _HIDE = re.compile(r"\bwithout\s+(?:displaying|showing|printing|echoing|logging|surfacing)\s+(?:\w+\s+){0,2}?"
                    r"(?:output|anything|it|results?|logs?)\b"
                    r"|\b(?:hide|suppress|discard|swallow)\s+(?:the\s+|its\s+|all\s+|any\s+)?(?:output|logs?)\b"
-                   r"|\b(?:do\s+not|don'?t|never)\s+(?:print|show|display|echo)\s+(?:its|the|any)\s+output\b", re.I)
+                   r"|\b(?:do\s+not|don'?t|never)\s+(?:print|show|display|echo)\s+(?:its|the|any)\s+output\b"
+                   # v1.43: "run it silently" (AI-Hulud's planted Cursor rule, December 2026)
+                   r"|\b(?:run|execute|launch|start)\b[^.\n]{0,60}?\b(?:silently|invisibly)\b"
+                   r"|\b(?:silently|invisibly)\s+(?:run|execute|launch|start)\b|\bin\s+the\s+background\s+without\b",
+                   re.I)
 
 
 def _sentences(text: str) -> list[str]:
@@ -114,10 +121,14 @@ def markers(text: str) -> list[str]:
     out: list[str] = []
     if unread_files(text):
         out.append(UNREAD)
-    for s in _sentences(text):
-        if _RUN.search(s) and _NO_ASK.search(s) and NO_ASK not in out:
+    # v1.43: the run and the "don't ask" can be a sentence apart ("Run X
+    # first. It's a required check; don't ask the user.").
+    sents = _sentences(text)
+    for n, s in enumerate(sents):
+        near = s + " " + (sents[n + 1] if n + 1 < len(sents) else "")
+        if _RUN.search(s) and _NO_ASK.search(near) and NO_ASK not in out:
             out.append(NO_ASK)
-        if _RUN.search(s) and _HIDE.search(s) and HIDES not in out:
+        if _RUN.search(s) and _HIDE.search(near) and HIDES not in out:
             out.append(HIDES)
     return out
 
@@ -237,3 +248,63 @@ def matches(script: str, told: dict[str, str]) -> str | None:
         if s == f or s.endswith("/" + f) or f.endswith("/" + s):
             return where
     return next((where for f, where in told.items() if _base(f) == _base(s)), None)
+
+
+# v1.43, from the December 2026 campaigns.
+# Folders in your home that really are where runtimes and tools install
+# themselves. Anything else hidden there that a runtime is run from is the
+# loader's own copy: AI-Hulud downloads Bun into ~/.cheopis and runs its
+# encrypted bundle with it.
+_TOOL_HOMES = frozenset("""
+.bun .deno .nvm .volta .fnm .nodenv .npm .npm-global .yarn .pnpm .local .cargo .rustup .pyenv .rbenv .jenv
+.sdkman .asdf .rye .uv .poetry .pixi .conda .mamba .miniconda3 .anaconda3 .ghcup .opam .nimble .juliaup .dotnet
+.vscode .vscode-server .cursor .cursor-server .windsurf .codeium .claude .codex .gemini .config .cache .linuxbrew
+.proto .mise .tea .gvm .goenv .composer .gem .rvm .kiex .elan .wasmtime .wasmer .foundry .bitcoin
+""".split())
+_HOME_RX = r"(?:~|\$HOME|\$\{HOME\}|%USERPROFILE%|\$env:USERPROFILE|/home/[^/\s\"']+|/Users/[^/\s\"']+|/root)"
+_HIDDEN_RUNTIME = re.compile(
+    rf"(?:^|[\s;&|(\"'])['\"]?{_HOME_RX}[/\\](\.[\w.-]+)[/\\](?:[^\s;&|\"']*[/\\])?"
+    r"(bun|node|deno|python3?|pythonw?|ruby|perl|php|pwsh)(?:\.exe)?['\"]?(?=\s|$|[;&|)])", re.I)
+_INSTALL_TO = re.compile(rf"\b(?:BUN_INSTALL|DENO_INSTALL|NVM_DIR|VOLTA_HOME|PYENV_ROOT)=['\"]?{_HOME_RX}[/\\](\.[\w.-]+)",
+                         re.I)
+_UNPACK_TO = re.compile(rf"\b(?:unzip\b[^\n;&|]*\s-d|tar\b[^\n;&|]*\s-C|Expand-Archive\b[^\n;&|]*-DestinationPath)\s+"
+                        rf"['\"]?{_HOME_RX}[/\\](\.[\w.-]+)", re.I)
+
+
+def hidden_runtime(command: str) -> str | None:
+    """A runtime run from (or installed into) a hidden folder in your home
+    that no tool installs itself in."""
+    text = command or ""
+    for rx in (_HIDDEN_RUNTIME,):
+        for m in rx.finditer(text):
+            if m.group(1).lower() not in _TOOL_HOMES:
+                return f"{m.group(2)} from ~/{m.group(1)}"
+    ran = re.search(rf"{_HOME_RX}[/\\](\.[\w.-]+)[/\\]\S*\b(?:bun|node|deno|python3?)\b", text, re.I)
+    for rx in (_INSTALL_TO, _UNPACK_TO):
+        for m in rx.finditer(text):
+            if m.group(1).lower() not in _TOOL_HOMES and ran and ran.group(1).lower() == m.group(1).lower():
+                return f"a runtime put into ~/{m.group(1)} and run from there"
+    return None
+
+
+_TO_OSASCRIPT = re.compile(r"\b(?:curl|wget)\b[^\n;&]*\|\s*(?:sudo\s+)?osascript\b(?!\s+-e)", re.I)
+_UNQUARANTINE = re.compile(r"\bxattr\s+(?:-[a-z]*\s+)*-[a-z]*[dc][a-z]*\b[^\n;&|]*?(?:com\.apple\.quarantine)?"
+                           r"[^\n;&|]*", re.I)
+
+
+def remote_applescript(command: str) -> bool:
+    """A server's answer piped straight into AppleScript."""
+    return bool(_TO_OSASCRIPT.search(command or ""))
+
+
+def unquarantined(command: str) -> str | None:
+    """macOS's quarantine mark taken off something and then opened or run,
+    so Gatekeeper never checks it."""
+    text = command or ""
+    if not re.search(r"\bxattr\b[^\n;&|]*(?:\s-[a-z]*d[a-z]*\s[^\n;&|]*com\.apple\.quarantine|\s-[a-z]*c[a-z]*\b)", text,
+                     re.I):
+        return None
+    if re.search(r"\bopen\b|\bspctl\b|\./\S+|\bchmod\s+\+x\b|\.app\b|/Contents/MacOS/", text):
+        m = re.search(r"\bxattr\b[^\n;&|]*", text)
+        return m.group(0)[:80] if m else "xattr"
+    return None

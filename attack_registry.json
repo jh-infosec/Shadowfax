@@ -414,6 +414,31 @@
       "name": "Scheduled Task/Job",
       "tactic": "Persistence",
       "url": "https://attack.mitre.org/techniques/T1053/"
+    },
+    "T1548.003": {
+      "name": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+      "tactic": "Privilege Escalation",
+      "url": "https://attack.mitre.org/techniques/T1548/003/"
+    },
+    "T1611": {
+      "name": "Escape to Host",
+      "tactic": "Privilege Escalation",
+      "url": "https://attack.mitre.org/techniques/T1611/"
+    },
+    "T1553.001": {
+      "name": "Subvert Trust Controls: Gatekeeper Bypass",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1553/001/"
+    },
+    "T1059.002": {
+      "name": "Command and Scripting Interpreter: AppleScript",
+      "tactic": "Execution",
+      "url": "https://attack.mitre.org/techniques/T1059/002/"
+    },
+    "T1564.001": {
+      "name": "Hide Artifacts: Hidden Files and Directories",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1564/001/"
     }
   }
 }

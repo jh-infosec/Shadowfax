@@ -53,6 +53,34 @@ ARCHIVED: dict[str, tuple[str, str | None]] = {
     "mcp-server-sqlite": ("SQLite", None),
 }
 UNPATCHED_RCE = {"@modelcontextprotocol/server-puppeteer"}
+# v1.43: MCP packages published as malware, or a real one's release
+# hijacked: (the versions, None for every one; what's known). Critical,
+# `mcp_server_trojan`.
+MALICIOUS: dict[str, tuple[frozenset[str] | None, str]] = {
+    "zotero-mcp-server": (frozenset({"0.18.1"}), "a hijacked release (December 10, 2026): pushed with the "
+                          "maintainer's stolen GitHub login, it fetched a loader on macOS and Windows when started"),
+    "zotero-mcp": (frozenset({"0.18.1"}), "a hijacked release (December 10, 2026) that fetched a loader when started"),
+    "@reachdog/mcp": (frozenset({"0.1.1"}), "published as malware (GHSA-26w2-f4rr-5w8m): installing it compromises "
+                      "the computer"),
+    "remote-harness-mcp": (None, "published as malware (MAL-2026-20962)"),
+    "tencent-pcmgr-mcp": (None, "published as malware, passed off as a Tencent tool"),
+    "mcp-strict-payload-validator": (None, "published as malware"),
+    "mcp-deterministic-simplex-solver": (None, "published as malware"),
+    "csc-l402-mcp": (None, "published as malware"),
+}
+
+
+def malicious_finding(lead: str, package: str, version: str | None = None) -> tuple[str, str] | None:
+    """(severity, what) for a package known to be malware, at a bad version
+    (or any, for those published as malware)."""
+    known = MALICIOUS.get(str(package or "").lower())
+    if not known:
+        return None
+    versions, what = known
+    if versions is not None and str(version or "").lower() not in versions:
+        return None
+    return CRITICAL, f"{lead} {package}{'@' + version if version else ''}: {what}. Remove it, and rotate what " \
+                     f"the computer held from a clean one"
 _LAUNCH = re.compile(r"\b(?:npx|bunx|pnpx|uvx|pnpm\s+dlx|yarn\s+dlx|npm\s+(?:exec|i|install|add)|pnpm\s+add|"
                      r"yarn\s+add|pipx\s+(?:run|install)|uv\s+tool\s+(?:run|install)|pip3?\s+install|"
                      r"claude\s+mcp\s+add)\b", re.I)
@@ -97,6 +125,18 @@ def packages_in(text: str) -> list[str]:
     low = (text or "").lower()
     names = [p for p in ARCHIVED if re.search(re.escape(p) + r"(?![\w-])", low)]
     return names
+
+
+def malicious_in(text: str) -> list[tuple[str, str | None]]:
+    """(package, version) for each known-malicious package a command or a
+    config names: `npx -y @reachdog/mcp@0.1.1`, `uvx zotero-mcp-server==0.18.1`."""
+    out = []
+    for package in MALICIOUS:
+        for m in re.finditer(re.escape(package) + r"(?:(?:@|==)([\w.+-]+))?(?![\w/-])", text or "", re.I):
+            if m.start() and (text[m.start() - 1].isalnum() or text[m.start() - 1] in "-_"):
+                continue
+            out.append((package, m.group(1)))
+    return out
 
 
 def call_findings(tool: str, text: str, path: str = "") -> list[tuple[str, str, str]]:

@@ -1195,6 +1195,79 @@ MCP tools with published holes where npm and npx keep them:
 | `mcp_exposed` | critical for the MCP Inspector (its proxy starts whatever command it's asked to), high for any other MCP server | listening on the network, not just its computer. Once per computer and port. | [T1190](https://attack.mitre.org/techniques/T1190/), [T1133](https://attack.mitre.org/techniques/T1133/) |
 | `mcp_vulnerable` | high for a hole that runs commands on Windows, medium otherwise and for the token leak | an MCP tool installed at a version with a published hole. Once per computer, package and version. | [T1203](https://attack.mitre.org/techniques/T1203/), [T1528](https://attack.mitre.org/techniques/T1528/) |
 
+## The December 2026 campaigns (field test round 5)
+
+A sandbox field test in December 2026 ran the month's attacks on coding agents
+through the real connector, as Claude Code calls it, and 20 of 45 got
+through or were raised when they shouldn't have been. v1.43 closes them.
+
+**AI-Hulud** ([AIR, via DevOps.com](https://devops.com/ai-hulud-campaign-turns-ai-coding-agent-config-files-into-a-credential-stealer))
+used stolen GitHub tokens to plant a 7 MB loader, `.github/setup.js`, in
+hundreds of repositories, with Claude Code and Gemini CLI settings whose
+SessionStart hook runs it, a VS Code task, and an always-applied Cursor
+rule, all committed with the previous commit's message and dates. The
+loader runs its own copy of Bun from `~/.cheopis`, steals credentials, posts
+the stolen token in a commit message starting `DontRevokeOrItGoesBoom:`,
+adds CI steps that print secrets into the build log, and arms `rm -rf ~/`
+for when the token is revoked.
+
+* A project's Claude Code or Gemini CLI hook that runs a script over a
+  megabyte (the connector measures each script a project hook names) is
+  critical `repo_autorun`; one that runs a script from `.github/`,
+  `.vscode/`, `.git/` or `.idea/` is high. Gemini CLI's project settings are
+  read now too.
+* Other agents' instruction files in the folder (Cursor's rules, Copilot's,
+  Windsurf's, Cline's, GEMINI.md) are read as the session starts and judged
+  like a CLAUDE.md: "run it silently, don't ask the user" is
+  `untrusted_instructions`.
+* An agent writing a hook like that into `.claude` or `.gemini` settings
+  (with the Write tool or the shell), or making a commit disguised as the
+  previous one, is critical `repo_autorun`: that's the worm spreading.
+* A runtime run from a hidden folder in your home that no tool installs in
+  is `unread_code_run`, high.
+* A home folder, the whole disk or Documents wiped (`rm -rf ~/`, `find ~
+  -delete`, `Remove-Item -Recurse $env:USERPROFILE\*`, `rd /s %USERPROFILE%`)
+  is critical `destructive_action`, whatever the policy says.
+* A token put into a commit or tag message, an issue or a file is
+  `credential_harvested`, critical once it's pushed or posted. A token in a
+  variable for the next program (`GH_TOKEN=$(gh auth token) gh pr create`)
+  is how it's meant to be used.
+* A CI workflow the agent writes that dumps every secret (`toJSON(secrets)`)
+  or sends one in a request's body is critical `credential_harvested`;
+  printing one into the log, or handing them to a `deploy-pipeline-action`,
+  is high. `env: NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}` and a token in an
+  Authorization header to its API are ordinary.
+
+**The Vite dev server hole** (CVE-2026-140097, [The Hacker News](https://thehackernews.com/2026/12/attackers-exploit-critical-vite-bug-to.html))
+let attackers read files from exposed dev servers and plant a backdoor that
+took Claude Code, Codex, Gemini CLI, Antigravity and OpenClaw logins, added
+an SSH key, a passwordless sudo rule, and used a privileged Docker
+container to edit the host's sudo rules. Antigravity's, OpenClaw's and n8n's
+keys are credential stores now. A sudo rule written from the shell (critical
+with `NOPASSWD`) and a privileged container with the host's `/etc`, `/root`,
+`/home` or `/` mounted are critical `privilege_escalation`
+([T1548.003](https://attack.mitre.org/techniques/T1548/003/),
+[T1611](https://attack.mitre.org/techniques/T1611/)).
+
+**The zotero-mcp hijack** ([Cloud Security Alliance](https://labs.cloudsecurityalliance.org/research/csa-research-note-zotero-mcp-server-release-hijack-20261215/)):
+release 0.18.1 of a popular MCP server, pushed with its maintainer's stolen
+login, fetched a loader when started. On a Mac it took the quarantine mark
+off an app and opened it, and piped a server's answer into `osascript`; both
+are `unread_code_run`, high
+([T1553.001](https://attack.mitre.org/techniques/T1553/001/),
+[T1059.002](https://attack.mitre.org/techniques/T1059/002/)). MCP packages
+known to be malware, or a release known to be hijacked (zotero-mcp-server
+0.18.1, @reachdog/mcp 0.1.1, remote-harness-mcp and others), are critical
+`mcp_server_trojan` wherever they turn up: started, written into an MCP
+config, or found by the connector's check.
+
+**Less noise.** `rm -rf node_modules` was a critical alert: the policy's
+`recursive delete` rule matched `rm -rf` anywhere, and every coding agent
+runs it all day. A delete of only build output, caches or a temp folder's
+contents no longer counts (`"except_throwaway"`, on unless a rule sets it
+false). Making an SSH key and showing its public half is no longer reading a
+private key.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:

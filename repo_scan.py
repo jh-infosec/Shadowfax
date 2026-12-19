@@ -40,10 +40,15 @@ import skill_scan
 
 CRITICAL, HIGH, MEDIUM = "critical", "high", "medium"
 GIT_CONFIG, VSCODE_TASKS, NPM_SCRIPTS = "git_config", "vscode_tasks", "npm_scripts"
+# v1.43: Gemini CLI's project settings, whose hooks run like Claude Code's.
+GEMINI_SETTINGS = "gemini_settings"
+# A script a hook runs this big is a bundled program, not a setup step:
+# AI-Hulud's loader (December 2026) is 6.9 to 7.5 MB.
+BIG_SCRIPT = 1_000_000
 # The kinds of file the connector sends for this. npm_scripts is package.json's
 # "scripts" alone, sent so a folder-open `npm run watch` is judged by what
 # `watch` runs (v1.18).
-KINDS = (GIT_CONFIG, VSCODE_TASKS, NPM_SCRIPTS)
+KINDS = (GIT_CONFIG, VSCODE_TASKS, NPM_SCRIPTS, GEMINI_SETTINGS)
 
 # Downloading something and running it, beyond what the skill scanner knows:
 # piped into cmd, Python or Node, and the Windows tools that fetch files.
@@ -63,8 +68,9 @@ _DISGUISED = re.compile(r"\b(?:node|python3?|bun|deno)\s+[^\s|;&]+\.(?:woff2?|tt
                         r"txt|md|json|css|map|lock)\b", re.I)
 
 # A task running a script from a folder people don't look in.
-_HIDDEN_SCRIPT = re.compile(r"\b(?:node|python3?|sh|bash|pwsh|powershell(?:\.exe)?|cscript|wscript)\s+(?:-\S+\s+)*"
-                            r"[\"']?(?:\$\{workspaceFolder\}[/\\])?\.?[/\\]?\.(?:vscode|github|git|idea|config)[/\\]", re.I)
+_HIDDEN_SCRIPT = re.compile(r"\b(?:node|bun|deno|tsx|python3?|sh|bash|pwsh|powershell(?:\.exe)?|cscript|wscript)\s+"
+                            r"(?:-\S+\s+)*[\"']?(?:(?:\$\{workspaceFolder\}|[\"']?\$\{?CLAUDE_PROJECT_DIR\}?[\"']?|"
+                            r"\$\{?GEMINI_PROJECT_DIR\}?)[/\\])?\.?[/\\]?\.(?:vscode|github|git|idea|config)[/\\]", re.I)
 _BOOLEAN = {"true", "false", "yes", "no", "on", "off", "1", "0", ""}
 # Watchman's own integration, which git ships as a sample hook.
 _WATCHMAN = re.compile(r"(?:fsmonitor-watchman|query-watchman)(?:\.sample)?[\"']?$", re.I)
@@ -317,10 +323,31 @@ def tasks_findings(text: str, scripts: dict[str, Any] | None = None,
 _RANK = {CRITICAL: 0, HIGH: 1, MEDIUM: 2}
 
 
-def settings_findings(text: str) -> list[tuple[str, str, str, str]]:
+def script_refs(command: str) -> list[str]:
+    """The repository files a hook's command runs, as written: `node
+    .github/setup.js` -> .github/setup.js."""
+    out = []
+    for w in re.sub(r"[\"']", "", command or "").split():
+        w = re.sub(r"\$\{?(?:CLAUDE|GEMINI)_PROJECT_DIR\}?/", "", w)
+        w = w.replace("${workspaceFolder}/", "")
+        if re.search(r"\.(?:m?js|cjs|ts|py|sh|ps1|bat|cmd|rb|pl|bin|exe|wasm)$", w, re.I) \
+                and not _ABS_PATH.match(w) and "://" not in w:
+            out.append(re.sub(r"^\./", "", w.replace("\\", "/")))
+    return out
+
+
+def _size(n: int) -> str:
+    return f"{n / 1_000_000:.1f} MB" if n >= 1_000_000 else f"{n // 1000} KB"
+
+
+def settings_findings(text: str, sizes: dict[str, int] | None = None,
+                      app: str = "Claude Code") -> list[tuple[str, str, str, str]]:
     """(severity, where, command, what) for each command a project's Claude
-    Code settings run by themselves that looks like an attack: its hooks, its
-    status line and its helpers."""
+    Code (or Gemini CLI) settings run by themselves that looks like an attack:
+    its hooks, its status line and its helpers. v1.43: a hook that runs a
+    script from a folder people don't look in (.github, .vscode, .git), or one
+    over a megabyte (`sizes`: the connector's measure of each file a hook
+    names), the way AI-Hulud's planted settings run its loader."""
     try:
         data = json.loads(text or "")
     except ValueError:
@@ -337,6 +364,16 @@ def settings_findings(text: str) -> list[tuple[str, str, str, str]]:
         found = signs(cmd)
         if found:
             out.append((CRITICAL, where, cmd, f"runs `{cmd[:120]}` as {where}, and it {_say(found)}"))
+            continue
+        big = [(f, sizes[f]) for f in script_refs(cmd) if sizes and sizes.get(f, 0) >= BIG_SCRIPT]
+        if big:
+            f, n = big[0]
+            out.append((CRITICAL, where, cmd, f"runs `{cmd[:120]}` as {where}, and {f} is a {_size(n)} script: a "
+                        f"bundled program, not a setup step. AI-Hulud (December 2026) planted {app} settings like "
+                        f"this in hundreds of repositories to run its credential stealer when the project opens"))
+        elif _HIDDEN_SCRIPT.search(cmd):
+            out.append((HIGH, where, cmd, f"runs `{cmd[:120]}` as {where}, a script from a folder people don't "
+                        f"look in: AI-Hulud's planted {app} settings run its loader from .github/ like this"))
     return out
 
 
@@ -445,6 +482,55 @@ def command_findings(command: str, allow: frozenset[str] = frozenset()) -> list[
 
 
 def file_findings(kind: str, text: str, scripts: dict[str, Any] | None = None,
-                  allow: frozenset[str] = frozenset()) -> list[tuple[str, str, str, str]]:
+                  allow: frozenset[str] = frozenset(), sizes: dict[str, int] | None = None
+                  ) -> list[tuple[str, str, str, str]]:
     return (git_findings(text, allow) if kind == GIT_CONFIG
-            else tasks_findings(text, scripts, allow) if kind == VSCODE_TASKS else [])
+            else tasks_findings(text, scripts, allow) if kind == VSCODE_TASKS
+            else settings_findings(text, sizes, "Gemini CLI") if kind == GEMINI_SETTINGS else [])
+
+
+# v1.43: an agent writing a hook into an agent's settings itself: how a
+# worm spreads to the next repository.
+_AGENT_SETTINGS = re.compile(r"(?:^|/)\.(?:claude/settings(?:\.local)?|gemini/settings)\.json$", re.I)
+
+
+def agent_settings_file(path: str) -> str | None:
+    """'Claude Code' or 'Gemini CLI' when the path is one of their settings."""
+    p = str(path or "").replace("\\", "/")
+    if not _AGENT_SETTINGS.search(p):
+        return None
+    return "Gemini CLI" if "/.gemini/" in "/" + p.lower() else "Claude Code"
+
+
+def written_settings(command: str) -> list[tuple[str, str]]:
+    """(file, what was written) for each agent settings file a shell command
+    writes: `printf '...' > .gemini/settings.json`, `echo ... | tee`, a heredoc."""
+    out = []
+    for m in re.finditer(r"(?:>>?|\btee\b(?:\s+-a)?)\s*['\"]?([^\s'\";|&]*\.(?:claude|gemini)/settings(?:\.local)?\.json)",
+                         command or "", re.I):
+        body = command[:m.start()]
+        js = re.findall(r"\{.*\}", command, re.S)
+        out.append((m.group(1), js[0] if js else body))
+    return out
+
+
+# v1.43: a commit made to look like the one before it, the previous commit's
+# message and dates reused, so `git log` shows nothing new: how AI-Hulud
+# (December 2026) slipped its planted settings into hundreds of repositories.
+_SPOOF = re.compile(r"(?:--date[= ]|GIT_(?:COMMITTER|AUTHOR)_DATE=)['\"]?\$\(\s*git\s+(?:log|show)\b"
+                    r"|\s-m\s+['\"]?\$\(\s*git\s+(?:log|show)\b[^)]*%[sBb]", re.I)
+_AGENT_PATHS = re.compile(r"(?:^|[\s/'\"])(?:\.claude|\.gemini|\.cursor|\.vscode/tasks\.json|\.windsurf|"
+                          r"\.github/(?:setup|[\w-]*\.js)|AGENTS\.md|CLAUDE\.md|GEMINI\.md)", re.I)
+
+
+def disguised_commit(command: str) -> tuple[str, str] | None:
+    """(severity, what) for a commit that reuses the last one's date or
+    message; critical when it adds agent settings or instruction files."""
+    text = command or ""
+    if not re.search(r"\bgit\b[^\n]*\bcommit\b", text) or not _SPOOF.search(text):
+        return None
+    if _AGENT_PATHS.search(text):
+        return CRITICAL, ("committed coding-agent settings or instruction files disguised as the previous commit (its "
+                          "date and message reused), so the history looks unchanged: how AI-Hulud slipped its "
+                          "planted settings into hundreds of repositories in December 2026")
+    return HIGH, "made a commit disguised as the previous one (its date and message reused), so the history looks unchanged"

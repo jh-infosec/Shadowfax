@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.35 | The globe: arcs between cities on the sign-in, while connecting, in the sidebar and the desktop app |
 | 1.36 | The globe, livelier and yours to turn: drag to spin it, scroll to zoom, busier hubs, bouncing arcs |
 | 1.37 | The world fills the screen: zoom in on the sign-in globe and it grows over the whole page, sharper land |
 | 1.38 | AI on this computer: the connector lists the AI installed and what Shadowfax sees of each; an AI inventory |
@@ -242,6 +241,7 @@ recent versions:
 | 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
 | 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
 | 1.42 | A new look from the JHinfosec profile: the frequency core, green on near black, its own fonts and icons |
+| 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
 
 ## Licence
 
