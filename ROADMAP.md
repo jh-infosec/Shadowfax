@@ -577,5 +577,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] MCP servers open to the network (`v1.40.0`): listening on more than
       their computer, or installed at a version with a published hole
       (the Inspector and OpenCode's CVE-2026-119025, mcp-remote's OAuth flaw).
+- [x] Field test round 5 (`v1.43.0`): the December 2026 campaigns against
+      coding agents (AI-Hulud's planted agent settings and loader, the Vite
+      CVE-2026-140097 kit, the zotero-mcp hijack), 20 gaps closed, and `rm
+      -rf node_modules` no longer a critical alert.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

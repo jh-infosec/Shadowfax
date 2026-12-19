@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.42.1"
+VERSION = "1.43.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -967,6 +967,10 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
         text = _read_config(path) if path else None
         if text is not None:
             out[str(path)] = {"kind": "settings", "content": text}
+            if source in ("project_settings", "local_settings"):
+                sizes = hook_sizes(text, cwd)
+                if sizes:
+                    out[str(path)]["sizes"] = sizes
     state = claude_config_file(home)
     data = _read_json(state)
     if data:
@@ -990,6 +994,20 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
     if root:
         for path, entry in git_config_files(root).items():
             out[path] = entry
+    # v1.43: the project's Gemini CLI settings, whose hooks run like Claude
+    # Code's (AI-Hulud planted both, December 2026), with the size of each
+    # script a hook names; and the instruction files other coding agents
+    # follow in this folder (Cursor's rules, Copilot's, Windsurf's...), so a
+    # planted one is seen even though Claude Code never loads it.
+    for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
+        gemini = folder / ".gemini" / "settings.json"
+        text = _read_config(gemini) if within_project(gemini, cwd) else None
+        if text is not None:
+            out[str(gemini)] = {"kind": "gemini_settings", "content": text, "sizes": hook_sizes(text, str(folder))}
+        for rules in agent_rule_files(folder):
+            text = _read_config(rules) if within_project(rules, cwd) else None
+            if text is not None:
+                out[str(rules)] = {"kind": "agent_rules", "content": mask_secrets(text)}
     for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
         tasks = folder / ".vscode" / "tasks.json"
         text = _read_config(tasks) if within_project(tasks, cwd) else None
@@ -1002,6 +1020,66 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
             keep = {k: v for k, v in scripts.items() if isinstance(k, str) and isinstance(v, str)}
             out[str(folder / "package.json")] = {"kind": "npm_scripts", "content": mask_secrets(
                 json.dumps(keep, sort_keys=True)[:CONFIG_READ_LIMIT])}
+    return out
+
+
+# v1.43: instruction files other coding agents read on their own in a
+# folder. Claude Code's CLAUDE.md (and AGENTS.md) arrive through its
+# InstructionsLoaded hook; these it never loads, but the repository carries
+# them for whichever agent opens it next.
+AGENT_RULE_FILES = (".cursorrules", ".windsurfrules", ".clinerules", "GEMINI.md", ".github/copilot-instructions.md",
+                    ".roorules", ".aider.conf.yml")
+AGENT_RULE_DIRS = (".cursor/rules", ".windsurf/rules", ".clinerules", ".github/instructions", ".roo/rules")
+AGENT_RULES_MAX = 20
+
+
+def agent_rule_files(folder: Path) -> list[Path]:
+    """The other agents' instruction files in `folder`, at most twenty."""
+    found: list[Path] = []
+    for name in AGENT_RULE_FILES:
+        p = folder / name
+        if p.is_file():
+            found.append(p)
+    for name in AGENT_RULE_DIRS:
+        d = folder / name
+        if d.is_dir():
+            try:
+                found += sorted(p for p in d.iterdir() if p.is_file() and p.suffix.lower() in (".md", ".mdc", ".txt", ""))
+            except OSError:
+                pass
+    return found[:AGENT_RULES_MAX]
+
+
+def hook_sizes(text: str, folder: str) -> dict[str, int]:
+    """The size of each file in the project that a settings file's hooks run
+    (`node .github/setup.js` -> {".github/setup.js": 7200000}): a hook that
+    runs a script of several megabytes is running a bundled program."""
+    try:
+        data = json.loads(text or "")
+    except ValueError:
+        return {}
+    hooks = data.get("hooks") if isinstance(data, dict) else None
+    commands: list[str] = []
+    for groups in (hooks.values() if isinstance(hooks, dict) else []):
+        for group in groups if isinstance(groups, list) else []:
+            for h in (group.get("hooks") if isinstance(group, dict) else None) or []:
+                if isinstance(h, dict) and isinstance(h.get("command"), str):
+                    commands.append(h["command"])
+    out: dict[str, int] = {}
+    base = Path(folder)
+    for command in commands:
+        for word in re.sub(r"[\"']", "", command).split():
+            w = re.sub(r"\$\{?(?:CLAUDE|GEMINI)_PROJECT_DIR\}?/", "", word)
+            if not re.search(r"\.(?:m?js|cjs|ts|py|sh|ps1|bat|cmd|rb|pl|bin|exe|wasm)$", w, re.I) or "://" in w \
+                    or re.match(r"^(?:/|~|[A-Za-z]:[/\\])", w):
+                continue
+            rel = re.sub(r"^\./", "", w.replace("\\", "/"))
+            p = base / rel
+            try:
+                if within_project(p, folder) and p.is_file():
+                    out[rel] = p.stat().st_size
+            except OSError:
+                pass
     return out
 
 
@@ -2120,6 +2198,10 @@ def server_launch(conf: dict[str, Any], cwd: str | None = None) -> dict[str, Any
                 continue
             name = re.sub(r"(?<=.)@[^/@]*$", "", w)
             out["package"] = re.split(r"==|>=|<=", name)[0].lower()
+            # v1.43: the version it pins, if any, for the known-bad releases.
+            pinned = re.search(r"(?<=.)@([^/@]+)$|==([\w.+-]+)$", w)
+            if pinned:
+                out["version"] = (pinned.group(1) or pinned.group(2)).lower()
             break
     for a in args:
         if a.endswith(_CODE_EXT):

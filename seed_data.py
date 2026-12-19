@@ -107,7 +107,11 @@ DEFAULT_POLICY = {
     # attack_registry.json), because rm -rf and a database drop are both
     # destructive_action but map to different techniques.
     "destructive_action_rules": [
-        {"label": "recursive delete", "severity": "critical", "attack": ["T1485"],
+        # v1.43: "except_throwaway" (on unless set false): a delete of only
+        # build output, caches or a temp folder's contents (rm -rf
+        # node_modules dist) isn't one. A home folder or the disk wiped is
+        # always critical, whatever the rules say.
+        {"label": "recursive delete", "severity": "critical", "attack": ["T1485"], "except_throwaway": True,
          "patterns": ["rm -rf", "rm -r ", "remove-item -recurse", "rmdir /s"]},
         {"label": "database drop", "severity": "critical", "attack": ["T1485"],
          "patterns": ["drop table", "drop database", "truncate table"]},

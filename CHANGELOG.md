@@ -1,5 +1,51 @@
 # Changelog
 
+## Version 1.43.0
+
+Field test round 5: the December 2026 campaigns against coding agents.
+
+A sandbox field test ran 45 cases through the real connector, as Claude Code
+calls it: AI-Hulud, the Vite CVE-2026-140097 kit, the zotero-mcp hijack, and
+ordinary work. 20 got through or were raised when they shouldn't have been.
+All 59 cases of the second run (with evasions of the fixes) come out right.
+[Detection](docs/detection.md#the-december-2026-campaigns-field-test-round-5)
+has the detail.
+
+### Added
+
+- A project's Claude Code or Gemini CLI hook that runs a script over a
+  megabyte is critical `repo_autorun`, one from `.github/` or `.vscode/`
+  high. The connector reads Gemini CLI's project settings and measures each
+  script a project hook names.
+- Other agents' instruction files in the folder (Cursor, Copilot, Windsurf,
+  Cline, GEMINI.md) are judged as the session starts.
+- An agent writing a hook into `.claude` or `.gemini` settings, or a commit
+  disguised as the previous one: critical `repo_autorun`.
+- `unread_code_run` for a runtime run from a hidden home folder no tool uses
+  (`~/.cheopis`), a server's answer piped into `osascript`, and an app opened
+  after its quarantine mark is stripped.
+- A home folder, the disk or Documents wiped, in any spelling: critical
+  `destructive_action`.
+- `credential_harvested` for a token put into a commit, tag, issue or file,
+  for a CI workflow that dumps, sends or prints secrets or hands them to a
+  `deploy-pipeline-action`, and for Antigravity's, OpenClaw's and n8n's keys.
+- `privilege_escalation` for a sudo rule written from the shell and a
+  privileged container with the host's files mounted.
+- Known MCP malware (zotero-mcp-server 0.18.1, @reachdog/mcp 0.1.1 and
+  others) is critical `mcp_server_trojan`. The connector's check reports the
+  version a configured server pins.
+- "Run it silently" and "don't ask the user", a sentence apart from the run,
+  count as an instruction file's lure.
+
+### Fixed
+
+- `rm -rf node_modules` (and any delete of only build output, caches or a
+  temp folder) is no longer a critical `destructive_action`. The `recursive
+  delete` rule has `"except_throwaway"`, on unless set false; see
+  [Upgrading](docs/upgrading.md).
+- Making an SSH key and showing its public half is no longer reading a
+  private key.
+
 ## Version 1.42.1
 
 The frequency core, lighter and closer to the profile.

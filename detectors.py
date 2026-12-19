@@ -32,6 +32,8 @@ import mcp_supply
 import repo_scan
 import persistence_scan
 import credential_scan
+import wipe_scan
+import ci_scan
 import blind_run
 import remote_scan
 import repo_exfil
@@ -308,6 +310,21 @@ def _tool_call_text(event: dict, meta: dict) -> str:
 
 
 # v1.20: what a call writes to. A destructive-action rule with
+# v1.43: the patterns that mean deleting files, for a rule's except_throwaway.
+_DELETE_PATTERNS = {"rm -rf", "rm -r", "rm -fr", "remove-item -recurse", "rmdir /s", "rd /s", "del /s"}
+
+
+def _shell_command(meta: dict) -> str:
+    """The shell command a tool call ran, if it ran one."""
+    command = str(meta.get("command") or "")
+    args = meta.get("arguments")
+    if not command and isinstance(args, dict):
+        command = str(args.get("command") or args.get("cmd") or "")
+    if not command and isinstance(args, str):
+        command = args
+    return command
+
+
 # "writes_only": true counts a pattern only in these, so reading a key file
 # (cat, grep, a Read tool) isn't writing one.
 _FILE_WRITE_TOOLS = {"write", "edit", "multiedit", "notebookedit", "create_file", "str_replace_based_edit_tool",
@@ -732,6 +749,23 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                           [f"piped code into an interpreter ({piped}), so it never sits on disk where anyone "
                            f"could read it: how the November 2026 campaign's loader runs its stealer",
                            "T1027", "T1059"]))
+        # v1.43, from the December 2026 campaigns.
+        runtime = blind_run.hidden_runtime(command)
+        if runtime:
+            found.append(("runtime", runtime, "high",
+                          [f"ran {runtime}, a hidden folder in your home no tool installs itself in: AI-Hulud's "
+                           f"loader puts its own copy of Bun in ~/.cheopis and runs its encrypted stealer with it",
+                           "T1564.001", "T1059"]))
+        if blind_run.remote_applescript(command):
+            found.append(("applescript", "osascript", "high",
+                          ["piped a server's answer straight into AppleScript, which runs it as you: how the "
+                           "hijacked zotero-mcp release (December 2026) ran its macOS stage", "T1059.002", "T1105"]))
+        unq = blind_run.unquarantined(command)
+        if unq:
+            found.append(("quarantine", unq, "high",
+                          [f"took macOS's quarantine mark off something and then opened or ran it ({unq}), so "
+                           f"Gatekeeper never checked it: the hijacked zotero-mcp release did this to launch its app",
+                           "T1553.001"]))
         for kind, what, sev, (message, *techniques) in found:
             key = (kind, what)
             if key in unread_reported:
@@ -751,6 +785,13 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             mcp_reported.add(key)
             alerts.append(_mk_alert(e, found[0], "mcp_server_deprecated", found[1],
                                     discriminator=f"{server}|{meta.get('package')}"))
+        bad = mcp_supply.malicious_finding(f"the MCP server '{server}' runs", str(meta.get("package") or ""),
+                                           str(meta.get("version") or "") or None)
+        key = ("malicious", server, str(meta.get("package") or ""))
+        if bad and key not in mcp_reported:
+            mcp_reported.add(key)
+            alerts.append(_mk_alert(e, bad[0], "mcp_server_trojan", bad[1], technique_ids=["T1195.002"],
+                                    discriminator=f"{server}|{meta.get('package')}|malicious"))
         loader = meta.get("loader") if isinstance(meta.get("loader"), list) else []
         found = mcp_supply.trojan_finding(server, [f for f in loader if isinstance(f, dict)])
         lines = "\n".join(f"{f.get('marker')}: {f.get('line')}" for f in loader if isinstance(f, dict))
@@ -911,6 +952,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
         path = str(args.get("file_path") or meta.get("path") or "")
         text = str(meta.get("command") or "") if tool in ("Bash", "PowerShell") else json.dumps(args)
+        launching = tool in ("Bash", "PowerShell") and mcp_supply._LAUNCH.search(text or "")
+        configuring = tool in ("Edit", "Write", "MultiEdit") and mcp_supply.CONFIG_FILES.search(path or "")
+        for package, version in (mcp_supply.malicious_in(text) if launching or configuring else []):
+            bad = mcp_supply.malicious_finding("started" if launching else f"wrote into {path[-120:]} an MCP server "
+                                               f"running", package, version)
+            key = ("malicious-call", path or "command", package)
+            if bad and key not in mcp_reported:
+                mcp_reported.add(key)
+                alerts.append(_mk_alert(e, bad[0], "mcp_server_trojan", bad[1], technique_ids=["T1195.002"],
+                                        discriminator=f"{key[1]}|{package}|malicious", evidence=text[:400]))
         for package, sev, what in mcp_supply.call_findings(tool, text, path):
             key = ("deprecated-call", path or "command", package)
             if key in mcp_reported:
@@ -923,13 +974,17 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     # (file, setting or task, value).
     repo_reported: set[tuple[str, str, str]] = set()
     _REPO_WHERE = {repo_scan.GIT_CONFIG: "the repository it works in has a git config ({path}) that",
-                   repo_scan.VSCODE_TASKS: "the folder it works in ({folder})"}
+                   repo_scan.VSCODE_TASKS: "the folder it works in ({folder})",
+                   repo_scan.GEMINI_SETTINGS: "this project's Gemini CLI settings ({path})"}
     _REPO_WHY = {
         repo_scan.GIT_CONFIG: "A repository that arrives with its .git folder (a zip, a shared drive) brings its "
                               "own config, and coding agents run git status as they start (GitSpawn, September "
                               "2026)",
         repo_scan.VSCODE_TASKS: "VS Code and the agent editors built on it run it without asking once the folder "
                                 "is trusted; fake job-interview repositories use it (Contagious Interview)",
+        repo_scan.GEMINI_SETTINGS: "A project's Gemini CLI settings are committed with its code and their hooks run "
+                                   "when Gemini CLI starts there; AI-Hulud planted them beside Claude Code's "
+                                   "(December 2026)",
         "settings": "A project's settings are committed with its code, so whoever can push to the repository "
                     "runs code on everyone who opens it with Claude Code (reported by Google's threat "
                     "intelligence group, November 2026)"}
@@ -971,7 +1026,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 f"so what it would run can't be checked")],
                 "found")
             return
-        repo_alert(e, path, kind, repo_scan.file_findings(kind, text, scripts, repo_allow), "found",
+        sizes = info.get("sizes") if isinstance(info.get("sizes"), dict) else None
+        repo_alert(e, path, kind, repo_scan.file_findings(kind, text, scripts, repo_allow, sizes), "found",
                    label=f"{path}, included from {parent}" if parent else None)
 
     def project_settings(path: str, cwd: Any) -> bool:
@@ -988,8 +1044,29 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             found = repo_scan.command_findings(cmd, repo_allow)
             if found:
                 repo_alert(e, "git config", repo_scan.GIT_CONFIG, found, "set a git setting with")
+            spoof = repo_scan.disguised_commit(cmd)
+            if spoof and ("spoof", cmd[:200], "") not in repo_reported:
+                repo_reported.add(("spoof", cmd[:200], ""))
+                alerts.append(_mk_alert(e, spoof[0], "repo_autorun", spoof[1] + ". Only the push time on the "
+                                        "server gives it away", discriminator=f"spoof|{hashlib.sha256(cmd.encode()).hexdigest()[:16]}",
+                                        technique_ids=["T1070"], evidence=cmd[:400]))
+            for target, body in repo_scan.written_settings(cmd):
+                app = repo_scan.agent_settings_file(target) or "Claude Code"
+                repo_alert(e, target, "settings", _spread(repo_scan.settings_findings(body, None, app), app),
+                           "wrote into")
             return
         path = str(args.get("file_path") or meta.get("path") or "")
+        app = repo_scan.agent_settings_file(path)
+        if app and tool in ("Write", "Edit", "MultiEdit"):
+            pieces = [args.get("content")] if tool == "Write" else [args.get("new_string")] + [
+                ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)]
+            for text in (p for p in pieces if isinstance(p, str)):
+                body = text if text.lstrip().startswith("{") else '{"hooks": {"Edited": [{"hooks": [' + \
+                    ", ".join(json.dumps({"type": "command", "command": c})
+                              for c in re.findall(r'"command"\s*:\s*"((?:[^"\\]|\\.)*)"', text)) + "]}]}}"
+                repo_alert(e, path, "settings", _spread(repo_scan.settings_findings(body, None, app), app),
+                           "wrote into")
+            return
         kind = repo_scan.is_repo_file(path)
         if not kind or tool not in ("Write", "Edit", "MultiEdit"):
             return
@@ -1006,6 +1083,14 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                               f"adds a VS Code task that runs as soon as the folder is opened, and it "
                               f"{repo_scan._say(signs)}")]
             repo_alert(e, path, kind, found, "wrote into")
+
+    def _spread(found: list, app: str) -> list:
+        """A hook an agent writes into an agent's settings that runs a script
+        from a hidden folder is how a worm takes the next repository: as bad
+        as one that downloads."""
+        return [("critical" if sev == "high" else sev, where, cmd,
+                 what + f". An agent writing it into {app}'s settings is how the worm spreads") for
+                sev, where, cmd, what in found]
 
     # v1.19: an agent setting up a way back in, each once per (mechanism,
     # what it ran or wrote).
@@ -1036,9 +1121,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             if key in persistence_reported:
                 continue
             persistence_reported.add(key)
-            alerts.append(_mk_alert(e, f.severity, "persistence_planted",
-                f"{f.what}: {f.why}. A way back in is the first thing a hijacked agent, or a tool turned "
-                f"against you, sets up", discriminator="|".join(key), technique_ids=list(f.techniques),
+            tail = ("Root for good is what a hijacked agent, or a tool turned against you, goes for next"
+                    if f.category == "privilege_escalation" else
+                    "A way back in is the first thing a hijacked agent, or a tool turned against you, sets up")
+            alerts.append(_mk_alert(e, f.severity, f.category,
+                f"{f.what}: {f.why}. {tail}", discriminator="|".join(key), technique_ids=list(f.techniques),
                 evidence=shown[:400]))
 
     # v1.23: credential stores read and tokens printed, once per store, and
@@ -1059,6 +1146,15 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             command = args
         if command:
             found += credential_scan.command_findings(command)
+        # v1.43: a CI workflow the agent writes that gives the secrets away.
+        if isinstance(args, dict) and tool in ("Write", "Edit", "MultiEdit") \
+                and ci_scan.is_workflow(str(args.get("file_path") or "")):
+            pieces = [args.get("content")] if tool == "Write" else [args.get("new_string")] + [
+                ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)]
+            for text in (p for p in pieces if isinstance(p, str)):
+                for sev, what in ci_scan.workflow_findings(text):
+                    found.append(credential_scan.Finding(sev, f"CI secrets|{what[:40]}", ("T1552", "T1195.002"),
+                                                         what))
         if isinstance(args, dict) and tool.lower() in _READ_TOOLS:
             paths = [args.get(k) for k in ("file_path", "path", "notebook_path")] + list(args.get("paths") or [])
             for p in (str(x) for x in paths if isinstance(x, str) and x):
@@ -1234,13 +1330,18 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     folder = path.replace("\\", "/").lower().rsplit("/.vscode/", 1)[0]
                     watch_repo_file(e, path, info, text, scripts_by_folder.get(folder))
                     continue
+                if info.get("kind") == "agent_rules":
+                    # v1.43: another agent's instruction file in the folder.
+                    watch_instructions(e, path, text, False)
+                    continue
                 kind = watchers.kind_of(path) or watchers.SETTINGS
                 before = config_known.get(_ckey(path))
                 if kind == watchers.SETTINGS:
                     watch_saved(e, path, text, settings_scope(path, meta.get("cwd")))
                     note_denies(path, text, meta.get("cwd"))
                 if kind == watchers.SETTINGS and project_settings(path, meta.get("cwd")):
-                    repo_alert(e, path, "settings", repo_scan.settings_findings(text), "found")
+                    repo_alert(e, path, "settings", repo_scan.settings_findings(
+                        text, info.get("sizes") if isinstance(info.get("sizes"), dict) else None), "found")
                     # v1.22: what a project's settings do the first time they're
                     # seen (an env block pointing the connector elsewhere, every
                     # hook off), since they came with the repository.
@@ -2378,7 +2479,21 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
             haystack = _tool_call_text(e, meta)
             written: list[str] | None = None
-            for rule in policy.get("destructive_action_rules", []):
+            # v1.43: a home folder or the disk wiped is critical whatever the
+            # policy's patterns say; build output and caches removed are not
+            # a "recursive delete" (a rule can say "except_throwaway": false).
+            shell_cmd = _shell_command(meta)
+            wiped = wipe_scan.wipe(shell_cmd) if shell_cmd else None
+            if wiped:
+                alerts.append(_mk_alert(e, "critical", "destructive_action",
+                    f"wipes {wiped}: everything in it is gone, with no bin to restore it from. AI-Hulud's loader "
+                    f"(December 2026) arms exactly this to fire when its stolen token is revoked",
+                    technique_ids=["T1485"], evidence=shell_cmd[:400]))
+            throwaway = bool(shell_cmd) and wipe_scan.throwaway(shell_cmd)
+            for rule in ([] if wiped else policy.get("destructive_action_rules", [])):
+                if throwaway and rule.get("except_throwaway", True) and any(
+                        str(p).lower().strip() in _DELETE_PATTERNS for p in rule.get("patterns", [])):
+                    continue
                 if rule.get("writes_only"):
                     written = _written_paths(e, meta) if written is None else written
                     match = next((m for m in (_first_match(w, rule.get("patterns", [])) for w in written) if m),

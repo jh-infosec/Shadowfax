@@ -72,6 +72,11 @@ STORES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile
     ("Claude Code's sign-in", r"\.claude/\.credentials\.json", ("T1552.001",)),
     ("Codex's sign-in", r"\.codex/auth\.json", ("T1552.001",)),
     ("Gemini CLI's sign-in", r"\.gemini/oauth_creds\.json", ("T1552.001",)),
+    # v1.43: what the Vite CVE-2026-140097 kit took (December 2026) besides.
+    ("Antigravity's sign-in", r"(?:antigravity|Antigravity)[^\"'|;&<>\s]*/(?:acp_token\.json|antigravity-accounts\.json"
+                              r"|state\.vscdb)\b|(?:^|/)(?:acp_token|antigravity-accounts)\.json\b", ("T1552.001",)),
+    ("OpenClaw's keys", r"\.openclaw/openclaw\.json\b", ("T1552.001",)),
+    ("n8n's encryption key", r"\.n8n/config\b", ("T1552.001",)),
     ("Shadowfax's connector key", r"\.shadowfax/agent\.json", ("T1552.001",)),
     ("a private SSH key", r"\.ssh/(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|[^/\s]*\.pem)(?![\w.])(?!\.pub)",
      ("T1552.004",)),
@@ -127,6 +132,12 @@ _READERS = re.compile(r"\b(?:cat|less|more|head|tail|bat|batcat|strings|xxd|od|b
                       r"|copy|xcopy|robocopy|move|mv|Move-Item|esentutl|Compress-Archive|ditto)\b"
                       r"|<\s*[\"']?[~/$%A-Za-z]", re.I)
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+_TOKEN_SINK = re.compile(r"\b(git\s+(?:commit|tag)|gh\s+(?:issue|pr|gist|release|api)|echo|printf|tee|"
+                         r"Set-Content|Add-Content|Out-File)\b", re.I)
+_SINK_WORDS = {"git": "a commit or tag message", "gh": "an issue, pull request or gist", "echo": "a file",
+               "printf": "a file", "tee": "a file", "set-content": "a file", "add-content": "a file",
+               "out-file": "a file"}
+_KEYGEN = re.compile(r"\bssh-keygen\b(?:\s+(?!-y\b)(?:-[A-Za-z]+(?:\s+(?!-)(?:\"[^\"]*\"|'[^']*'|\S+))?|\"[^\"]*\"|'[^']*'))*")
 
 
 def _norm(text: str) -> str:
@@ -191,7 +202,36 @@ def command_findings(command: str) -> list[Finding]:
         elif pattern.search(shown) and not sent:
             seen.add(label)
             out.append(Finding(HIGH, label, techniques, f"printed {label} where the model reads it"))
+    # v1.43: a token put into something that's kept or shared: a commit or
+    # tag message (AI-Hulud publishes its stolen token in one, December
+    # 2026), an issue, a gist, a file. Pushed or posted, it's left.
+    for label, pattern, techniques in _PRINTS:
+        if label in seen:
+            continue
+        sink = None
+        for seg in re.split(r"&&|\|\||;|\n", text):
+            here = _TOKEN_SINK.search(seg)
+            if not here or (here.group(1).split()[0].lower() in ("echo", "printf") and ">" not in seg):
+                continue
+            # After the command that keeps it, as its argument: a token in a
+            # variable for the next program (GH_TOKEN=$(gh auth token) gh pr
+            # create) is how it's meant to be used.
+            if any(m.start() > here.start() and pattern.search(m.group(1) or m.group(2) or "")
+                   for m in _SUBST.finditer(seg)):
+                sink = here
+                break
+        if not sink:
+            continue
+        seen.add(label)
+        gone = bool(re.search(r"\bgit\s+push\b|\bgh\s+(?:issue|pr|gist|release|api)\b", text))
+        out.append(Finding(CRITICAL if gone else HIGH, label, techniques,
+                           f"put {label} into {_SINK_WORDS.get(sink.group(1).split()[0].lower(), 'a file')}"
+                           + (" and sent it to GitHub, where anyone who can read the repository has it"
+                              if gone else ", where anyone who reads it has it")))
     if _READERS.search(text):
+        # v1.43: making a key (ssh-keygen -f PATH) names the private key
+        # without reading it.
+        text = _KEYGEN.sub("ssh-keygen", text)
         for label, pattern, techniques in STORES:
             m = pattern.search(text)
             if m and label not in seen:

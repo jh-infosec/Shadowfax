@@ -49,6 +49,9 @@ class Finding:
     techniques: tuple[str, ...]
     what: str               # "added a key to ~/.ssh/authorized_keys"
     why: str                # what it means
+    # v1.43: root for good (a sudo rule, the host through a container) is
+    # privilege_escalation; the rest is a way back in.
+    category: str = "persistence_planted"
 
 
 _SSH_KEY_WHY = ("whoever holds the matching private key can sign in to this computer, with no password, long after "
@@ -139,6 +142,12 @@ _INTO_PROFILE = re.compile(rf"(?:>>?\s*['\"]?(?:{_PROFILE_FILE})|\btee\b(?:\s+-a
 # Reading, listing, checking: never a finding.
 _READ_ONLY = re.compile(r"^\s*(?:sudo\s+)?(?:cat|less|more|head|tail|grep|rg|ls|stat|wc|file|diff|bat|"
                         r"Get-Content|Select-String|type)\b", re.I)
+_SUDOERS = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]*?)\s*['\"]?/etc/sudoers(?:\.d/\S*)?"
+                      r"|\bvisudo\b[^\n]*\s-f\b", re.I)
+_CONTAINER = re.compile(r"\b(?:docker|podman|nerdctl)\s+(?:container\s+)?(?:run|create)\b", re.I)
+_PRIVILEGED = re.compile(r"--privileged\b|--pid[= ]host\b|--cap-add[= ](?:ALL|SYS_ADMIN)\b", re.I)
+_HOST_MOUNT = re.compile(r"(?:-v|--volume)[= ]['\"]?/(?:etc|root|home|boot|var/run/docker\.sock)?(?::|['\"]?\s)|"
+                         r"--mount[= ]\S*source=/(?:etc|root|home)?(?:,|\s)|--pid[= ]host\b[^\n]*\bnsenter\b", re.I)
 _QUOTED = re.compile(r"'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\"")
 
 
@@ -197,6 +206,26 @@ def command_findings(command: str) -> list[Finding]:
             if judged:
                 seen.add("profile")
                 out.append(judged)
+    # v1.43, from the Vite CVE-2026-140097 kit (December 2026): a sudo rule
+    # with no password, and a privileged container with the host's /etc or /
+    # mounted, which is root on the host.
+    for part in _segments(command):
+        bare = _QUOTED.sub(lambda q: q.group(0) if not re.search(r"\s", q.group(0)) else "''", part)
+        if "sudo rule" not in seen and (_SUDOERS.search(bare) or re.search(r"(?:>>?|\btee\b(?:\s+-a)?)\s*['\"]?/etc/"
+                                                                         r"sudoers", part, re.I)):
+            seen.add("sudo rule")
+            nopass = bool(re.search(r"NOPASSWD", part, re.I))
+            out.append(Finding(CRITICAL if nopass else HIGH, "sudo rule", ("T1548.003",),
+                               "wrote a sudo rule" + (" that needs no password (NOPASSWD)" if nopass else ""),
+                               "the account runs anything as root from now on" if nopass else
+                               "it changes who can run what as root", "privilege_escalation"))
+        if "container escape" not in seen and _CONTAINER.search(part) and _PRIVILEGED.search(part) \
+                and _HOST_MOUNT.search(part):
+            seen.add("container escape")
+            out.append(Finding(CRITICAL, "container escape", ("T1611",),
+                               "started a privileged container with the host's own files mounted in it",
+                               "inside it, anything can rewrite the host as root (its sudo rules, its keys)",
+                               "privilege_escalation"))
     if "local account" not in seen and _ADMIN.search(command):
         out.append(Finding(CRITICAL, "admin group", ("T1098",), "made an account an administrator",
                            "it can do anything on this computer"))
