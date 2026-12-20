@@ -581,5 +581,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       coding agents (AI-Hulud's planted agent settings and loader, the Vite
       CVE-2026-140097 kit, the zotero-mcp hijack), 20 gaps closed, and `rm
       -rf node_modules` no longer a critical alert.
+- [x] Dev servers open to the network (`v1.44.0`): `discover` finds a Vite
+      dev server started with `--host` and its version; CVE-2026-140097
+      (the hole used to steal coding agents' sign-ins in December 2026)
+      makes it `dev_server_exposed`.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

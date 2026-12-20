@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.43.0"
+VERSION = "1.44.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1495,6 +1495,9 @@ def overview(hours: int = Query(24, ge=1, le=24 * 14), identity: dict = Depends(
             "hijacked": sum(1 for ai in ais if ai.get("stray") or ai.get("launchers")),
             "exposed": sum(len(m.get("exposed") or []) for m in hosts.values() if isinstance(m.get("exposed"), list)),
             "outdated": sum(len(m.get("outdated") or []) for m in hosts.values() if isinstance(m.get("outdated"), list)),
+            # v1.44: Vite dev servers open to the network with CVE-2026-140097, or an unknown version.
+            "devservers": sum(1 for m in hosts.values() if isinstance(m.get("devservers"), list)
+                              for r in m["devservers"] if isinstance(r, dict) and (r.get("vulnerable") or not r.get("version"))),
         },
     }
 
@@ -1511,8 +1514,9 @@ def ai_inventory(identity: dict = Depends(require_role("viewer"))):
         host = str(meta.get("host") or e.get("target") or "?")
         ais = [a for a in (meta.get("ais") or []) if isinstance(a, dict)] if isinstance(meta.get("ais"), list) else []
         # v1.40: and the MCP servers open to the network, the MCP tools with known holes.
+        # v1.44: and the dev servers open to the network.
         risks = {k: [r for r in meta.get(k) or [] if isinstance(r, dict)][:20] if isinstance(meta.get(k), list) else []
-                 for k in ("exposed", "outdated")}
+                 for k in ("exposed", "outdated", "devservers")}
         latest[host] = {"host": host, "platform": meta.get("platform"), "actor_id": e["actor_id"],
                         "reported_at": e["timestamp"], "ais": ais, **risks}
     return sorted(latest.values(), key=lambda r: r["reported_at"], reverse=True)

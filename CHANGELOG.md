@@ -1,5 +1,29 @@
 # Changelog
 
+## Version 1.44.0
+
+Dev servers open to the network.
+
+### Added
+
+- **`dev_server_exposed`**: the connector's `discover` finds a Vite (or
+  vite-plus) dev server listening on the network, not just its computer,
+  and reads its version from the package.json beside what it runs. Critical
+  at a version with CVE-2026-140097 (vite 4.0 to 6.4.5, 7.0 to 7.3.7, 8.0 to
+  8.1.6, 8.2.0 to 8.2.4, 8.3.0 to 8.3.6; vite-plus to 1.5.0), which lets
+  anyone who reaches it read files there and has been used since November
+  to steal coding agents' sign-ins; high when the version couldn't be read.
+  T1190, T1552.001.
+- The AI inventory's box for a computer is now "Open to the network": MCP
+  servers, MCP tools with known holes, and dev servers, a fixed one marked
+  as fixed. The overview's computers card counts the dev servers with the
+  hole.
+
+### Changed
+
+- `discover` looks up the listening sockets and their programs once for all
+  its checks.
+
 ## Version 1.43.0
 
 Field test round 5: the December 2026 campaigns against coding agents.

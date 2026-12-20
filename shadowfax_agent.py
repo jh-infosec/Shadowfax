@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.43.0"
+VERSION = "1.44.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -3307,14 +3307,22 @@ def _command_lines(platform: str, run: Callable[[list[str]], str], pids: set[str
     return lines
 
 
+def _open_sockets(platform: str, run: Callable[[list[str]], str]
+                  ) -> tuple[list[tuple[str, int, str]], dict[str, str]]:
+    """The sockets listening on more than this computer, and the command line
+    of each one's program: looked up once for every check that needs them."""
+    open_ = [(a, p, pid) for a, p, pid in _listeners(platform, run) if not _LOOPBACK.match(a)]
+    return open_, _command_lines(platform, run, {pid for _, _, pid in open_ if pid})
+
+
 def exposed_mcp_servers(platform: str, run: Callable[[list[str]], str] | None = None,
-                        configured_ports: dict[int, str] | None = None) -> list[dict[str, Any]]:
+                        configured_ports: dict[int, str] | None = None,
+                        scan: tuple[list[tuple[str, int, str]], dict[str, str]] | None = None) -> list[dict[str, Any]]:
     """MCP servers listening on the network, not just this computer: their
     program looks like an MCP server, or a configured MCP server's URL
     points at their port."""
     run = run or _run_quietly
-    open_ = [(a, p, pid) for a, p, pid in _listeners(platform, run) if not _LOOPBACK.match(a)]
-    commands = _command_lines(platform, run, {pid for _, _, pid in open_ if pid})
+    open_, commands = scan if scan is not None else _open_sockets(platform, run)
     found, done = [], set()
     for addr, port, pid in open_:
         command = commands.get(pid, "")
@@ -3345,13 +3353,80 @@ def _configured_ports(found: list[dict[str, Any]], home: Path, environ: dict[str
     return ports
 
 
+# v1.44: Vite dev servers open to the network. CVE-2026-140097 (fixed
+# November 9, 2026; in CISA's list of exploited holes since December 11) lets
+# anyone who reaches a Vite dev server started with --host read files on that
+# computer; attackers took Claude Code's, Codex's and Gemini CLI's sign-ins
+# that way and planted a backdoor (Mend, The Hacker News, December 2026).
+# (first vulnerable, first fixed) for each line; vite-plus up to 1.5.0.
+_VITE_HOLES = [((4, 0, 0), (6, 4, 6)), ((7, 0, 0), (7, 3, 8)), ((8, 0, 0), (8, 1, 7)), ((8, 2, 0), (8, 2, 5)),
+               ((8, 3, 0), (8, 3, 7))]
+_VITE_PLUS_FIXED = (1, 5, 1)
+_VITE_FIXES = "6.4.6, 7.3.8, 8.1.7 or 8.3.7 (vite-plus 1.5.1)"
+_VITE_RUN = re.compile(r"(?:^|[\s\"'/])(?:node_modules/(?:\.bin/\.\./)?(vite(?:-plus)?)/|node_modules/\.bin/"
+                       r"(vite(?:-plus)?)(?:\.cmd|\.ps1|\.exe)?(?=[\s\"']|$)|(vite(?:-plus)?)(?:\.cmd|\.exe)?"
+                       r"(?=\s|$))", re.I)
+
+
+def vite_vulnerable(package: str, version: str) -> bool:
+    """Whether this vite (or vite-plus) has CVE-2026-140097."""
+    v = _version(version)
+    if package == "vite-plus":
+        return v < _VITE_PLUS_FIXED
+    return any(low <= v < fixed for low, fixed in _VITE_HOLES)
+
+
+def _vite_of(command: str, pid: str, platform: str) -> tuple[str, str, str] | None:
+    """(package, version, where) for a command line that runs Vite: the
+    version from the package.json beside what it runs, or in the folder it
+    runs in (Linux: the process's own folder)."""
+    text = re.sub(r"/{2,}", "/", command.replace("\\", "/"))
+    m = _VITE_RUN.search(text)
+    if not m:
+        return None
+    package = (m.group(1) or m.group(2) or m.group(3)).lower()
+    nm = None
+    found = re.search(r"((?:[A-Za-z]:)?[^\s\"']*?node_modules)/(?:\.bin/(?:\.\./)?)?" + re.escape(package) + r"\b",
+                      text, re.I)
+    if found:
+        nm = Path(found.group(1))
+    elif pid and platform != "win32":
+        try:
+            nm = Path(os.readlink(f"/proc/{pid}/cwd")) / "node_modules"
+        except OSError:
+            nm = None
+    version = _package_version(nm / package / "package.json") if nm else ""
+    return package, version, (nm / package).as_posix() if nm else ""
+
+
+def exposed_dev_servers(platform: str, run: Callable[[list[str]], str] | None = None,
+                        scan: tuple[list[tuple[str, int, str]], dict[str, str]] | None = None) -> list[dict[str, Any]]:
+    """Vite dev servers listening on the network, with their version and
+    whether it has CVE-2026-140097."""
+    run = run or _run_quietly
+    open_, commands = scan if scan is not None else _open_sockets(platform, run)
+    found, done = [], set()
+    for addr, port, pid in open_:
+        vite = _vite_of(commands.get(pid, ""), pid, platform)
+        if not vite or port in done:
+            continue
+        done.add(port)
+        package, version, where = vite
+        found.append({"address": addr, "port": port, "pid": pid, "tool": package, "version": version,
+                      "where": where, "vulnerable": bool(version) and vite_vulnerable(package, version),
+                      "command": shorten(mask_secrets(commands.get(pid, "")), 200)})
+    return found[:20]
+
+
 def mcp_risks(home: Path | None = None, environ: dict[str, str] | None = None, platform: str | None = None,
               run: Callable[[list[str]], str] | None = None) -> dict[str, list[dict[str, Any]]]:
     home = Path(home or Path.home())
     environ = dict(os.environ if environ is None else environ)
     platform = platform or sys.platform
-    return {"exposed": exposed_mcp_servers(platform, run, _configured_ports([], home, environ, platform)),
-            "outdated": outdated_mcp_tools(home, environ, platform)}
+    scan = _open_sockets(platform, run or _run_quietly)
+    return {"exposed": exposed_mcp_servers(platform, run, _configured_ports([], home, environ, platform), scan),
+            "outdated": outdated_mcp_tools(home, environ, platform),
+            "devservers": exposed_dev_servers(platform, run, scan)}
 
 
 def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str], proxied: list[str]) -> str:
@@ -3418,6 +3493,12 @@ def print_risks(risks: dict[str, list[dict[str, Any]]], out: Any) -> None:
               f"\n     {r.get('command') or '(program not known)'}", file=out)
     for r in risks.get("outdated") or []:
         print(f"\n  !! {r['package']} {r['version']} ({r['where']}): {r['issue']}", file=out)
+    for r in risks.get("devservers") or []:
+        state = (f"{r['version']}, which has CVE-2026-140097: anyone who reaches it can read files here. Update to "
+                 f"{_VITE_FIXES}" if r.get("vulnerable") else
+                 f"{r['version']}, fixed" if r.get("version") else "version not known")
+        print(f"\n  {'!!' if r.get('vulnerable') or not r.get('version') else '  '} a {r['tool']} dev server is "
+              f"listening on the network ({r['address']}:{r['port']}): {state}", file=out)
 
 
 def print_inventory(ais: list[dict[str, Any]], out: Any) -> None:

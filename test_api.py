@@ -9635,7 +9635,7 @@ check("mcp_vulnerable: each tool and version once, high for the command-running 
 _inv140 = next((r for r in client.get("/inventory").json() if r["actor_id"] == "jh-laptop-140"), {})
 check("the AI inventory shows them for that computer",
       len(_inv140.get("exposed") or []) == 3 and len(_inv140.get("outdated") or []) == 3
-      and "MCP on this computer" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
+      and "Open to the network" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8"))
 
 
 print("\n== the overview strip (v1.41) ==")
@@ -9650,7 +9650,7 @@ check("GET /overview: 24 hourly buckets by severity, open counts that leave out 
       and [_app_sev141 for _app_sev141 in [b["worst"] for b in _busy141]] == sorted(
           [b["worst"] for b in _busy141], key=lambda s: ["critical", "high", "medium", "low", "info"].index(s))
       and _ov141["incidents"]["count"] == len(client.get("/incidents").json())
-      and set(_ov141["computers"]) == {"count", "unwatched", "hijacked", "exposed", "outdated"}
+      and set(_ov141["computers"]) == {"count", "unwatched", "hijacked", "exposed", "outdated", "devservers"}
       and _ov141["computers"]["count"] >= 1 and _ov141["computers"]["exposed"] == 3
       and _ov141["computers"]["outdated"] == 3
       and TestClient(app).get("/overview").status_code == 401 and client.get("/overview?hours=0").status_code == 422)
@@ -9828,6 +9828,63 @@ check("MCP malware: a known-bad package started, written into an MCP config, or 
 _r5 = __import__("pathlib").Path(__file__).parent / "docs" / "detection.md"
 check("the guide describes what round 5 added", all(k in _r5.read_text(encoding="utf-8") for k in (
       "AI-Hulud", "except_throwaway", "deploy-pipeline-action", "CVE-2026-140097", "zotero-mcp")))
+
+print("\n== Vite dev servers open to the network (v1.44) ==")
+_h144 = _P37(_tmp37.mkdtemp(prefix="sfx-144-", dir="/var/tmp"))
+for _app, _ver, _pkg in (("shop", "7.3.5", "vite"), ("blog", "7.3.8", "vite"), ("lab", "1.4.2", "vite-plus")):
+    (_h144 / _app / "node_modules" / _pkg).mkdir(parents=True)
+    (_h144 / _app / "node_modules" / _pkg / "package.json").write_text(json.dumps({"name": _pkg, "version": _ver}))
+_hw144 = str(_h144).replace("/", "\\")
+_net144 = """
+  TCP    0.0.0.0:5173           0.0.0.0:0              LISTENING       100
+  TCP    0.0.0.0:5174           0.0.0.0:0              LISTENING       101
+  TCP    127.0.0.1:5175         0.0.0.0:0              LISTENING       102
+  TCP    192.168.1.5:5176       0.0.0.0:0              LISTENING       103
+  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       104
+"""
+_cim144 = ('"ProcessId","CommandLine"\n'
+           f'"100","node ""{_hw144}\\shop\\node_modules\\.bin\\..\\vite\\bin\\vite.js"" --host"\n'
+           f'"101","node {_hw144}\\blog\\node_modules\\vite\\bin\\vite.js --host 0.0.0.0"\n'
+           f'"102","node {_hw144}\\shop\\node_modules\\vite\\bin\\vite.js"\n'
+           f'"103","node {_hw144}\\lab\\node_modules\\vite-plus\\bin\\vp.js dev --host"\n'
+           '"104","node server.js --host"\n')
+_run144 = lambda c: _net144 if c[0] == "netstat" and c[-1] == "TCP" else _cim144 if c[0] == "powershell" else ""
+_dev144 = {r["port"]: r for r in sfa.exposed_dev_servers("win32", _run144)}
+_lin144 = sfa.exposed_dev_servers("linux", lambda c: 'LISTEN 0 511 0.0.0.0:5173 0.0.0.0:* users:(("node",pid=999997,fd=20))\n'
+                                  if c[0] == "ss" else "node /srv/app/node_modules/.bin/vite --host" if c[0] == "ps" else "")
+_sh37.rmtree(_h144, ignore_errors=True)
+check("Vite dev servers listening on the network are found with their version, read from the package.json beside "
+      "what runs (through npm's .bin too, vite-plus too); not one on 127.0.0.1, nor another program; on Linux from "
+      "ss, its version unknown when there's nothing to read",
+      set(_dev144) == {5173, 5174, 5176} and _dev144[5173]["version"] == "7.3.5" and _dev144[5173]["vulnerable"]
+      and _dev144[5174]["version"] == "7.3.8" and not _dev144[5174]["vulnerable"]
+      and _dev144[5176]["tool"] == "vite-plus" and _dev144[5176]["vulnerable"]
+      and [(r["port"], r["version"]) for r in _lin144] == [(5173, "")])
+check("CVE-2026-140097's versions: vite 4.0 to 6.4.5, 7.0 to 7.3.7, 8.0 to 8.1.6, 8.2.0 to 8.2.4, 8.3.0 to 8.3.6, "
+      "vite-plus to 1.5.0; the fixed ones and 3.x aren't",
+      all(sfa.vite_vulnerable("vite", v) for v in ("4.0.0", "5.4.10", "6.4.5", "7.0.0", "7.3.7", "8.1.6", "8.2.4",
+                                                    "8.3.6"))
+      and not any(sfa.vite_vulnerable("vite", v) for v in ("3.2.11", "6.4.6", "7.3.8", "8.1.7", "8.2.5", "8.3.7"))
+      and sfa.vite_vulnerable("vite-plus", "1.5.0") and not sfa.vite_vulnerable("vite-plus", "1.5.1"))
+_cf144 = _cfg37("jh-laptop-144")
+for _ in range(2):
+    sfa.discovery_check(_cf144, transport=_AgentTP(_key37), force=True, ais=[],
+                        risks={"exposed": [], "outdated": [], "devservers": list(_dev144.values()) + _lin144})
+_a144 = [a for a in client.get("/alerts", params={"actor_id": "jh-laptop-144"}).json()
+         if a["category"] == "dev_server_exposed"]
+check("dev_server_exposed: a Vite with the hole on the network is critical, saying how to fix it; one whose version "
+      "couldn't be read is high; a fixed one is nothing; once per computer, port and version; T1190",
+      sorted(a["severity"] for a in _a144) == ["critical", "critical", "high"]
+      and any("7.3.5" in a["message"] and "CVE-2026-140097" in a["message"] and "without --host" in a["message"]
+              for a in _a144) and not any(":5174" in a["message"] for a in _a144)
+      and all("T1190" in {x["id"] for x in a["attack"]} for a in _a144)
+      and "dev_server_exposed" in _detectors.NATIVE_CATEGORIES and "dev_server_exposed" in _correlate._CATEGORY_PHRASE)
+_inv144 = next((r for r in client.get("/inventory").json() if r["actor_id"] == "jh-laptop-144"), {})
+check("the AI inventory lists them, the overview counts the ones with the hole or no version, and the guide says so",
+      len(_inv144.get("devservers") or []) == 4
+      and client.get("/overview").json()["computers"]["devservers"] >= 3
+      and "CVE-2026-140097" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8")
+      and "dev_server_exposed" in (_root131 / "docs/detection.md").read_text(encoding="utf-8"))
 
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44

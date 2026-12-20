@@ -84,7 +84,13 @@ def _inventory_setup(url: str, token: str) -> None:
                                                                         "@modelcontextprotocol/server-filesystem C:\\\" "
                                                                         "--port 8808"}],
                                                 "outdated": sfa.outdated_mcp_tools(home, {"APPDATA": str(home / "AppData/Roaming"),
-                                                    "LOCALAPPDATA": str(home / local)}, "win32")}}], token)
+                                                    "LOCALAPPDATA": str(home / local)}, "win32"),
+                                                # v1.44: a Vite dev server on the network with CVE-2026-140097
+                                                "devservers": [{"address": "0.0.0.0", "port": 5173, "pid": "7310",
+                                                                "tool": "vite", "version": "7.3.5", "vulnerable": True,
+                                                                "where": "C:/dev/shop/node_modules/vite",
+                                                                "command": "node C:\\dev\\shop\\node_modules\\vite"
+                                                                           "\\bin\\vite.js --host"}]}}], token)
 
 
 def _seed_extras(url: str, token: str) -> str:

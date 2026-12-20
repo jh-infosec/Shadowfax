@@ -1195,11 +1195,34 @@ MCP tools with published holes where npm and npx keep them:
 | `mcp_exposed` | critical for the MCP Inspector (its proxy starts whatever command it's asked to), high for any other MCP server | listening on the network, not just its computer. Once per computer and port. | [T1190](https://attack.mitre.org/techniques/T1190/), [T1133](https://attack.mitre.org/techniques/T1133/) |
 | `mcp_vulnerable` | high for a hole that runs commands on Windows, medium otherwise and for the token leak | an MCP tool installed at a version with a published hole. Once per computer, package and version. | [T1203](https://attack.mitre.org/techniques/T1203/), [T1528](https://attack.mitre.org/techniques/T1528/) |
 
+## Dev servers open to the network
+
+Vite's dev server, started with `--host` so a phone on the same network can
+load the app, answers anyone who reaches it. CVE-2026-140097 (fixed November
+9, 2026, in CISA's list of exploited holes since December 11) lets them read
+any file on that computer through it. Attackers scanning for exposed ones took
+Claude Code's, Codex's and Gemini CLI's sign-ins, `.env` files and SSH keys,
+and planted a backdoor that hides in the dev server's own process
+([Mend](https://www.mend.io/blog/vite-cve-2026-140097-exposed-dev-servers/),
+[The Hacker News](https://thehackernews.com/2026/12/attackers-exploit-critical-vite-bug-to.html)).
+
+The connector's `discover` finds, among the sockets listening on more than
+the computer itself, the ones Vite (or vite-plus) holds, and reads the
+version from the package.json beside what the process runs.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `dev_server_exposed` | critical for vite 4.0 to 6.4.5, 7.0 to 7.3.7, 8.0 to 8.1.6, 8.2.0 to 8.2.4 or 8.3.0 to 8.3.6 (vite-plus to 1.5.0); high when the version couldn't be read | a Vite dev server listening on the network at a version with CVE-2026-140097. A fixed version raises nothing, and is listed in the AI inventory as fixed. Once per computer, port and version. | [T1190](https://attack.mitre.org/techniques/T1190/), [T1552.001](https://attack.mitre.org/techniques/T1552/001/) |
+
+The fix is to update Vite (6.4.6, 7.3.8, 8.1.7 or 8.3.7) and to start it
+without `--host` unless you need it on the network.
+
 ## The December 2026 campaigns (field test round 5)
 
 A sandbox field test in December 2026 ran the month's attacks on coding agents
 through the real connector, as Claude Code calls it, and 20 of 45 got
-through or were raised when they shouldn't have been. v1.43 closes them.
+through or were raised when they shouldn't have been. v1.43 closes them, and v1.44 adds the one it
+left: [dev servers open to the network](#dev-servers-open-to-the-network).
 
 **AI-Hulud** ([AIR, via DevOps.com](https://devops.com/ai-hulud-campaign-turns-ai-coding-agent-config-files-into-a-credential-stealer))
 used stolen GitHub tokens to plant a 7 MB loader, `.github/setup.js`, in

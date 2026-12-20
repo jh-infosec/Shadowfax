@@ -134,6 +134,7 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     # v1.40: an MCP server listening on the network, not just its computer;
     # an MCP tool installed at a version with a published hole.
     "mcp_exposed",
+    "dev_server_exposed",
     "mcp_vulnerable",
 })
 
@@ -931,6 +932,39 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"minutes (AWS, December 2026). Bind it to 127.0.0.1, or put sign-in in front of it")
             alerts.append(_mk_alert(e, sev, "mcp_exposed", what, discriminator=f"{host}|{port}",
                                     technique_ids=["T1190", "T1133"], evidence=command or None))
+        # v1.44: a Vite dev server open to the network with CVE-2026-140097
+        # (or one whose version the connector couldn't read).
+        dev = meta.get("devservers") if isinstance(meta.get("devservers"), list) else []
+        for r in [x for x in dev if isinstance(x, dict)][:20]:
+            try:
+                port = int(r.get("port"))
+            except (TypeError, ValueError):
+                continue
+            version = str(r.get("version") or "")[:40]
+            if version and not r.get("vulnerable"):
+                continue
+            key = (host, "dev", str(port), version)
+            if key in risk_reported:
+                continue
+            risk_reported.add(key)
+            tool = "vite-plus" if str(r.get("tool")) == "vite-plus" else "Vite"
+            addr = str(r.get("address") or "0.0.0.0")[:60]
+            if version:
+                sev, what = "critical", (
+                    f"a {tool} {version} dev server on {host} is listening on the network ({addr}:{port}), and that "
+                    f"version has CVE-2026-140097: anyone who reaches it can read files on that computer. Attackers "
+                    f"have taken Claude Code's, Codex's and Gemini CLI's sign-ins from exposed ones since November and "
+                    f"planted a backdoor (it's in CISA's list of exploited holes). Update Vite to 6.4.6, 7.3.8, 8.1.7 or "
+                    f"8.3.7 and start it without --host")
+            else:
+                sev, what = "high", (
+                    f"a {tool} dev server on {host} is listening on the network ({addr}:{port}), and its version "
+                    f"couldn't be read. Before 6.4.6, 7.3.8, 8.1.7 or 8.3.7 it has CVE-2026-140097, which lets anyone "
+                    f"who reaches it read files there, the way Claude Code's and Codex's sign-ins were taken in "
+                    f"December 2026. Check `npx vite --version`, and start it without --host")
+            alerts.append(_mk_alert(e, sev, "dev_server_exposed", what, discriminator=f"{host}|dev|{port}|{version}",
+                                    technique_ids=["T1190", "T1552.001"],
+                                    evidence=str(r.get("command") or "")[:200] or None))
         outdated = meta.get("outdated") if isinstance(meta.get("outdated"), list) else []
         for r in [x for x in outdated if isinstance(x, dict)][:20]:
             package = str(r.get("package") or "?")[:80]

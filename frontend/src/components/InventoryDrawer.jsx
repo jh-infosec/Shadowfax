@@ -63,10 +63,19 @@ export default function InventoryDrawer({ onClose }) {
                   {" · "}reported {String(h.reported_at).replace("T", " ").slice(0, 16)}
                 </span>
               </div>
-              {/* v1.40: MCP servers open to the network, MCP tools with known holes. */}
-              {((h.exposed || []).length > 0 || (h.outdated || []).length > 0) && (
+              {/* v1.40: MCP servers open to the network, MCP tools with known holes.
+                  v1.44: and dev servers open to the network. */}
+              {((h.exposed || []).length > 0 || (h.outdated || []).length > 0 || (h.devservers || []).length > 0) && (
                 <div className="inventory-row hijacked inventory-risks">
-                  <div className="inventory-main"><span className="inventory-name">MCP on this computer</span></div>
+                  <div className="inventory-main"><span className="inventory-name">Open to the network</span></div>
+                  {(h.devservers || []).map((r) => (
+                    <div key={`d${r.port}`} className={`inventory-warn${r.vulnerable || !r.version ? "" : " soft"}`}>
+                      A <span className="mono">{r.tool} {r.version || "(version not known)"}</span> dev server is
+                      listening on the network: <span className="mono">{r.address}:{r.port}</span>
+                      {r.vulnerable ? ". It has CVE-2026-140097: anyone who reaches it can read files here. Update it."
+                        : r.version ? ". That version is fixed." : ". Check its version."}
+                    </div>
+                  ))}
                   {(h.exposed || []).map((r) => (
                     <div key={`p${r.port}`} className="inventory-warn">
                       {r.inspector ? "The MCP Inspector" : r.server ? <>The MCP server <span className="mono">{r.server}</span></> : "An MCP server"}
