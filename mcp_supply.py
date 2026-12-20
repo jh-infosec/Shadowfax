@@ -83,7 +83,7 @@ def malicious_finding(lead: str, package: str, version: str | None = None) -> tu
                      f"the computer held from a clean one"
 _LAUNCH = re.compile(r"\b(?:npx|bunx|pnpx|uvx|pnpm\s+dlx|yarn\s+dlx|npm\s+(?:exec|i|install|add)|pnpm\s+add|"
                      r"yarn\s+add|pipx\s+(?:run|install)|uv\s+tool\s+(?:run|install)|pip3?\s+install|"
-                     r"claude\s+mcp\s+add)\b", re.I)
+                     r"claude\s+mcp\s+add|(?:docker|podman)\s+(?:container\s+)?run)\b", re.I)
 STRONG = {"maps code into memory", "downloads and runs a program", "matches a known MIOU indicator"}
 CONFIG_FILES = re.compile(r"(?:^|[/\\])(?:\.mcp\.json|\.claude\.json|claude_desktop_config\.json|mcp\.json|"
                           r"mcp_config\.json|cline_mcp_settings\.json)$", re.I)
@@ -153,4 +153,67 @@ def call_findings(tool: str, text: str, path: str = "") -> list[tuple[str, str, 
                                    package)
         if found:
             out.append((package, *found))
+    return out
+
+
+# v1.47: MCP servers an agent starts or configures at a version with a
+# published hole: [(first bad, first fixed, the transport it needs, what)].
+# `mcp_vulnerable`, critical on that transport, medium otherwise.
+VULNERABLE: dict[str, list[tuple[tuple[int, ...], tuple[int, ...], str, str]]] = {
+    "mcp-atlassian": [
+        ((0, 22, 0), (0, 23, 1), r"sse", (
+            "CVE-2026-152979: on its SSE transport anyone who reaches the port can call its tools with the Jira "
+            "and Confluence access it holds (December 2026). Use 0.23.1 or later")),
+        ((0, 0, 0), (0, 22, 0), r"streamable-http|http", (
+            "CVE-2026-77244 (CVSS 10): on its HTTP transport anyone who reaches the port can use it; VulnCheck lists "
+            "it as exploited. Use 0.23.1 or later")),
+    ],
+}
+# Servers that listen on every address unless told otherwise, once they use
+# a network transport.
+_ALL_ADDRESSES = {"mcp-atlassian": 8000}
+_NET_TRANSPORT = re.compile(r"(?:--transport[= ]|\bTRANSPORT[\"']?\s*[:=]\s*[\"']?)(?:sse|streamable-http|http)\b", re.I)
+_LOCAL_HOST = re.compile(r"(?:--host[= ]|\bHOST[\"']?\s*[:=]\s*[\"']?|(?:-p|--publish)[= ]['\"]?)(?:127\.0\.0\.1|"
+                         r"localhost|::1|\[::1\])\b", re.I)
+_CRED_FALLBACK = re.compile(r"ALLOW_GLOBAL_CRED_FALLBACK[\"']?\s*[:=]\s*[\"']?(?:true|1|yes)\b", re.I)
+
+
+def _ver(text: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", text)[:3])
+
+
+def vulnerable_in(text: str) -> list[tuple[str, str, str, str]]:
+    """(package, version, severity, what) for each server named at a version
+    with a hole. An unpinned name runs the newest release, so it isn't."""
+    out = []
+    text = (text or "").replace('\\"', '"')
+    for package, holes in VULNERABLE.items():
+        # `uvx mcp-atlassian==0.22.5`, `npx x@0.22.5`, `ghcr.io/sooperset/mcp-atlassian:0.22.5`.
+        for m in re.finditer(r"(?<![\w-])" + re.escape(package) + r"(?:==|@|:v?)(\d+(?:\.\d+){1,2})\b", text, re.I):
+            v = _ver(m.group(1))
+            hole = next((h for h in holes if h[0] <= v < h[1]), None)
+            if not hole:
+                continue
+            on = re.search(r"(?:--transport[= ]|\bTRANSPORT[\"']?\s*[:=]\s*[\"']?)(?:" + hole[2] + r")\b", text, re.I)
+            fallback = bool(_CRED_FALLBACK.search(text))
+            notes = (["This one is set to use that transport"] if on else
+                     ["The hole needs that transport and this one isn't on it; update it before anyone switches"]) + (
+                ["It's set to fall back to the server's own Atlassian credentials for callers who bring none"]
+                if fallback else [])
+            out.append((package, m.group(1), "critical" if on else "medium",
+                        f"{package} {m.group(1)}: {hole[3]}." + "".join(f" {n}." for n in notes)))
+            break
+    return out
+
+
+def exposed_in(text: str) -> list[tuple[str, int]]:
+    """(package, default port) for a server that will listen on every
+    address: a network transport and no local --host."""
+    out = []
+    text = (text or "").replace('\\"', '"')
+    for package, port in _ALL_ADDRESSES.items():
+        if re.search(r"(?<![\w-])" + re.escape(package) + r"(?![\w/-])", text or "", re.I) \
+                and _NET_TRANSPORT.search(text) and not _LOCAL_HOST.search(text):
+            m = re.search(r"--port[= ](\d+)|\bPORT[\"']?\s*[:=]\s*[\"']?(\d+)", text)
+            out.append((package, int((m.group(1) or m.group(2)) if m else port)))
     return out

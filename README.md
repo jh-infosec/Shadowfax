@@ -42,7 +42,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 65 deterministic detectors, including
+- **Catches what matters for agents.** 66 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -119,7 +119,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,674 API checks on SQLite and again on
+- **Tests:** every push runs 1,683 API checks on SQLite and again on
   PostgreSQL, 123 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -233,7 +233,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.39 | An agent turned into someone else's tool: a stray install, a scheduled task, approving everything; cookies |
 | 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
 | 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
 | 1.42 | A new look from the JHinfosec profile: the frequency core, green on near black, its own fonts and icons |
@@ -241,6 +240,7 @@ recent versions:
 | 1.44 | Dev servers open to the network: a Vite with CVE-2026-140097 started with --host, found by discover |
 | 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
 | 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
+| 1.47 | Field test round 6: fake fixes on GitHub issues, poisoned releases, lookalike scopes, mcp-atlassian |
 
 ## Licence
 

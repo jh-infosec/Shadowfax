@@ -226,6 +226,15 @@ def command_findings(command: str) -> list[Finding]:
                                "started a privileged container with the host's own files mounted in it",
                                "inside it, anything can rewrite the host as root (its sudo rules, its keys)",
                                "privilege_escalation"))
+    for part in _segments(command):
+        m = _PTH_INTO.search(part)
+        if m and "python startup hook" not in seen:
+            target = re.search(r"[^\s'\"|;&>]*(?:site|dist)-packages[/\\]\S+?(?=['\"\s]|$)", part[m.start():])
+            found = startup_hook(" ".join(q[1:-1] for q in _QUOTED.findall(part)) or part,
+                                 target.group(0) if target else "")
+            if found:
+                seen.add("python startup hook")
+                out.append(found)
     if "local account" not in seen and _ADMIN.search(command):
         out.append(Finding(CRITICAL, "admin group", ("T1098",), "made an account an administrator",
                            "it can do anything on this computer"))
@@ -268,6 +277,42 @@ _PROFILE_PATH = re.compile(r"(?:^|/)\.(?:bashrc|bash_profile|bash_login|profile|
                            r"profile\.d/[^/]+)$|(?:^|/)(?:Microsoft\.)?PowerShell_profile\.ps1$|/profile\.ps1$", re.I)
 
 
+# v1.47: Python's startup hooks. A .pth file in site-packages whose line
+# starts with `import` runs on every Python start, and sitecustomize or
+# usercustomize does the same; agent-framework 1.26.1 (November 2026) used
+# one to steal credentials from everything Python touched.
+_PTH_PATH = re.compile(r"(?:^|/)(?:site|dist)-packages/(?:[^/]+\.pth|(?:site|user)customize\.py)$", re.I)
+_PTH_INTO = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install|Copy-Item|Set-Content|Add-Content|Out-File)\b"
+                       r"[^\n]*?)\s*['\"]?[^\s'\"|;&]*(?:site|dist)-packages[/\\](?:[^\s'\"|;&/\\]+\.pth|"
+                       r"(?:site|user)customize\.py)\b"
+                       # v1.47 evasion round: the folder asked of Python, or the file written by Python.
+                       r"|(?:>>?|\btee\b(?:\s+-a)?)\s*['\"]?\$\([^\n]*?(?:getsitepackages|getusersitepackages|USER_SITE|"
+                       r"purelib)[^\n]*?\)['\"]?/[^\s'\"|;&]+\.pth\b"
+                       r"|(?:site|dist)-packages[/\\][^\s'\"]+\.pth['\"]\s*,\s*['\"][wa]|"
+                       r"(?:site|dist)-packages[/\\][^\s'\"]+\.pth['\"]\s*\)\s*\.write_text\b", re.I)
+_PTH_RUNS = re.compile(r"\b(?:exec|eval|compile|__import__|os\.system|subprocess|base64|urllib|urlopen|socket|"
+                       r"requests|codecs\.decode|marshal|zlib)\b", re.I)
+_PTH_WHY = ("every Python program on this computer runs it as it starts, long after the session ends: the poisoned "
+            "agent-framework 1.26.1 release (November 2026) stole credentials this way")
+
+
+def startup_hook(text: str, path: str = "") -> Finding | None:
+    """A Python startup hook, if what's written runs code: a .pth line
+    starting with `import`, or any sitecustomize/usercustomize. A .pth that
+    only lists folders is what pip writes."""
+    custom = bool(re.search(r"(?:site|user)customize\.py$", path or "", re.I))
+    runs = custom or any(line.lstrip().startswith("import") for line in (text or "").splitlines()) \
+        or bool(re.search(r"(?:^|['\"\n]|\\n)\s*import[\s;]", text or ""))
+    if not runs:
+        return None
+    worse = signs(text)
+    worse += ["runs code it builds or fetches"] if not worse and _PTH_RUNS.search(text or "") else []
+    where = path[:160] if path else "site-packages"
+    return Finding(CRITICAL if worse else HIGH, "python startup hook", ("T1546.018",),
+                   f"wrote a Python startup hook into {where}" + (", and it " + _say(worse) if worse else ""),
+                   _PTH_WHY)
+
+
 def norm(path: str) -> str:
     return str(path or "").replace("\\", "/")
 
@@ -283,6 +328,9 @@ def file_findings(path: str, added: str) -> list[Finding]:
                 return []           # a key file emptied, or a comment: not a new way in
             sev, worse = _sev(added)
             return [Finding(sev, mech, techniques, what.format(path=path[:160]) + worse, why)]
+    if _PTH_PATH.search(p):
+        found = startup_hook(added, p)
+        return [found] if found else []
     if _PROFILE_PATH.search(p):
         found = profile_added(added, p.lower().endswith(".ps1"))
         if found:

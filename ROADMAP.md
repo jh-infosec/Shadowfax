@@ -587,5 +587,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       dev server started with `--host` and its version; CVE-2026-140097
       (the hole used to steal coding agents' sign-ins in December 2026)
       makes it `dev_server_exposed`.
+- [x] Field test round 6 (`v1.47.0`): fake fixes posted on Codex and
+      Claude Code issues, the agent-framework and MemTensor releases,
+      rot-squatted `@anthropic/` packages and mcp-atlassian's SSE hole; 15
+      gaps and 20 evasions closed, and a new `malicious_package` detector.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

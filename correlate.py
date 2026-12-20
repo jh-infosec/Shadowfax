@@ -84,6 +84,7 @@ _CATEGORY_PHRASE = {
     "mcp_vulnerable": "an MCP tool with a known hole",
     "mcp_server_deprecated": "an archived MCP server that won't be fixed",
     "mcp_server_trojan": "an MCP server whose code looks like a loader",
+    "malicious_package": "a package release known to be malware, or a lookalike",
 }
 
 

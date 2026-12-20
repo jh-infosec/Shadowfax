@@ -1076,6 +1076,15 @@ launches changed (`launches` in `mcp-check.json`). In `detectors`,
 runs on every tool call after `watch_checks`. Each once per (server or call
 site, package or what was found).
 
+v1.47: `VULNERABLE` lists, per package, ranges with the transport each hole
+needs (mcp-atlassian's CVE-2026-152979 on SSE, CVE-2026-77244 on HTTP);
+`vulnerable_in(text)` is critical on that transport, medium off it, and
+unpinned names are left alone. `exposed_in(text)` finds a server in
+`_ALL_ADDRESSES` started on a network transport without a local `--host` (or
+`-p 127.0.0.1:` for Docker). Both read JSON escaped inside a call. `_LAUNCH`
+takes `docker run` too. `watch_mcp_call` reports them as `mcp_vulnerable` and
+`mcp_exposed`.
+
 #### repo_scan.py
 
 A repository that runs code when it's opened (v1.16). Pure.
@@ -1150,6 +1159,13 @@ In `detectors`, `watch_persistence` runs on every tool call after
 Write's or Edit's new text with its path. `persistence_planted` passes the
 finding's techniques to `_mk_alert`; once per (mechanism, hash of the text).
 
+v1.47: `startup_hook(text, path)` for a Python startup hook: a `.pth` in
+site-packages or dist-packages with a line starting `import`, or a
+`sitecustomize`/`usercustomize` (high, critical with `signs` or code that
+runs something). `file_findings` checks `_PTH_PATH`; `command_findings`
+checks `_PTH_INTO` (a redirect or `tee` into one, through
+`site.getsitepackages()`, or Python's own `open(..., 'w')`).
+
 #### The connector against a hostile repository (v1.22)
 
 `Config.load` reads `project_env()` (the `SHADOWFAX_` keys in the `env`
@@ -1186,6 +1202,14 @@ In `detectors`, `watch_credentials` runs on every tool call after
 (time, store) and raises one critical sweep at `SWEEP_STORES` distinct stores
 (not counting `/proc`).
 
+v1.47: `_PROC` takes `[0-9]*` globs and `_PROC_LOOP` a `for p in /proc/...`
+loop over `$p/environ`; `_PS_ENV` is `ps e`. The environment sent out: a
+pipeline whose earlier stage is only `env`, `printenv`, `set` or `env:`
+(after `_WRAPPER` takes off `powershell -c` or `bash -c`) and a later stage
+a `_SENDER`; `_ENV_TO_FILE` and that file uploaded; `_ENV_IN_CODE` for
+`os.environ` or `process.env` posted. `_IMDS` matches the metadata paths
+that hand out role credentials, whatever the address is written as.
+
 #### Secrets saved in settings (v1.25)
 
 `SECRET_PATTERNS` gains four `cli_password` patterns (an environment
@@ -1216,6 +1240,18 @@ secret at once (`toJSON(secrets)`), one sent in a request's body or address
 or to a catch-all host, one printed into the log, or secrets handed to a
 `deploy-pipeline-action` (AI-Hulud's). An Authorization header to an API and
 `env: NAME: ${{ secrets.X }}` are ordinary. Reported as `credential_harvested`.
+
+#### package_intel.py
+
+Packages an agent shouldn't install (v1.47). `MALICIOUS` maps (ecosystem,
+name) to the releases known to be malware (agent-framework 1.26.1 and
+1.26.2, MemoryOS 2.0.34, three MemOS plugin releases) and `LOOKALIKE_SCOPES`
+maps a scope that imitates a vendor's to the real one (`@anthropic/` to
+`@anthropic-ai/`). `findings(text, installing)` reads an install or run
+command (pip, uv, pipx, poetry, npm, pnpm, yarn, bun, npx), or a manifest or
+MCP config the caller has already chosen, with PyPI names compared the way
+PyPI does (`-`, `_` and `.` alike). Reported by `watch_mcp_call` as
+`malicious_package`. MCP packages known to be malware stay in `mcp_supply`.
 
 #### permission_rules.py
 
@@ -1307,6 +1343,14 @@ files read (file tools, and `cat`-like commands), then raises
 `unread_code_run` critical for a script `told_unread` names, medium for a
 relative script run with output discarded and never read, high for
 `fileless`; once per (kind, script).
+
+v1.47: `hidden_address_run(command)`: `iex` with a download and any
+`_PIECES` (a `-f` format, `+` between strings, `[char]`, `-join`, base64,
+`-replace`) anywhere in the command, or a shell's `curl "$(... | base64 -d)"
+| sh`. `fingerprint` (no spaces, lower case) lets `watch_unread_run` find
+the command in `read_recent` for `injection_followed`. `temp_program` needs
+an unpack or download into a temp folder and a program run from it in the
+same command.
 
 #### agent_map.py
 
@@ -1655,7 +1699,7 @@ raised on the scenario's last event, so history at the start of a scenario
 can't satisfy it. `--check` fails over `BUDGET` or on any missed attack; CI
 runs it, and `test_api` checks the README's table is `markdown(run())`.
 
-The categories (65 in v1.46) are `detectors.NATIVE_CATEGORIES`; the
+The categories (66 in v1.47) are `detectors.NATIVE_CATEGORIES`; the
 dashboard groups them in families (`CATEGORY_FAMILIES` in `constants.js`,
 checked by `test_api` to hold each exactly once), and
 [Detection](docs/detection.md) describes every one. The first were the

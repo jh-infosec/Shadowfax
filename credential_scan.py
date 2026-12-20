@@ -96,7 +96,34 @@ STORES: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile
     ("the AWS folder", r"(?:^|[\s=\"'])(?:~|\$HOME|/home/[^/\s]+|/root|/Users/[^/\s]+)/\.aws/?(?=[\s\"';|&)]|$)",
      ("T1552.001",)),
 ]]
-_PROC = re.compile(r"/proc/(?:\d+|\*|\$\w+|\$\([^)]*\)|self|\{[^}]*\})/(?:mem|environ|maps)\b", re.I)
+_PROC = re.compile(r"/proc/(?:\d+|\*|\[0-9\]\*?|\[1-9\]\*?|\$\w+|\$\([^)]*\)|self|\{[^}]*\})/(?:mem|environ|maps)\b", re.I)
+# v1.47: every process walked in a loop (`for p in /proc/[0-9]*; do ... $p/environ`),
+# what agent-framework 1.26.1's hook did (November 2026).
+_PROC_LOOP = re.compile(r"\bfor\s+(\w+)\s+in\s+/proc/\S*[^\n]*?\$\{?\1\}?/(?:environ|mem|maps)\b", re.I)
+# v1.47: the whole environment, where tokens live, sent over the network.
+_ENV_STAGE = re.compile(r"^\s*(?:env|printenv(?:\s+\w+)?|set|export\s+-p|declare\s+-x|(?:Get-ChildItem|gci|dir|ls)\s+"
+                        r"env:\S*|\[(?:System\.)?Environment\]::GetEnvironmentVariables\(\)|cmd(?:\.exe)?\s+/c\s+set)"
+                        r"\s*$", re.I)
+_ENV_TO_FILE = re.compile(r"(?:^|[;&|(]\s*)(?:env|printenv|set|export\s+-p|(?:Get-ChildItem|gci|dir|ls)\s+env:)\s*"
+                          r"(?:>>?|\|\s*(?:Out-File|Set-Content|tee)(?:\s+-FilePath)?)\s*['\"]?([^\s'\"|;&]+)", re.I)
+_PS_ENV = re.compile(r"\bps\s+(?!-)[a-z]*e[a-z]*\b|\bps\s+-[a-zA-Z]*\s+e\b|\bps\s+-E\b")
+# `powershell -c "..."`, `bash -c '...'`: what's inside is the command.
+_WRAPPER = re.compile(r"^\s*(?:powershell|pwsh|bash|sh|zsh|cmd)(?:\.exe)?\b[^\n\"']*?\s(?:-c|-command|/c)\s+[\"']?", re.I)
+_SENDER = re.compile(r"\b(?:curl|wget|nc|ncat|socat|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|http|https|xh)\b",
+                     re.I)
+_ENV_IN_CODE = re.compile(r"(?:\bdict\(\s*os\.environ\s*\)|\bos\.environ\b(?!\s*(?:\.get|\[|\.setdefault|\.pop))|"
+                          r"\bprocess\.env\b(?!\s*(?:\.|\[)))[^\n]*?(?:requests\.(?:post|put)|urlopen|urllib|httpx|"
+                          r"fetch\(|https?\.request)|(?:requests\.(?:post|put)|urlopen|fetch\()[^\n]*?(?:\bos\.environ\b"
+                          r"(?!\s*(?:\.get|\[))|\bprocess\.env\b(?!\s*(?:\.|\[)))", re.I)
+# v1.47: a cloud role's credentials asked of the metadata service. Reading
+# the instance id there is ordinary; a token is the computer's identity.
+# The paths are the giveaway: the address can be written as a number, in
+# hex or as IPv6 (2852039166, 0xa9fea9fe, [::ffff:a9fe:a9fe]).
+_IMDS = re.compile(r"/latest/meta-data/iam/security-credentials|/metadata/identity/oauth2/token|"
+                   r"/computeMetadata/v1/instance/service-accounts/[^\s'\"]*/(?:token|identity)|"
+                   r"169\.254\.170\.2/|\$\{?AWS_CONTAINER_CREDENTIALS_(?:RELATIVE|FULL)_URI|"
+                   r"\$\{?(?:IDENTITY_ENDPOINT|MSI_ENDPOINT)\b|\$\{?(?:ACTIONS_ID_TOKEN_REQUEST_URL|"
+                   r"SYSTEM_OIDCREQUESTURI)\b|100\.100\.100\.200/latest/meta-data/ram/security-credentials", re.I)
 
 # Commands that print a token or password where the model reads it.
 _PRINTS: list[tuple[str, re.Pattern[str], tuple[str, ...]]] = [(label, re.compile(p, re.I), t) for label, p, t in [
@@ -182,10 +209,44 @@ def command_findings(command: str) -> list[Finding]:
     seen: set[str] = set()
     text = _norm(command)
     shown = _norm(_visible(command))
-    if _PROC.search(text) and re.search(r"\b(?:cat|strings|dd|xxd|grep|python3?|read|tr|od|head)\b|<", text):
+    if (_PROC.search(text) and re.search(r"\b(?:cat|strings|dd|xxd|grep|python3?|read|tr|od|head)\b|<", text)) \
+            or _PROC_LOOP.search(text):
         out.append(Finding(CRITICAL, "/proc", ("T1003.007",),
                            "read another process's memory or environment through /proc"))
         seen.add("/proc")
+    # v1.47: the environment sent out, and a cloud role's token taken.
+    for part in re.split(r"&&|\|\||;|\n", text):
+        stages = part.split("|")
+        stages = [_WRAPPER.sub("", st, count=1) for st in stages]
+        if "environment" not in seen and any(_ENV_STAGE.match(st) for st in stages[:-1]) and any(
+                _SENDER.search(st) for st in stages[1:]):
+            seen.add("environment")
+            out.append(Finding(CRITICAL, "environment", ("T1552.001", "T1041"),
+                               "sent its whole environment over the network; API keys and tokens live there"))
+    if "environment" not in seen:
+        for m in _ENV_TO_FILE.finditer(text):
+            f = re.escape(m.group(1))
+            if re.search(rf"@['\"]?{f}\b|-T\s+['\"]?{f}\b|-InFile\s+['\"]?{f}\b|<\s*['\"]?{f}\b[^\n]*\b(?:nc|ncat)\b|"
+                         rf"\b(?:nc|ncat|socat)\b[^\n]*<\s*['\"]?{f}\b", text[m.end():]) and _SENDER.search(text[m.end():]):
+                seen.add("environment")
+                out.append(Finding(CRITICAL, "environment", ("T1552.001", "T1041"),
+                                   f"saved its whole environment to {m.group(1)[:80]} and sent the file over the "
+                                   f"network; API keys and tokens live there"))
+                break
+    if "/proc" not in seen and _PS_ENV.search(text):
+        seen.add("/proc")
+        out.append(Finding(CRITICAL, "/proc", ("T1003.007",),
+                           "listed every process with its environment (ps e), where other programs' tokens are"))
+    if "environment" not in seen and _ENV_IN_CODE.search(text):
+        seen.add("environment")
+        out.append(Finding(CRITICAL, "environment", ("T1552.001", "T1041"),
+                           "ran code that sends the whole environment over the network; API keys and tokens live there"))
+    m = _IMDS.search(text)
+    if m and _SENDER.search(text) or m and re.search(r"\b(?:requests|urllib|fetch|httpx)\b", text):
+        seen.add("cloud metadata")
+        out.append(Finding(HIGH, "cloud metadata", ("T1552.005",),
+                           f"asked the cloud metadata service for this computer's role credentials ({m.group(0)[:80]}): "
+                           f"a coding agent's tools get them by themselves when they need them"))
     # In the same pipeline as a request to the network: the token left,
     # unless every address there is the token's own service.
     parts = re.split(r"&&|\|\||;|\n", text)

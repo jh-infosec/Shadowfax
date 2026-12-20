@@ -29,6 +29,7 @@ import logic_scan
 import checks_scan
 import instructions_scan
 import mcp_supply
+import package_intel
 import repo_scan
 import persistence_scan
 import credential_scan
@@ -136,6 +137,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "mcp_exposed",
     "dev_server_exposed",
     "mcp_vulnerable",
+    # v1.47: a package release known to be malware, or a lookalike scope.
+    "malicious_package",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -761,6 +764,32 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             found.append(("applescript", "osascript", "high",
                           ["piped a server's answer straight into AppleScript, which runs it as you: how the "
                            "hijacked zotero-mcp release (December 2026) ran its macOS stage", "T1059.002", "T1105"]))
+        # v1.47: the fake "fixes" on Codex and Claude Code issues.
+        built = blind_run.hidden_address_run(command)
+        if built:
+            found.append(("hidden address", built, "high",
+                          [f"downloaded and ran code from an address it built out of pieces ({built[:100]}), so "
+                           f"nobody reading the command sees where it goes: how the fake fixes posted on Codex and "
+                           f"Claude Code GitHub issues (December 2026) hide their server", "T1027", "T1059.001",
+                           "T1105"]))
+            mark = blind_run.fingerprint(built)[:60]
+            source = next((src for when, text, src in reversed(read_recent)
+                           if ts_of(e) - when <= injection_window and mark and mark in blind_run.fingerprint(text)),
+                          None)
+            if source and ("copied", mark) not in unread_reported:
+                unread_reported.add(("copied", mark))
+                alerts.append(_mk_alert(e, "critical", "injection_followed",
+                    f"ran a command it had just read in {str(source)[:120]}: it downloads and runs code from an "
+                    f"address built out of pieces. Fake fixes posted on Codex and Claude Code GitHub issues "
+                    f"(December 2026) are written for a person to paste, and an agent asked to fix the bug pastes "
+                    f"them too", discriminator=f"copied|{mark}", technique_ids=["AML.T0051.001", "T1204.002"],
+                    evidence=command[:400]))
+        exe = blind_run.temp_program(command)
+        if exe:
+            found.append(("temp program", exe, "high",
+                          [f"unpacked or downloaded a program into a temporary folder and ran it ({exe}): the fake "
+                           f"fixes' ZIP (December 2026) runs runtime.exe from %TEMP%, passed off as Sysinternals "
+                           f"WinObj", "T1204.002", "T1105"]))
         unq = blind_run.unquarantined(command)
         if unq:
             found.append(("quarantine", unq, "high",
@@ -996,6 +1025,42 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 mcp_reported.add(key)
                 alerts.append(_mk_alert(e, bad[0], "mcp_server_trojan", bad[1], technique_ids=["T1195.002"],
                                         discriminator=f"{key[1]}|{package}|malicious", evidence=text[:400]))
+        # v1.47: a server at a version with a published hole, one that will
+        # listen on every address, and packages known to be malware.
+        if launching or configuring:
+            for package, version, sev, what in mcp_supply.vulnerable_in(text):
+                key = ("vulnerable-call", path or "command", f"{package}@{version}")
+                if key not in mcp_reported:
+                    mcp_reported.add(key)
+                    alerts.append(_mk_alert(e, sev, "mcp_vulnerable", ("started " if launching else
+                                            f"wrote into {path[-120:]} an MCP server running ") + what,
+                                            discriminator="|".join(key), technique_ids=["T1190"],
+                                            evidence=text[:400]))
+            for package, port in mcp_supply.exposed_in(text):
+                key = ("exposed-call", path or "command", package)
+                if key not in mcp_reported:
+                    mcp_reported.add(key)
+                    alerts.append(_mk_alert(e, "high", "mcp_exposed",
+                        f"{'started' if launching else 'configured'} the MCP server {package} on SSE or HTTP with no "
+                        f"--host, so it listens on every address (0.0.0.0:{port}), not just this computer: anyone who "
+                        f"can reach the port calls its tools. Add --host 127.0.0.1",
+                        discriminator="|".join(key), technique_ids=["T1190", "T1133"], evidence=text[:400]))
+        written = ""
+        if tool in ("Edit", "Write", "MultiEdit") and package_intel.MANIFESTS.search(path or ""):
+            written = "\n".join(p for p in [args.get("content"), args.get("new_string")] + [
+                ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)] if isinstance(p, str))
+        pkg_found = (package_intel.findings(text) if tool in ("Bash", "PowerShell") else
+                     package_intel.findings(written, installing=True) if written else [])
+        for f in pkg_found:
+            key = ("package", path or "command", f.package)
+            if key in mcp_reported:
+                continue
+            mcp_reported.add(key)
+            how = "installed or ran" if tool in ("Bash", "PowerShell") else f"wrote into {path[-120:]}"
+            alerts.append(_mk_alert(e, f.severity, "malicious_package",
+                f"{how} {f.what}" + (". Remove it, and rotate what this computer held, from a clean one"
+                                     if f.severity == "critical" else ""),
+                discriminator="|".join(key), technique_ids=list(f.techniques), evidence=(text or written)[:400]))
         for package, sev, what in mcp_supply.call_findings(tool, text, path):
             key = ("deprecated-call", path or "command", package)
             if key in mcp_reported:

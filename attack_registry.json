@@ -315,6 +315,21 @@
       "tactic": "Persistence",
       "url": "https://attack.mitre.org/techniques/T1546/013/"
     },
+    "T1546.018": {
+      "name": "Event Triggered Execution: Python Startup Hooks",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1546/018/"
+    },
+    "T1552.005": {
+      "name": "Unsecured Credentials: Cloud Instance Metadata API",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1552/005/"
+    },
+    "T1036": {
+      "name": "Masquerading",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1036/"
+    },
     "T1136.001": {
       "name": "Create Account: Local Account",
       "tactic": "Persistence",

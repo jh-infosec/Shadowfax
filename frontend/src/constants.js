@@ -32,7 +32,7 @@ export const CATEGORY_FAMILIES = [
     "untrusted_instructions", "unread_code_run", "memory_poisoned"]],
   ["Tools, MCP and plugins", ["tool_poisoned", "tool_definition_changed", "mcp_server_deprecated",
     "mcp_server_trojan", "mcp_exposed", "mcp_vulnerable", "skill_poisoned", "plugin_hook_dangerous",
-    "plugin_rewritten", "repo_autorun"]],
+    "plugin_rewritten", "repo_autorun", "malicious_package"]],
   ["The agent's own setup", ["agent_config_tampered", "agent_went_silent", "deny_rule_bypassed", "ai_unwatched",
     "agent_hijacked"]],
   ["Outside what it was given", ["permission_violation", "out_of_scope_action", "blocked_target_access",
