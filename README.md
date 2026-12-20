@@ -1,12 +1,18 @@
 # Shadowfax
 
-[![CI](https://github.com/jh-infosec/Shadowfax/actions/workflows/ci.yml/badge.svg)](https://github.com/jh-infosec/Shadowfax/actions/workflows/ci.yml)
+<a href="docs/tour.md"><img src="docs/banner.png" width="100%" alt="Shadowfax, AI agent security operations: watches what your AI agents actually do, raises what goes wrong, and explains every alert"></a>
 
-> A security operations platform for monitoring autonomous AI agents.
+<p align="center">
+  <a href="docs/getting-started.md"><img src="docs/btn-start.svg" height="54" alt="Get started"></a>
+  <a href="docs/tour.md"><img src="docs/btn-tour.svg" height="54" alt="Take the tour"></a>
+  <a href="docs/detection.md"><img src="docs/btn-detection.svg" height="54" alt="What it catches"></a>
+</p>
+
+[![CI](https://github.com/jh-infosec/Shadowfax/actions/workflows/ci.yml/badge.svg)](https://github.com/jh-infosec/Shadowfax/actions/workflows/ci.yml)
 
 ![Shadowfax's dashboard during the scripted attack: alerts arriving live as an agent goes rogue, a second agent follows instructions hidden in a web page, an injection passes between agents, a plugin's skill gets an agent to take Shadowfax's hooks out, a shopping agent sets its own prices, a coding agent skips the failing test, an agent started in Downloads follows a planted CLAUDE.md, a fake MCP server is read and not started, a project from a zip runs code on git status, an agent adds an SSH key and a cron job, an agent sends its GitHub token out, and the separate alerts come together as one kill chain](docs/demo.gif)
 
-*The scripted attack playing out on the live dashboard (58 seconds, sped up).*
+*The scripted attack playing out on the live dashboard (68 seconds, sped up).*
 
 ## Why I built this
 
@@ -29,10 +35,14 @@ block anything.
 - **Watches real agents.** One dependency-free file reports what Claude Code,
   any MCP client or your own Python tools do, keeps events while Shadowfax is
   down, and lists the AI installed on each computer and which it can see.
+- **Watches the computer around them.** An agent installed where it doesn't
+  belong or started by a scheduled task, an agent set to approve everything,
+  an MCP server or a Vite dev server open to the network, and tools at a
+  version with a published hole are all reported from that same file.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 64 deterministic detectors, including
+- **Catches what matters for agents.** 65 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -65,10 +75,10 @@ block anything.
   user) is caught before the tool is ever called, and so is a server quietly
   rewriting a tool, an archived one that won't be fixed, and a fake one whose
   code loads a program at start. For Claude Code this happens by itself.
-- **Checks skills, plugins and instruction files.** A skill with a hidden
-  comment, a secret sent out or an override in it, a plugin hook that runs
-  downloaded code, a plugin rewritten on disk, and an AGENTS.md or CLAUDE.md
-  planted in Downloads are all caught.
+- **Checks skills, plugins and what a repository brings.** A skill with a
+  hidden comment, a plugin hook that runs downloaded code, an AGENTS.md planted
+  in Downloads, and a project whose own settings run a loader the moment an
+  agent opens it (the AI-Hulud worm, December 2026) are all caught.
 - **Notices an agent turning off what watches it.** Taking Shadowfax's
   hooks out of Claude Code's settings, approving its own commands, adding a
   hook of its own (what the Mini Shai-Hulud worm does), or touching
@@ -98,7 +108,7 @@ block anything.
 
 ## How well it works
 
-- **Noise:** on two weeks of ordinary work (about 15,000 events from coding
+- **Noise:** on two weeks of ordinary work (about 16,000 events from coding
   agents, their subagents, the memory files they load, the links in their
   replies, the MCP servers and credentials they use, the planner handing them
   work, a support agent working through a shop's API, a research agent, a CI
@@ -109,8 +119,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,611 API checks on SQLite and again on
-  PostgreSQL, 102 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,674 API checks on SQLite and again on
+  PostgreSQL, 123 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -178,7 +188,7 @@ There's more in [the tour](docs/tour.md).
 | --- | --- |
 | [Getting started](docs/getting-started.md) | Every way to run it, PostgreSQL, the command line, the desktop app, all settings |
 | [Connecting agents](docs/agents.md) | Claude Code, MCP clients, Python agents, agents handing work to each other, permission profiles, capability manifests |
-| [Detection](docs/detection.md) | How noisy it is, prompt injection, secrets leaving, runaway agents, poisoned MCP tools, agents turning off what watches them, poisoned skills and plugins, data hidden in replies, business logic abuse, checks weakened, planted instruction files, deprecated and fake MCP servers, threat intelligence, muting false positives, other tools' findings, SIEMs |
+| [Detection](docs/detection.md) | Every alert and what it means: how noisy it is, prompt injection, secrets leaving, poisoned MCP tools and skills, agents turning off what watches them, repositories that run code when opened, agents turned into someone else's tool, MCP and dev servers open to the network, the December 2026 campaigns, threat intelligence, muting false positives, SIEMs |
 | [Investigating](docs/investigation.md) | Case notes, the investigation assistant and its second opinion |
 | [Evidence and history](docs/evidence.md) | The hash-chained ledger, speed on long histories, archiving |
 | [Securing Shadowfax](docs/security.md) | Sign-in, two-factor, lockouts, Shadowfax watching itself, the security model |
@@ -192,23 +202,12 @@ There's more in [the tour](docs/tour.md).
 
 ## Architecture
 
-```
-                 Browser
-                    │
-                    ▼
-            Dashboard (React)
-                    │
-                    ▼
-              Shadowfax API
-                    │
-         ┌──────────┴──────────┐
-         ▼                     ▼
- SQLite or PostgreSQL    Detection engine
-```
-
-Every event comes in through the API. The detection engine checks the actor's
-behaviour against the current policy and produces alerts. The dashboard only
-talks to the API, so it decides how an alert looks but never whether it exists.
+Agents report through one dependency-free file, the connector, to the
+Shadowfax API. Every event comes in through the API and is hash-chained into
+SQLite or PostgreSQL; the detection engine checks the actor's behaviour
+against the current policy and produces alerts. The dashboard and the desktop
+app only talk to the API, so they decide how an alert looks but never whether
+it exists. [Architecture](architecture.md) has the detail.
 
 **Stack:** Python, FastAPI, SQLite or PostgreSQL, React and Vite, Electron,
 Docker.
@@ -234,7 +233,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.38 | AI on this computer: the connector lists the AI installed and what Shadowfax sees of each; an AI inventory |
 | 1.39 | An agent turned into someone else's tool: a stray install, a scheduled task, approving everything; cookies |
 | 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
 | 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
@@ -242,6 +240,7 @@ recent versions:
 | 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
 | 1.44 | Dev servers open to the network: a Vite with CVE-2026-140097 started with --host, found by discover |
 | 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
+| 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
 
 ## Licence
 

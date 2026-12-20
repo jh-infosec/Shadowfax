@@ -1,5 +1,30 @@
 # Changelog
 
+## Version 1.46.0
+
+The README and the guides, with the same care as the new look.
+
+### Changed
+
+- **The README opens like the JHinfosec profile:** a banner with the
+  frequency core and the name in Chakra Petch (it links the tour), then the
+  profile's buttons: Get started, Take the tour, What it catches. They're
+  drawn by the new `make_banner.py`, the buttons as SVG files with the font
+  inside them so GitHub shows them as designed.
+- **The README's facts are today's:** 65 detectors, 1,674 API checks and 123
+  in the browser, about 16,000 events in the noise run, a bullet for what
+  the connector sees around the agent (stray installs, scheduled launchers,
+  MCP and dev servers open to the network), and a plain paragraph in place
+  of the old architecture drawing.
+- **The guides:** the tour describes "Open to the network" and the icons, the
+  development guide has today's test counts and how to redraw the banner,
+  the detection guide's count of native categories is right again.
+- **The architecture notes:** the styling section describes the JHinfosec
+  look instead of the old blue one; new sections for `core.js`, `icons.jsx`,
+  `make_banner.py`, `wipe_scan.py` and `ci_scan.py`; the sidebar described as
+  it is; the categories pointed at the code instead of a list that had
+  fallen behind; a garbled line in the desktop section fixed.
+
 ## Version 1.45.0
 
 One icon set.

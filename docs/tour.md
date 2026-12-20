@@ -29,7 +29,10 @@ Shadowfax, so nothing is fetched from a font service.
 **AI inventory** (v1.38). Every computer that ran `shadowfax_agent.py
 discover --send`, or has Claude Code connected, lists the AI installed on it:
 what it is, how it was seen, its MCP servers, and what Shadowfax can see of
-it, with how to start watching the ones it doesn't.
+it, with how to start watching the ones it doesn't. Above them, "Open to the
+network" lists what anyone on the network can reach there: an MCP server
+(v1.40), an MCP tool at a version with a published hole, and a Vite dev
+server, with whether its version has CVE-2026-140097 (v1.44).
 
 ![The AI inventory for one laptop](screenshots/ai-inventory.png)
 
@@ -47,7 +50,8 @@ by severity (a severity under the chart filters the table to it), the five
 agents with the most open alerts (one opens that agent), the incidents with
 the riskiest one's summary (it opens the incidents), and the AI on your
 computers, red when one is set up as someone else's tool or has an MCP
-server open to the network (it opens the AI inventory). Open means not
+server, or a dev server with a known hole, open to the network (it opens
+the AI inventory). Open means not
 acknowledged and not muted; building blocks are left out. The category
 filter groups the detectors' categories in families (secrets and
 credentials, ways in and staying in, data leaving, ...), and a family's own
@@ -56,7 +60,7 @@ box ticks all of it.
 **The alert table,** one line per alert since v1.31: its severity, what it
 is, the agent (a click opens the agent), the target, what happened, its ATT&CK
 or ATLAS technique, and when. Explain, notes, acknowledge and mute sit at the
-end of the line.
+end of the line, as icons from the dashboard's one set (v1.45).
 
 ![The Shadowfax dashboard after the scripted attack, one line per alert, each tagged with its ATT&CK technique](screenshots/dashboard.png)
 

@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,398 checks against the API, with every resumed scan checked against
+That runs 1,674 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -22,7 +22,7 @@ python demo.py --fast          # put some data on the dashboard first
 python test_dashboard.py
 ```
 
-There are 90 checks (and 7 more for a server in demo mode, run with
+There are 123 checks (and 9 more for a server in demo mode, run with
 `--public-demo`), covering things like the alert rows rendering with severity
 and ATT&CK technique, filters actually filtering, the kill chain being drawn, the
 ledger badge reading verified, the session token never appearing in a URL, and
@@ -144,6 +144,12 @@ python demo.py --fast        # against a throwaway instance
 python screenshots.py        # rewrites docs/screenshots/*.png
 python demo_gif.py           # records docs/demo.gif (needs ffmpeg)
 ```
+
+The README's banner and its three buttons are drawn by `python
+make_banner.py` (it needs Playwright's Chromium, and Pillow to keep the
+banner small): the banner is the frequency core and the name rendered in the
+dashboard's own fonts, the buttons SVG files with the font inside them. Run it
+when the number of detectors changes, since the banner says it.
 
 The faint network behind the dashboard is `backdrop.svg`, drawn by
 `python make_backdrop.py`. It writes the same file every time, so it only

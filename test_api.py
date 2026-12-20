@@ -9913,6 +9913,32 @@ check("monospace only for what a machine said: error messages, subtitles and the
       ".error-banner, .login-error, .policy-error, .password-problems, .incident-sub, .digest-sub" in _css145
       and ".kill-chain-title { font-family: var(--display);" in _css145)
 
+print("\n== the README's first screen (v1.46) ==")
+import make_banner as _mb146
+_readme146 = (_root131 / "README.md").read_text(encoding="utf-8")
+_html146 = _re30.findall(r'<a href="([^"]+)"><img src="([^"]+)"', _readme146)
+check("the README opens with the banner, linking the tour, then the profile's three buttons, each linking a guide that "
+      "exists, before the CI badge and the demo GIF",
+      _html146[:4] == [("docs/tour.md", "docs/banner.png"), ("docs/getting-started.md", "docs/btn-start.svg"),
+                       ("docs/tour.md", "docs/btn-tour.svg"), ("docs/detection.md", "docs/btn-detection.svg")]
+      and _readme146.index("docs/banner.png") < _readme146.index("actions/workflows/ci.yml/badge.svg")
+      < _readme146.index("docs/demo.gif")
+      and all((_root131 / link).is_file() and (_root131 / img).is_file() for link, img in _html146[:4]))
+_banner146 = (_root131 / "docs/banner.png").read_bytes()
+check("the banner is a real PNG, small enough for a phone, and every image there has alt text",
+      _banner146[:8] == b"\x89PNG\r\n\x1a\n" and 20_000 < len(_banner146) < 400_000
+      and all('alt="' in tag for tag in _re30.findall(r"<img [^>]+>", _readme146)))
+check("the buttons are make_banner.py's, with Chakra Petch inside them (GitHub shows a README's images with nothing "
+      "else to load), an arrow drawn rather than typed, and a title for screen readers",
+      all((_root131 / "docs" / name).read_text(encoding="utf-8") == _mb146.button(label, title, filled, colour)
+          for name, label, title, filled, colour in _mb146.BUTTONS)
+      and all("data:font/woff2;base64," in (_root131 / "docs" / b[0]).read_text(encoding="utf-8")
+              and "<title>" in (_root131 / "docs" / b[0]).read_text(encoding="utf-8") for b in _mb146.BUTTONS)
+      and "http" not in _mb146.button("X", "X", True, "#3fa9ff").replace("http://www.w3.org", ""))
+check("the README's numbers are today's: the detectors, and the checks a push runs",
+      f"{len(_detectors.NATIVE_CATEGORIES)} deterministic detectors" in _readme146
+      and "## Architecture" in _readme146 and "(architecture.md)" in _readme146)
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

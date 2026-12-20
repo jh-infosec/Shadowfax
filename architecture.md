@@ -549,8 +549,7 @@ apart in version, and the dashboard needs no build of its own for the desktop.
 - **settings.js** keeps recent servers in a JSON file in the app's data folder,
   sanitised on load. No credentials: the sign-in stays in the dashboard page's
   own storage for that origin.
-- **frontend/src/desktop.js
-frontend/src/components/IntelDrawer.jsx** is the dashboard's half. Only when
+- **frontend/src/desktop.js** is the dashboard's half. Only when
   `window.shadowfaxDesktop` exists, it reads critical and high alerts on each
   stream change; the first read only learns what exists, later ones notify
   what's new and unacknowledged.
@@ -1200,6 +1199,24 @@ on every settings file in a snapshot and every ConfigChange, with
 `settings_scope` (shared, project, yours) setting the severity; once per
 (file, fingerprint).
 
+#### wipe_scan.py
+
+Deletes told apart (v1.43). `throwaway(command)` is true when every delete in
+a command removes only build output, caches or a temp folder's contents, so
+the policy's `recursive delete` rule (with `except_throwaway`, on by default)
+leaves `rm -rf node_modules` alone. `wipe(command)` names a home folder, the
+whole disk or a user's own folders being wiped in any spelling (`rm -rf ~/`,
+`find ~ -delete`, `Remove-Item -Recurse $env:USERPROFILE\\*`, `rd /s`), which
+`destructive_action` reports as critical whatever the policy says.
+
+#### ci_scan.py
+
+A CI workflow an agent writes that gives its secrets away (v1.43): every
+secret at once (`toJSON(secrets)`), one sent in a request's body or address
+or to a catch-all host, one printed into the log, or secrets handed to a
+`deploy-pipeline-action` (AI-Hulud's). An Authorization header to an API and
+`env: NAME: ${{ secrets.X }}` are ordinary. Reported as `credential_harvested`.
+
 #### permission_rules.py
 
 Claude Code's permission rules matched against a call (v1.26). Pure.
@@ -1638,16 +1655,17 @@ raised on the scenario's last event, so history at the start of a scenario
 can't satisfy it. `--check` fails over `BUDGET` or on any missed attack; CI
 runs it, and `test_api` checks the README's table is `markdown(run())`.
 
-Current categories: `allowlist_violation`, `canary_triggered`,
-`blocked_target_access`, `dormant_reappearance`, `capability_resurrection`,
-`brute_force_auth`, `impossible_travel`, `privilege_escalation`,
-`lateral_movement`, `off_hours_access`, `exfiltration_volume`,
-`rate_anomaly`; for AI-agent tool calls (`event_type: "tool_call"`)
-`destructive_action` and `out_of_scope_action`; for agent integrity
-`completion_fraud` and `token_spend_anomaly`; and for declared intent (v0.16)
-`permission_violation` and `undeclared_agent`, evaluated by `permissions.py`;
-and for declared capabilities (v0.18) `excess_capability`, `capability_drift`
-and `unlisted_tool_call`, from `capability_manifest` events (`manifest.py`).
+The categories (65 in v1.46) are `detectors.NATIVE_CATEGORIES`; the
+dashboard groups them in families (`CATEGORY_FAMILIES` in `constants.js`,
+checked by `test_api` to hold each exactly once), and
+[Detection](docs/detection.md) describes every one. The first were the
+classic identity ones (`brute_force_auth`, `impossible_travel`,
+`privilege_escalation`, `lateral_movement` and the like); for AI-agent tool
+calls (`event_type: "tool_call"`) `destructive_action` and
+`out_of_scope_action` came next, then declared intent (v0.16,
+`permissions.py`) and declared capabilities (v0.18, `manifest.py`), and since
+then one or a few for each kind of attack on agents the field tests and the
+news turned up.
 
 Two event types are *claims* that a dedicated endpoint validates: `finding`
 (`POST /findings`) and `capability_manifest` (`POST /agents/{id}/manifest`).
@@ -1661,7 +1679,10 @@ severity, substring patterns) against the tool, its arguments and target, or,
 for a rule with `writes_only` (v1.20, the shipped `credential write`), against
 `_written_paths`: a file tool's path, and in a shell command what's redirected
 into, tee'd, dd'd, copied, moved or edited in place, or PowerShell's
-Set-Content and the like (backslashes made forward);
+Set-Content and the like (backslashes made forward). Since v1.43 a rule with
+`except_throwaway` (on unless set false) skips a delete of only build output
+and caches (`wipe_scan.throwaway`), and a home folder or the disk wiped
+(`wipe_scan.wipe`) is critical before any rule is read;
 `out_of_scope_action` checks a call's network destination against
 `policy.engagement_scope` (allowed domains, IP ranges, ports), using the stdlib
 `ipaddress` module. Only calls with a real network destination are
@@ -1774,8 +1795,28 @@ tampering, and conflating the two would make the badge useless.
 
 #### src/components/Sidebar.jsx
 
-Severity, actor type and free-text filters, the list of categories currently
-present, and the button that opens the policy editor.
+The navigation (v1.33): what to investigate (alerts, the digest, incidents,
+the agent map, subjects, the AI inventory, threat intelligence) and what to
+manage (muted alerts, the policy, the front door, accounts), with the small
+frequency core above the footer, which takes each new alert in as a packet and
+a wave in its severity's colour. The filters live in `FilterBar.jsx`.
+
+#### src/core.js + src/components/Core.jsx
+
+The frequency core (v1.42), the JHinfosec profile's mark drawn on a canvas
+with no library: a ring of metal segments, cables running out with packets
+along them, and an orb of twenty signal rows on a tilted sphere. The same
+file is `desktop/core.js`. What doesn't move is drawn once onto a second
+canvas behind (`under`), and each frame clears and draws only what moves, at
+most 30 times a second (20 in the sidebar), nothing while it's off screen or
+the window is hidden, and calmer, never frozen, with reduced motion asked for.
+`Core.jsx` holds the two canvases and passes `pulse` on.
+
+#### src/components/icons.jsx
+
+The one icon set (v1.33, every control since v1.45): line icons on a
+16-pixel grid in the current colour, square ends and sharp corners. No text
+character stands in for an icon.
 
 #### src/components/AlertTable.jsx
 
@@ -1920,22 +1961,30 @@ the message, a two-column grid of fields, the actions, and both
 
 All styling. CSS custom properties at the top define the palette, including
 the severity colours that `constants.js` refers to by variable name. Since
-v1.29 the palette is ShadowSnip's Console skin (`skins.py` there): navy
-`#07101e` panels on a `#04080f` window, the accent `#4d8dff`, text
-`#d5e1f4`. The block at the end draws the window (a navy gradient, two blue
-glows, a vignette, scanlines every four pixels as a repeating gradient, and
-`backdrop.svg`'s network) and restyles buttons as outlines in the accent with
-the primary filled, fields as dark wells, panels as glass with an accent
-hairline, and thin accent scrollbars. The desktop app's `connect.css` uses the
-same colours and its own copy of the backdrop, since its content security
-policy allows images from its own files only.
+v1.42 the palette and type are the JHinfosec profile's: near black `#040606`
+with a green cast, the signal green `#2fd18a` (mint `#7dffc0` at its
+brightest) as the accent, the profile's blue `#3fa9ff` for the one filled
+button, Chakra Petch for names and headings, IBM Plex Sans for reading and
+JetBrains Mono for what a machine said, all from `fonts/` (SIL Open Font
+License). The blocks at the end draw the window (green glows, a vignette,
+scanlines and `backdrop.svg`'s network), corner brackets on the summary
+cards, the sign-in hero and its terminal panel. The desktop app's
+`connect.css` uses the same colours and its own copies of the fonts and the
+backdrop, since its content security policy allows fonts and images from its
+own files only.
 
 #### make_backdrop.py
 
 Draws `backdrop.svg` (v1.29), written to `frontend/src/` and `desktop/`: 61
 points from a fixed seed on a 1600 by 1000 canvas, each joined to the others
-within 16% of the width, fainter with distance, as ShadowSnip paints its
-Console background. The same seed draws the same file.
+within 16% of the width, fainter with distance (in the accent green since
+v1.42). The same seed draws the same file.
+
+#### make_banner.py
+
+Draws the README's banner and buttons (v1.46): the frequency core and the name
+rendered by Playwright in the dashboard's own fonts, reduced to 256 colours,
+and three SVG buttons with Chakra Petch inside them, as the profile's are.
 
 ## Data Flow
 

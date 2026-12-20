@@ -551,7 +551,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       new icons and favicon.
 - [x] One icon set across the dashboard, and monospace only for commands
       and ids (`v1.45.0`).
-- [ ] The README and the docs, with the same care.
+- [x] The README and the docs, with the same care (`v1.46.0`): a banner and
+      buttons in the profile's style, today's numbers, and every guide and
+      the architecture notes checked against the code.
 - [x] Fixes from the field tests (`v1.34.0`): zsh's TCP module, awk and
       telnet shells, payloads in base64 and PowerShell's -EncodedCommand,
       `git -c remote.x.url=... push`, `deno run`, an instruction file read
