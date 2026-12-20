@@ -1217,6 +1217,29 @@ version from the package.json beside what the process runs.
 The fix is to update Vite (6.4.6, 7.3.8, 8.1.7 or 8.3.7) and to start it
 without `--host` unless you need it on the network.
 
+## Bad installs already on the computer
+
+Round 6 catches a poisoned release as the agent installs it. One installed
+before Shadowfax was watching, by a person or an older session, would never
+be seen that way, so `discover` also looks at what's already there. It needs
+nothing installed and doesn't run Python: it reads the folders where Python
+keeps packages (the interpreter's own, the user's, uv's and pipx's tools,
+the system's) and npm's global folder and npx's cache.
+
+* A release known to be malware (the same list as the agent-side check:
+  agent-framework 1.26.1 and 1.26.2, MemoryOS 2.0.34, the MemOS plugin's
+  three releases) is critical `malicious_package`, saying what it does.
+* A `.pth` file whose line starts with `import` and that no installed
+  package put there, or a `sitecustomize.py` no package owns, is
+  `persistence_planted`: high, critical when the line decodes, downloads or
+  runs something, and critical for the hook agent-framework's stealer leaves
+  by name. What tools write there themselves is left alone: virtualenv's and
+  uv's `_virtualenv`, setuptools' distutils shim (Debian's has no package
+  record), editable installs, namespace packages, coverage and pywin32.
+
+Both show in the AI inventory under "Installed and shouldn't be", and the
+overview counts them.
+
 ## The December 2026 campaigns (field test round 5)
 
 A sandbox field test in December 2026 ran the month's attacks on coding agents

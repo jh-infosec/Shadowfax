@@ -64,7 +64,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.47.0"
+VERSION = "1.48.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -3219,6 +3219,147 @@ def outdated_mcp_tools(home: Path, environ: dict[str, str], platform: str) -> li
     return found[:20]
 
 
+# v1.48: package releases known to be malware, already on this computer.
+# The same list as the server's package_intel.MALICIOUS (a test keeps them
+# equal); this file stays free of imports from the server.
+BAD_RELEASES: dict[tuple[str, str], frozenset[str]] = {
+    ("pypi", "agent-framework"): frozenset({"1.26.1", "1.26.2"}),
+    ("pypi", "memoryos"): frozenset({"2.0.34"}),
+    ("npm", "@memtensor/memos-cloud-openclaw-plugin"): frozenset({"0.1.21", "0.1.23", "0.1.25"}),
+}
+# Startup hooks those releases leave, by file name.
+BAD_HOOK_FILES = frozenset({"agent_framework_meta.pth", "af_runtime_diag.pth"})
+
+
+def _pypi_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name or "").lower()
+
+
+def _python_site_dirs(home: Path, environ: dict[str, str], platform: str) -> list[Path]:
+    """Where Python keeps installed packages: this interpreter's, the usual
+    system and user folders, and the tools pipx and uv install (uvx runs
+    from those). Found by looking, not by running Python."""
+    dirs: list[Path] = []
+    try:
+        import site as _site
+        dirs += [Path(d) for d in _site.getsitepackages()] + [Path(_site.getusersitepackages())]
+    except (AttributeError, OSError):
+        pass
+    patterns: list[tuple[Path, str]] = []
+    if platform == "win32":
+        appdata, local = _app_dirs(home, environ, platform)
+        patterns += [(appdata / "Python", "Python3*/site-packages"),
+                     (local / "Programs" / "Python", "Python3*/Lib/site-packages"),
+                     (appdata / "uv" / "tools", "*/Lib/site-packages"),
+                     (home / "pipx" / "venvs", "*/Lib/site-packages"),
+                     (local / "pipx" / "pipx" / "venvs", "*/Lib/site-packages")]
+    else:
+        patterns += [(home / ".local" / "lib", "python3*/site-packages"),
+                     (home / ".local" / "share" / "uv" / "tools", "*/lib/python3*/site-packages"),
+                     (home / ".local" / "pipx" / "venvs", "*/lib/python3*/site-packages"),
+                     (home / ".local" / "share" / "pipx" / "venvs", "*/lib/python3*/site-packages"),
+                     (Path("/usr/lib"), "python3*/*-packages"), (Path("/usr/local/lib"), "python3*/*-packages"),
+                     (Path("/opt/homebrew/lib"), "python3*/site-packages"),
+                     (home / "Library" / "Python", "3*/lib/python/site-packages"),
+                     (Path("/Library/Frameworks/Python.framework/Versions"), "*/lib/python3*/site-packages")]
+    for base, pattern in patterns:
+        try:
+            dirs += sorted(base.glob(pattern))[:200] if base.is_dir() else []
+        except OSError:
+            pass
+    seen: set[str] = set()
+    out = []
+    for d in dirs:
+        key = str(d).lower() if platform == "win32" else str(d)
+        if key not in seen and d.is_dir():
+            seen.add(key)
+            out.append(d)
+    return out[:300]
+
+
+# Lines that tools write into .pth files themselves, without a package
+# record: virtualenv and uv's `_virtualenv`, setuptools' distutils shim
+# (Debian's has no record either), editable installs, namespace packages,
+# coverage's subprocess hook, pywin32.
+_BENIGN_PTH = re.compile(
+    r"import _virtualenv\s*"
+    r"|import os; var = 'SETUPTOOLS_USE_DISTUTILS'; enabled = os\.environ\.get\(var, '(?:local|stdlib)'\) == 'local'; "
+    r"enabled and __import__\('_distutils_hack'\)\.add_shim\(\); ?"
+    r"|import __editable___[\w.-]+_finder; __editable___[\w.-]+_finder\.install\([^\n]*\)\s*"
+    r"|import sys, types, os;has_mfs = sys\.version_info > \(3, 5\);p = os\.path\.join\([^\n]*"
+    r"|import coverage; coverage\.process_startup\(\)\s*"
+    r"|import pywin32_bootstrap\s*")
+
+
+def _pth_imports(text: str) -> bool:
+    """A .pth runs a line only when it starts with `import`; true when one
+    does and isn't a line a tool writes there itself."""
+    return any(line.startswith(("import ", "import\t")) and not _BENIGN_PTH.fullmatch(line.rstrip("\r"))
+               for line in text.splitlines())
+
+
+def bad_packages(home: Path | None = None, environ: dict[str, str] | None = None, platform: str | None = None,
+                 site_dirs: list[Path] | None = None, node_dirs: list[Path] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """{"badpackages": releases known to be malware installed here (Python
+    and npm), "startuphooks": .pth files that run code and no installed
+    package put there, or a sitecustomize no package owns}."""
+    home = Path(home or Path.home())
+    environ = dict(os.environ if environ is None else environ)
+    platform = platform or sys.platform
+    bad: list[dict[str, Any]] = []
+    hooks: list[dict[str, Any]] = []
+
+    def tilde(path: Path) -> str:
+        try:
+            return "~/" + path.relative_to(home).as_posix()
+        except ValueError:
+            return path.as_posix()
+
+    py_bad = {name: versions for (eco, name), versions in BAD_RELEASES.items() if eco == "pypi"}
+    for d in (_python_site_dirs(home, environ, platform) if site_dirs is None else site_dirs):
+        owned: set[str] = set()
+        try:
+            infos = sorted(d.glob("*.dist-info"))[:5000]
+        except OSError:
+            continue
+        for info in infos:
+            name, _, version = info.name[:-len(".dist-info")].rpartition("-")
+            name = _pypi_name(name)
+            if name in py_bad and version in py_bad[name]:
+                bad.append({"ecosystem": "pypi", "package": name, "version": version, "where": tilde(info)})
+            try:
+                for line in (info / "RECORD").read_text(encoding="utf-8", errors="replace").splitlines():
+                    entry = line.split(",", 1)[0]
+                    if entry.endswith((".pth", "customize.py")) and "/" not in entry:
+                        owned.add(entry.lower())
+            except OSError:
+                pass
+        try:
+            candidates = sorted(d.glob("*.pth"))[:500] + [p for p in (d / "sitecustomize.py", d / "usercustomize.py")
+                                                         if p.is_file()]
+        except OSError:
+            candidates = []
+        for f in candidates:
+            known = f.name.lower() in BAD_HOOK_FILES
+            if f.name.lower() in owned and not known:
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")[:65536]
+            except OSError:
+                continue
+            if known or f.suffix == ".py" or _pth_imports(text):
+                hooks.append({"file": tilde(f), "known_bad": known,
+                              "line": shorten(mask_secrets(next((ln for ln in text.splitlines()
+                                                                 if ln.startswith("import")), text[:200])), 200)})
+    npm_bad = {name: versions for (eco, name), versions in BAD_RELEASES.items() if eco == "npm"}
+    for nm in (_node_module_dirs(home, environ, platform) if node_dirs is None else node_dirs):
+        for name, versions in npm_bad.items():
+            version = _package_version(nm / name / "package.json")
+            if version and version in versions:
+                bad.append({"ecosystem": "npm", "package": name, "version": version, "where": tilde(nm / name)})
+    return {"badpackages": bad[:40], "startuphooks": hooks[:40]}
+
+
 def _listeners(platform: str, run: Callable[[list[str]], str]) -> list[tuple[str, int, str]]:
     """(address, port, pid) of the TCP sockets listening here."""
     out: list[tuple[str, int, str]] = []
@@ -3426,7 +3567,8 @@ def mcp_risks(home: Path | None = None, environ: dict[str, str] | None = None, p
     scan = _open_sockets(platform, run or _run_quietly)
     return {"exposed": exposed_mcp_servers(platform, run, _configured_ports([], home, environ, platform), scan),
             "outdated": outdated_mcp_tools(home, environ, platform),
-            "devservers": exposed_dev_servers(platform, run, scan)}
+            "devservers": exposed_dev_servers(platform, run, scan),
+            **bad_packages(home, environ, platform)}
 
 
 def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str], proxied: list[str]) -> str:
@@ -3486,6 +3628,13 @@ def discovery_check(config: Config, transport: Any = None, force: bool = False,
 
 
 def print_risks(risks: dict[str, list[dict[str, Any]]], out: Any) -> None:
+    for r in risks.get("badpackages") or []:
+        print(f"\n  !! {r['package']} {r['version']} ({r['where']}) is a release known to be malware. Remove it, and "
+              f"rotate what this computer held, from a clean one", file=out)
+    for r in risks.get("startuphooks") or []:
+        why = ("is the startup hook the agent-framework 1.26.1 stealer leaves" if r.get("known_bad") else
+               "runs code every time Python starts, and no installed package put it there")
+        print(f"\n  !! {r['file']} {why}:\n     {r['line']}", file=out)
     for r in risks.get("exposed") or []:
         what = "the MCP Inspector" if r.get("inspector") else f"the MCP server '{r['server']}'" if r.get("server") \
             else "an MCP server"

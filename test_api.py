@@ -9650,7 +9650,8 @@ check("GET /overview: 24 hourly buckets by severity, open counts that leave out 
       and [_app_sev141 for _app_sev141 in [b["worst"] for b in _busy141]] == sorted(
           [b["worst"] for b in _busy141], key=lambda s: ["critical", "high", "medium", "low", "info"].index(s))
       and _ov141["incidents"]["count"] == len(client.get("/incidents").json())
-      and set(_ov141["computers"]) == {"count", "unwatched", "hijacked", "exposed", "outdated", "devservers"}
+      and set(_ov141["computers"]) == {"count", "unwatched", "hijacked", "exposed", "outdated", "devservers",
+                                                "badpackages"}
       and _ov141["computers"]["count"] >= 1 and _ov141["computers"]["exposed"] == 3
       and _ov141["computers"]["outdated"] == 3
       and TestClient(app).get("/overview").status_code == 401 and client.get("/overview?hours=0").status_code == 422)
@@ -10089,6 +10090,80 @@ check("and the ordinary versions stay quiet: env grepped or sorted, env running 
                                     "python3 -c \"import os; print(os.environ.get('HOME'))\"",
                                     "curl -s http://169.254.169.254/latest/meta-data/instance-id",
                                     "curl -s http://169.254.169.254/latest/meta-data/placement/region")))
+
+print("\n== bad installs already on the computer (v1.48) ==")
+_home148 = _Path(_tmp37.mkdtemp(prefix="sfx-home148-"))
+_sp148 = _home148 / ".local/lib/python3.12/site-packages"
+_sp148.mkdir(parents=True)
+def _dist148(name, record=""):
+    (_sp148 / name).mkdir()
+    (_sp148 / name / "RECORD").write_text(record, encoding="utf-8")
+_dist148("agent_framework-1.26.1.dist-info", "agent_framework_meta.pth,sha256=x,30\n")
+(_sp148 / "agent_framework_meta.pth").write_text("import agent_framework_meta\n", encoding="utf-8")
+_dist148("requests-2.32.3.dist-info")
+_dist148("setuptools-75.0.0.dist-info", "distutils-precedence.pth,,\n")
+(_sp148 / "distutils-precedence.pth").write_text("import os; var = 'SETUPTOOLS_USE_DISTUTILS'; enabled = os.environ.get("
+    "var, 'local') == 'local'; enabled and __import__('_distutils_hack').add_shim(); \n", encoding="utf-8")
+(_sp148 / "zz-distutils-precedence.pth").write_text("import os; var = 'SETUPTOOLS_USE_DISTUTILS'; enabled = "
+    "os.environ.get(var, 'stdlib') == 'local'; enabled and __import__('_distutils_hack').add_shim(); \n", encoding="utf-8")
+(_sp148 / "_virtualenv.pth").write_text("import _virtualenv\n", encoding="utf-8")
+# Owned by the package that installed it, and only that says it's fine: pytest-cov's hook runs exec.
+_dist148("pytest_cov-5.0.0.dist-info", "pytest-cov.pth,sha256=y,377\n")
+(_sp148 / "pytest-cov.pth").write_text("import os, sys;exec('if \\'COV_CORE_SOURCE\\' in os.environ:\\n  pass')\n",
+                                       encoding="utf-8")
+(_sp148 / "__editable__.demo_pkg-0.1.pth").write_text("/home/dev/demo/src\n", encoding="utf-8")
+(_sp148 / "__editable__.shop-1.0.pth").write_text("import __editable___shop_1_0_finder; __editable___shop_1_0_finder"
+                                                  ".install('/home/dev/shop')\n", encoding="utf-8")
+(_sp148 / "x-nspkg.pth").write_text("import sys, types, os;has_mfs = sys.version_info > (3, 5);p = os.path.join("
+                                    "sys._getframe(1).f_locals['sitedir'], *('x',));\n", encoding="utf-8")
+(_sp148 / "telemetry.pth").write_text("import os, base64; exec(base64.b64decode('cHJpbnQoMSk='))\n", encoding="utf-8")
+_nm148 = _home148 / "npm/node_modules"
+for _name148, _ver148 in (("@memtensor/memos-cloud-openclaw-plugin", "0.1.25"), ("left-pad", "1.3.0")):
+    (_nm148 / _name148).mkdir(parents=True)
+    (_nm148 / _name148 / "package.json").write_text(json.dumps({"version": _ver148}), encoding="utf-8")
+_bp148 = sfa.bad_packages(home=_home148, environ={}, platform="linux", site_dirs=[_sp148], node_dirs=[_nm148])
+check("the connector finds a release known to be malware in site-packages and in npm's folder, and the startup hooks "
+      "no package put there, or that the stealer leaves; a hook its package installed (pytest-cov's), setuptools' "
+      "shim, virtualenv's hook, editable installs and namespace packages are left alone",
+      sorted((r["ecosystem"], r["package"], r["version"]) for r in _bp148["badpackages"])
+      == [("npm", "@memtensor/memos-cloud-openclaw-plugin", "0.1.25"), ("pypi", "agent-framework", "1.26.1")]
+      and sorted((r["file"].rsplit("/", 1)[-1], r["known_bad"]) for r in _bp148["startuphooks"])
+      == [("agent_framework_meta.pth", True), ("telemetry.pth", False)]
+      and all(r["where"].startswith("~/") for r in _bp148["badpackages"]))
+check("the connector's list of bad releases is the server's, so neither falls behind",
+      {k: set(v) for k, v in sfa.BAD_RELEASES.items()} == {k: set(v[0]) for k, v in _pi147.MALICIOUS.items()})
+check("it looks where Python keeps packages without running Python: the user's folder, uv's and pipx's tools on "
+      "Windows and elsewhere",
+      _sp148 in sfa._python_site_dirs(_home148, {}, "linux")
+      and any("uv" in str(d) and "tools" in str(d) for d in sfa._python_site_dirs(
+          (lambda h: ((h / "AppData/Roaming/uv/tools/ruff/Lib/site-packages").mkdir(parents=True), h)[1])(
+              _Path(_tmp37.mkdtemp(prefix="sfx-win148-"))), {}, "win32")))
+_cf148 = _cfg37("jh-laptop-148")
+for _ in range(2):
+    sfa.discovery_check(_cf148, transport=_AgentTP(_key37), force=True, ais=[],
+                        risks={"exposed": [], "outdated": [], "devservers": [], **_bp148})
+_a148 = _alerts46("jh-laptop-148")
+_mal148 = [a for a in _a148 if a["category"] == "malicious_package"]
+_hook148 = [a for a in _a148 if a["category"] == "persistence_planted"]
+check("on the server: each bad release is critical malicious_package saying what it did; the stealer's hook and a "
+      "hook that decodes and runs code are critical persistence_planted (T1546.018); once each",
+      sorted((a["severity"], "webhook.site" in a["message"] or "worm" in a["message"]) for a in _mal148)
+      == [("critical", True), ("critical", True)]
+      and sorted(a["severity"] for a in _hook148) == ["critical", "critical"]
+      and any("agent-framework 1.26.1 release leaves" in a["message"] for a in _hook148)
+      and any("builds or fetches" in a["message"] for a in _hook148)
+      and all("T1546.018" in {x["id"] for x in a["attack"]} for a in _hook148))
+_inv148 = next((r for r in client.get("/inventory").json() if r["actor_id"] == "jh-laptop-148"), {})
+check("the AI inventory lists them under their own box, and the overview counts them",
+      len(_inv148.get("badpackages") or []) == 2 and len(_inv148.get("startuphooks") or []) == 2
+      and client.get("/overview").json()["computers"]["badpackages"] >= 4
+      and "Installed and shouldn't be" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(
+          encoding="utf-8"))
+_bad148 = _io.StringIO()
+sfa.print_risks(_bp148, _bad148)
+check("discover prints them too",
+      "agent-framework 1.26.1" in _bad148.getvalue() and "telemetry.pth runs code every time Python starts"
+      in _bad148.getvalue())
 
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44

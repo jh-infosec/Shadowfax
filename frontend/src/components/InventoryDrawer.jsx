@@ -91,6 +91,27 @@ export default function InventoryDrawer({ onClose }) {
                   ))}
                 </div>
               )}
+              {/* v1.48: releases known to be malware, and Python startup hooks no package put there. */}
+              {((h.badpackages || []).length > 0 || (h.startuphooks || []).length > 0) && (
+                <div className="inventory-row hijacked inventory-risks">
+                  <div className="inventory-main"><span className="inventory-name">Installed and shouldn't be</span></div>
+                  {(h.badpackages || []).map((r) => (
+                    <div key={`b${r.package}${r.version}`} className="inventory-warn">
+                      <span className="mono">{r.package} {r.version}</span> is a release known to be malware. Remove it,
+                      and rotate what this computer held, from a clean one.
+                      <div className="inventory-seen mono">{r.where}</div>
+                    </div>
+                  ))}
+                  {(h.startuphooks || []).map((r) => (
+                    <div key={`h${r.file}`} className="inventory-warn">
+                      <span className="mono">{r.file}</span>{" "}
+                      {r.known_bad ? "is the startup hook the agent-framework stealer leaves."
+                        : "runs code every time Python starts, and no installed package put it there."}
+                      {r.line ? <div className="inventory-seen mono">{r.line}</div> : null}
+                    </div>
+                  ))}
+                </div>
+              )}
               {ais.length === 0 && <div className="empty-state">No AI found on this computer.</div>}
               {ais.map((a) => {
                 const [label, tone] = STATE[a.watched] || [a.watched, "muted"];

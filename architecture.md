@@ -1253,6 +1253,16 @@ MCP config the caller has already chosen, with PyPI names compared the way
 PyPI does (`-`, `_` and `.` alike). Reported by `watch_mcp_call` as
 `malicious_package`. MCP packages known to be malware stay in `mcp_supply`.
 
+The connector keeps its own copy of the list (`shadowfax_agent.BAD_RELEASES`,
+v1.48), since it imports nothing from the server; a test keeps the two equal.
+`bad_packages()` reads `*.dist-info` folder names in each of
+`_python_site_dirs()` (found by globbing, never by running Python) and
+`package.json` in each npm folder, and returns `startuphooks`: `.pth` files
+that import and aren't in any `RECORD` there and don't match `_BENIGN_PTH`,
+plus unowned `sitecustomize.py`, and `BAD_HOOK_FILES` by name. `mcp_risks`
+adds both lists to the inventory; `watch_mcp_risks` raises
+`malicious_package` and `persistence_planted` from them.
+
 #### permission_rules.py
 
 Claude Code's permission rules matched against a call (v1.26). Pure.

@@ -1,5 +1,25 @@
 # Changelog
 
+## Version 1.48.0
+
+Bad installs already on the computer.
+
+### Added
+
+- **`discover` finds releases known to be malware that are already
+  installed**, in Python's package folders (the interpreter's, the user's,
+  uv's and pipx's tools, the system's) and npm's global folder and npx's
+  cache. Critical `malicious_package`. Round 6 only saw them being
+  installed.
+- **And Python startup hooks nobody installed:** a `.pth` that imports, or a
+  `sitecustomize.py`, that no package put there is `persistence_planted`,
+  critical when it decodes or fetches what it runs, or when it's the file
+  agent-framework's stealer leaves. Hooks that virtualenv, uv, setuptools,
+  editable installs, namespace packages, coverage and pywin32 write are left
+  alone; nothing on a clean machine is reported.
+- The AI inventory has a box for them ("Installed and shouldn't be"), the
+  overview counts them, and `discover` prints them.
+
 ## Version 1.47.0
 
 Field test round 6: the newest attacks on coding agents, run through the

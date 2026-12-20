@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.47.0"
+VERSION = "1.48.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1498,6 +1498,10 @@ def overview(hours: int = Query(24, ge=1, le=24 * 14), identity: dict = Depends(
             # v1.44: Vite dev servers open to the network with CVE-2026-140097, or an unknown version.
             "devservers": sum(1 for m in hosts.values() if isinstance(m.get("devservers"), list)
                               for r in m["devservers"] if isinstance(r, dict) and (r.get("vulnerable") or not r.get("version"))),
+            # v1.48: releases known to be malware installed, and Python startup hooks no package owns.
+            "badpackages": sum(len(m.get("badpackages") or []) + len(m.get("startuphooks") or [])
+                               for m in hosts.values() if isinstance(m.get("badpackages") or [], list)
+                               and isinstance(m.get("startuphooks") or [], list)),
         },
     }
 
@@ -1514,9 +1518,9 @@ def ai_inventory(identity: dict = Depends(require_role("viewer"))):
         host = str(meta.get("host") or e.get("target") or "?")
         ais = [a for a in (meta.get("ais") or []) if isinstance(a, dict)] if isinstance(meta.get("ais"), list) else []
         # v1.40: and the MCP servers open to the network, the MCP tools with known holes.
-        # v1.44: and the dev servers open to the network.
+        # v1.44: and the dev servers open to the network. v1.48: bad packages and startup hooks.
         risks = {k: [r for r in meta.get(k) or [] if isinstance(r, dict)][:20] if isinstance(meta.get(k), list) else []
-                 for k in ("exposed", "outdated", "devservers")}
+                 for k in ("exposed", "outdated", "devservers", "badpackages", "startuphooks")}
         latest[host] = {"host": host, "platform": meta.get("platform"), "actor_id": e["actor_id"],
                         "reported_at": e["timestamp"], "ais": ais, **risks}
     return sorted(latest.values(), key=lambda r: r["reported_at"], reverse=True)

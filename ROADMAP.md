@@ -591,5 +591,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       Claude Code issues, the agent-framework and MemTensor releases,
       rot-squatted `@anthropic/` packages and mcp-atlassian's SSE hole; 15
       gaps and 20 evasions closed, and a new `malicious_package` detector.
+- [x] Bad installs already on the computer (`v1.48.0`): `discover` finds
+      releases known to be malware in Python's and npm's folders, and `.pth`
+      startup hooks no package put there.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

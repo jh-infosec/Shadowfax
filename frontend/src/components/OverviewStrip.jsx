@@ -43,7 +43,8 @@ export default function OverviewStrip({ overview, onSelectActor, onOpenIncidents
   const inWindow = Object.fromEntries(LEVELS.map((s) => [s, buckets.reduce((n, b) => n + b[s], 0)]));
   const recent = LEVELS.reduce((n, s) => n + inWindow[s], 0);
   const first = buckets[0]?.start.slice(11, 16), last = buckets[buckets.length - 1]?.start.slice(11, 16);
-  const warnings = computers.hijacked + computers.exposed + computers.outdated + (computers.devservers || 0);
+  const warnings = computers.hijacked + computers.exposed + computers.outdated + (computers.devservers || 0)
+    + (computers.badpackages || 0);
   return (
     <section className="overview" aria-label="Overview">
       <div className="panel ov-card ov-timeline">
@@ -94,6 +95,7 @@ export default function OverviewStrip({ overview, onSelectActor, onOpenIncidents
               {computers.exposed > 0 && <span className="ov-bad"> · {computers.exposed} MCP open to the network</span>}
               {computers.devservers > 0 && <span className="ov-bad"> · {computers.devservers} dev server open with a known hole</span>}
               {computers.outdated > 0 && <span className="ov-bad"> · {computers.outdated} with a known hole</span>}
+              {computers.badpackages > 0 && <span className="ov-bad"> · {computers.badpackages} bad package{computers.badpackages === 1 ? "" : "s"} or startup hook{computers.badpackages === 1 ? "" : "s"}</span>}
             </>
           )}
         </div>

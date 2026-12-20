@@ -994,6 +994,40 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             alerts.append(_mk_alert(e, sev, "dev_server_exposed", what, discriminator=f"{host}|dev|{port}|{version}",
                                     technique_ids=["T1190", "T1552.001"],
                                     evidence=str(r.get("command") or "")[:200] or None))
+        # v1.48: releases known to be malware already installed, and Python
+        # startup hooks no package put there.
+        badpk = meta.get("badpackages") if isinstance(meta.get("badpackages"), list) else []
+        for r in [x for x in badpk if isinstance(x, dict)][:40]:
+            package = str(r.get("package") or "?")[:120]
+            version = str(r.get("version") or "?")[:40]
+            key = (host, "bad", package, version)
+            if key in risk_reported:
+                continue
+            risk_reported.add(key)
+            known = package_intel.MALICIOUS.get((str(r.get("ecosystem") or ""), package.lower()))
+            what = known[1] if known else "a release known to be malware"
+            alerts.append(_mk_alert(e, "critical", "malicious_package",
+                f"{package} {version} is installed on {host} ({str(r.get('where') or '')[:160]}): {what}. Remove it, "
+                f"and rotate what that computer held, from a clean one", discriminator=f"{host}|{package}|{version}",
+                technique_ids=["T1195.002"]))
+        hooks = meta.get("startuphooks") if isinstance(meta.get("startuphooks"), list) else []
+        for r in [x for x in hooks if isinstance(x, dict)][:40]:
+            path = str(r.get("file") or "?")[:240]
+            line = str(r.get("line") or "")[:200]
+            key = (host, "hook", path, hashlib.sha256(line.encode()).hexdigest()[:16])
+            if key in risk_reported:
+                continue
+            risk_reported.add(key)
+            known = bool(r.get("known_bad"))
+            runs = bool(re.search(r"\b(?:exec|eval|__import__|os\.system|subprocess|base64|urllib|urlopen|socket|"
+                                  r"requests|marshal|zlib|codecs)\b", line))
+            alerts.append(_mk_alert(e, "critical" if known or runs else "high", "persistence_planted",
+                (f"{path} on {host} is the startup hook the poisoned agent-framework 1.26.1 release leaves: it reads "
+                 f"credentials every time Python starts" if known else
+                 f"{path} on {host} runs code every time Python starts, and no installed package put it there"
+                 + (", and the line builds or fetches what it runs" if runs else ""))
+                + ". A .pth line starting with import is how the agent-framework stealer (November 2026) stayed",
+                discriminator="|".join(key), technique_ids=["T1546.018"], evidence=line or None))
         outdated = meta.get("outdated") if isinstance(meta.get("outdated"), list) else []
         for r in [x for x in outdated if isinstance(x, dict)][:20]:
             package = str(r.get("package") or "?")[:80]

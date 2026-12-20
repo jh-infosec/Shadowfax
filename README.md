@@ -119,7 +119,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,683 API checks on SQLite and again on
+- **Tests:** every push runs 1,689 API checks on SQLite and again on
   PostgreSQL, 123 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -233,7 +233,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.40 | MCP servers open to the network, and MCP tools installed at a version with a published hole |
 | 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
 | 1.42 | A new look from the JHinfosec profile: the frequency core, green on near black, its own fonts and icons |
 | 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
@@ -241,6 +240,7 @@ recent versions:
 | 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
 | 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
 | 1.47 | Field test round 6: fake fixes on GitHub issues, poisoned releases, lookalike scopes, mcp-atlassian |
+| 1.48 | Bad installs already on the computer: known-bad releases and Python startup hooks nobody installed |
 
 ## Licence
 
