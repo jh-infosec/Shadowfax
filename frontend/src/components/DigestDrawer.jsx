@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { SEVERITY_COLOUR } from "../constants.js";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Triage digest (v0.8): the open incidents that most need an analyst, ranked.
 //
@@ -30,7 +31,7 @@ export default function DigestDrawer({ onClose, onSelectActor }) {
       <div className="drawer digest-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Triage digest</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         {error && <div className="error-banner">{error}</div>}
         {digest === null && !error && <div className="empty-state">Loading…</div>}
@@ -86,7 +87,7 @@ export default function DigestDrawer({ onClose, onSelectActor }) {
 
                   {item.chain && item.chain.escalated && (
                     <div className="digest-chain">
-                      ⛓ {item.chain.stages.join(" → ")}
+                      <Icon name="chain" size={12} /> {item.chain.stages.join(" → ")}
                     </div>
                   )}
 

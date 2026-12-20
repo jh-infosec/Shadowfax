@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Muted alerts (v0.42): rules that hide a kind of alert from some agents or
 // targets, for a reason, until a date.
@@ -180,7 +181,7 @@ export default function MuteDrawer({ onClose, canAnalyst, draft, onChanged }) {
       <div className="drawer intel-drawer mute-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Muted alerts</div>
-          <button className="drawer-close" onClick={onClose} aria-label="Close">&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="lockout-rule">
           A rule hides one kind of alert from some agents or targets, for a reason, until a date. Muted

@@ -2,6 +2,7 @@ import React from "react";
 import Explanation from "./Explanation.jsx";
 import * as api from "../api.js";
 import { SEVERITY_COLOUR } from "../constants.js";
+import Icon from "./icons.jsx";
 
 // One alert, in full (v1.31). Opened by a click on its row: what happened,
 // on what, the evidence, every technique, where it came from, and what the
@@ -34,7 +35,7 @@ export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowl
             </div>
             <div className="ap-title">{a.category}</div>
           </div>
-          <button className="ap-close" onClick={onClose} aria-label="Close">&times;</button>
+          <button className="ap-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
 
         <p className="ap-message">{a.message}</p>
@@ -86,7 +87,7 @@ export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowl
             <button className="btn" onClick={() => onNotes(a)}>{a.note_count ? `Notes (${a.note_count})` : "Add a note"}</button>
           )}
           {canAct && onMute && !a.suppressed_by && <button className="btn" onClick={() => onMute(a)}>Mute like this</button>}
-          <button className="btn" onClick={() => onSelectActor(a.actor_id)}>Open the agent →</button>
+          <button className="btn" onClick={() => onSelectActor(a.actor_id)}>Open the agent <Icon name="arrow" size={12} /></button>
         </div>
 
         <div className="ap-section">

@@ -1,5 +1,23 @@
 # Changelog
 
+## Version 1.45.0
+
+One icon set.
+
+### Changed
+
+- **Every icon on the dashboard comes from one set** (`icons.jsx`): line
+  icons on a 16-pixel grid with one stroke weight, square ends and sharp
+  corners like the JHinfosec profile's type. Text characters no longer stand
+  in for icons: the close cross on every drawer, the table's explain, note,
+  acknowledge and mute buttons, the sort arrow, the ledger's chain, the kill
+  chain's arrows, regenerate, copy and the meter's sound button all drew
+  differently in every font and now match.
+- Every close button is labelled for screen readers.
+- **Monospace only for what a machine said** (commands, ids, paths, hashes,
+  counts): error messages, subtitles and the explain button are back in IBM
+  Plex Sans, the kill chain's title in Chakra Petch.
+
 ## Version 1.44.0
 
 Dev servers open to the network.

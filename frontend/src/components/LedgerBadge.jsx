@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Evidence-integrity badge (v0.9).
 //
@@ -55,7 +56,7 @@ export default function LedgerBadge({ eventCount }) {
         title="Evidence integrity — click for detail"
       >
         <span className="ledger-icon" aria-hidden="true">
-          {state === "ok" ? "⛓" : state === "broken" ? "✕" : "…"}
+          {state === "ok" ? <Icon name="chain" size={13} /> : state === "broken" ? <Icon name="broken" size={13} /> : "…"}
         </span>
         {label}
       </button>

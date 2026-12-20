@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import * as api from "../api.js";
 import { SEVERITY_COLOUR } from "../constants.js";
+import Icon from "./icons.jsx";
 
 // The agent map (v1.1): which agents handed work to which. Agents are laid
 // out left to right in the order work flows; a red edge carried an injection
@@ -94,7 +95,7 @@ export default function AgentMapDrawer({ onClose, onSelectActor }) {
       <div className="drawer agent-map-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Agent map</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="drawer-sub">
           Which agents handed work to which

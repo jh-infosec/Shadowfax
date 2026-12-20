@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { SEVERITY_COLOUR, SEVERITY_ORDER } from "../constants.js";
+import Icon from "./icons.jsx";
 
 // The alert list (v1.31: one line per alert). Each row says what, who, on what
 // and when; everything else (the full message, the evidence, every technique,
@@ -79,7 +80,7 @@ export default function AlertTable({ alerts, selectedId, onSelectAlert, onSelect
             <th key={i} onClick={() => handleSort(key)} className={key ? "sortable" : undefined}
                 aria-sort={key && sortKey === key ? (sortDir === "asc" ? "ascending" : "descending") : undefined}>
               {label}
-              {key && sortKey === key && <span className="sort-arrow">{sortDir === "asc" ? "▲" : "▼"}</span>}
+              {key && sortKey === key && <span className="sort-arrow"><Icon name={sortDir === "asc" ? "up" : "chevron"} size={11} /></span>}
             </th>
           ))}
         </tr>
@@ -137,27 +138,27 @@ export default function AlertTable({ alerts, selectedId, onSelectAlert, onSelect
               <td className="status-cell" onClick={(e) => e.stopPropagation()}>
                 <span className="row-state">
                   {a.acknowledged && <span className="ack-badge static" title={a.acknowledged_by
-                    ? `acknowledged by ${a.acknowledged_by}` : "acknowledged"}>✓</span>}
+                    ? `acknowledged by ${a.acknowledged_by}` : "acknowledged"}><Icon name="check" size={12} /></span>}
                   {a.assigned_to && <span className="assigned-tag" title={`assigned to ${a.assigned_to}`}>
                     @{a.assigned_to}</span>}
                 </span>
                 <span className="row-actions">
                   <button className="icon-btn explain-link" title="Explain this alert" aria-label="Explain"
-                          onClick={() => onExplain(a)}>✦</button>
+                          onClick={() => onExplain(a)}><Icon name="explain" size={13} /></button>
                   {(a.note_count > 0 || canAct) && (
                     <button className={`icon-btn notes-btn${a.note_count ? " has-notes" : ""}`}
                             title="Case notes: what people checked and decided" aria-label="Notes"
                             onClick={() => onNotes(a)}>
-                      {a.note_count ? `✎ ${a.note_count}` : "✎"}
+                      <Icon name="note" size={13} />{a.note_count ? <span className="icon-count">{a.note_count}</span> : null}
                     </button>
                   )}
                   {canAct && !a.acknowledged && (
                     <button className="icon-btn ack-btn" title="Acknowledge" aria-label="Acknowledge"
-                            onClick={() => onAcknowledge(a.id, true)}>✓</button>
+                            onClick={() => onAcknowledge(a.id, true)}><Icon name="check" size={13} /></button>
                   )}
                   {canAct && onMute && !a.suppressed_by && (
                     <button className="icon-btn mute-btn" title="Mute alerts like this one, for a reason, for a while"
-                            aria-label="Mute" onClick={() => onMute(a)}>⊘</button>
+                            aria-label="Mute" onClick={() => onMute(a)}><Icon name="mute" size={13} /></button>
                   )}
                 </span>
               </td>

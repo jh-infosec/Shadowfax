@@ -9886,6 +9886,33 @@ check("the AI inventory lists them, the overview counts the ones with the hole o
       and "CVE-2026-140097" in (_root131 / "frontend/src/components/InventoryDrawer.jsx").read_text(encoding="utf-8")
       and "dev_server_exposed" in (_root131 / "docs/detection.md").read_text(encoding="utf-8"))
 
+print("\n== one icon set (v1.45) ==")
+_comp145 = {f.name: f.read_text(encoding="utf-8") for f in (_root131 / "frontend/src/components").glob("*.jsx")}
+_icons145 = _comp145["icons.jsx"]
+_glyphs145 = "\u00d7\u2713\u2714\u2715\u2716\u270e\u2726\u26d3\u2298\u21bb\u25b2\u25bc"
+_left145 = {n: [c for c in _glyphs145 if c in "\n".join(ln for ln in t.splitlines()
+                                                          if not ln.strip().startswith(("//", "{/*", "*")))]
+            for n, t in _comp145.items() if n != "icons.jsx"}
+check("one icon set: no text character stands in for an icon anywhere on the dashboard (close, tick, pencil, chain, "
+      "the explain star, mute, regenerate, sort arrows), each is an icon from icons.jsx; a Bash x12 count isn't one",
+      all(not v or v == ["\u00d7"] and n == "ProfileDraftModal.jsx" for n, v in _left145.items())
+      and "&times;" not in "".join(_comp145.values())
+      and all(f'"{k}":' in _icons145.replace(" ", "").replace("\n", "") or f"{k}:" in _icons145
+              for k in ("close", "check", "explain", "note", "mute", "chain", "broken", "arrow", "copy", "sound",
+                        "soundOff", "up"))
+      and 'strokeLinecap="square"' in _icons145 and 'strokeWidth="1.5"' in _icons145)
+check("every close button is the close icon with a label a screen reader says, and the meter's sound button uses the "
+      "set too",
+      sum(t.count('<Icon name="close"') for t in _comp145.values()) >= 17
+      and all('aria-label="Close"' in t for t in _comp145.values() if '<Icon name="close"' in t)
+      and '<Icon name={sound ? "sound" : "soundOff"}' in _comp145["ThreatMeter.jsx"]
+      and "<svg" not in _comp145["ThreatMeter.jsx"].split("meter-sound")[1][:600])
+_css145 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
+check("monospace only for what a machine said: error messages, subtitles and the explain button are back in IBM Plex "
+      "Sans, the kill chain's title in Chakra Petch",
+      ".error-banner, .login-error, .policy-error, .password-problems, .incident-sub, .digest-sub" in _css145
+      and ".kill-chain-title { font-family: var(--display);" in _css145)
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

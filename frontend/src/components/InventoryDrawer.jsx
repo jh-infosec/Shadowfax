@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // The AI installed on each computer (v1.38), as its connector last reported
 // it (`shadowfax_agent.py discover --send`, and daily from Claude Code's
@@ -34,7 +35,7 @@ export default function InventoryDrawer({ onClose }) {
       <div className="drawer inventory-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">AI inventory</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="drawer-sub">The AI agents and apps installed on each computer, and which ones Shadowfax can see</div>
         {error && <div className="error-banner">{error}</div>}

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import Icon from "./icons.jsx";
 
 export default function PolicyEditor({ policy, onSave, onClose }) {
   const [text, setText] = useState(JSON.stringify(policy, null, 2));
@@ -33,7 +34,7 @@ export default function PolicyEditor({ policy, onSave, onClose }) {
       <div className="policy-modal" onClick={(e) => e.stopPropagation()}>
         <div className="policy-modal-head">
           <div className="policy-modal-title">Edit policy</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <textarea
           className="policy-textarea"

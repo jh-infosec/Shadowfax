@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Threat intel (v0.39): the feeds of known-bad addresses that every agent
 // action is checked against, and the team's own watchlists.
@@ -281,7 +282,7 @@ export default function IntelDrawer({ onClose, canAdmin, canAnalyst }) {
       <div className="drawer intel-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Threat intel</div>
-          <button className="drawer-close" onClick={onClose} aria-label="Close">&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="lockout-rule">
           Lists of known-bad addresses, domains and URLs. Everything an agent reaches is checked

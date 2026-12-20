@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import Icon from "./icons.jsx";
 
 // The detection meter in the top bar (v1.32). Open alerts by severity, each
 // with a level bar; the split between alerts about machines (AI agents,
@@ -179,12 +180,7 @@ export default function ThreatMeter({ counts, origins, connected }) {
         <span className="meter-title">Detections</span>
         <button type="button" className={`meter-sound${sound ? " on" : ""}`} onClick={toggleSound}
                 aria-pressed={sound} title={sound ? "Sound on for new detections: click to mute" : "Sound off: click to hear new detections"}>
-          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-            <path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" />
-            {sound
-              ? <path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              : <path d="M10.5 6l4 4m0-4l-4 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />}
-          </svg>
+          <Icon name={sound ? "sound" : "soundOff"} size={12} />
         </button>
       </div>
       <div className="meter-levels">

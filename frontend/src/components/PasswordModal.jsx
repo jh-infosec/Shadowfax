@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Change your own password (v0.19). In `forced` mode -- after an administrator
 // reset it -- this is the whole screen: the server refuses everything else
@@ -77,7 +78,7 @@ export default function PasswordModal({ forced, user, onDone, onCancel, onLogout
           <div className="policy-modal-title">
             {forced ? "Choose a new password" : "Change password"}
           </div>
-          {!forced && <button type="button" className="drawer-close" onClick={onCancel}>&times;</button>}
+          {!forced && <button type="button" className="drawer-close" onClick={onCancel} aria-label="Close"><Icon name="close" size={14} /></button>}
         </div>
         <div className="password-body">
           {forced && (

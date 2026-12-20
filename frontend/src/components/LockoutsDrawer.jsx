@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Front door (v0.10): who is failing to sign in to Shadowfax itself.
 //
@@ -57,7 +58,7 @@ export default function LockoutsDrawer({ onClose }) {
       <div className="drawer lockouts-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Front door</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
 
         {error && <div className="error-banner">{error}</div>}

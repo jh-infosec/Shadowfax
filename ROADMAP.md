@@ -549,8 +549,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       brackets and blue filled button; Chakra Petch for headings, IBM Plex
       Sans for text, JetBrains Mono for commands and ids, shipped with it;
       new icons and favicon.
-- [ ] One icon set across the dashboard, and monospace only for commands
-      and ids.
+- [x] One icon set across the dashboard, and monospace only for commands
+      and ids (`v1.45.0`).
 - [ ] The README and the docs, with the same care.
 - [x] Fixes from the field tests (`v1.34.0`): zsh's TCP module, awk and
       telnet shells, payloads in base64 and PowerShell's -EncodedCommand,

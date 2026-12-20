@@ -5,6 +5,7 @@ import CapabilitiesPanel from "./CapabilitiesPanel.jsx";
 import SettingsPanel from "./SettingsPanel.jsx";
 import ExtensionsPanel from "./ExtensionsPanel.jsx";
 import SubjectReport from "./SubjectReport.jsx";
+import Icon from "./icons.jsx";
 
 export default function ActorDrawer({ detail, onClose, onDraftProfile, onSelectActor }) {
   if (!detail) return null;
@@ -25,7 +26,7 @@ export default function ActorDrawer({ detail, onClose, onDraftProfile, onSelectA
       <div className="drawer">
         <div className="drawer-head">
           <div className="drawer-actor">{actor_id}</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="drawer-sub">
           {events[0]?.actor_type} &middot; {events.length} events &middot; risk score {risk.score}

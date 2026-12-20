@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Two-factor for your own account (v0.25).
 //
@@ -112,7 +113,7 @@ export default function TwoFactorModal({ onClose, forced = false, onEnrolled, on
       <div className="policy-modal password-modal twofactor-modal" onClick={(e) => e.stopPropagation()}>
         <div className="policy-modal-head">
           <div className="policy-modal-title">Two-factor sign-in</div>
-          {!forced && <button className="drawer-close" onClick={close} disabled={!!codes}>&times;</button>}
+          {!forced && <button className="drawer-close" onClick={close} disabled={!!codes} aria-label="Close"><Icon name="close" size={14} /></button>}
         </div>
         <div className="password-body">
           {error && <ul className="policy-problems password-problems"><li>{error}</li></ul>}

@@ -1628,3 +1628,27 @@ body {
 :where(.core-box) { display: block; position: relative; }
 .core-box > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .core-box > .core-still { pointer-events: none; }
+
+/* v1.45: one icon set. Every icon is an inline SVG from icons.jsx, sitting on
+   the text's middle, in the colour of what holds it. */
+.icon { display: inline-block; flex-shrink: 0; vertical-align: -0.18em; }
+.drawer-close, .ap-close { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  padding: 0; border: 1px solid transparent; border-radius: 4px; }
+.drawer-close:hover, .ap-close:hover { border-color: var(--hair-strong); color: var(--accent-hi); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+.icon-count { font: 600 10px var(--mono); }
+.sort-arrow { display: inline-flex; vertical-align: middle; }
+.kill-chain-arrow { display: inline-flex; }
+.ledger-badge .ledger-icon { display: inline-flex; }
+.btn .icon, .explain-regenerate .icon, .chain-tag .icon, .kill-chain-title .icon { margin-right: 2px; }
+.btn .icon:last-child:not(:first-child) { margin: 0 0 0 4px; }
+
+/* v1.45: monospace only for what a machine said (commands, ids, paths,
+   hashes, counts). Sentences people read go back to IBM Plex Sans, titles to
+   Chakra Petch. */
+.error-banner, .login-error, .policy-error, .password-problems, .incident-sub, .digest-sub, .explain-modal-sub,
+.ledger-pop-line, .explain-btn, .lockout-rule b, .subject-emitter-meta {
+  font-family: var(--sans);
+}
+.kill-chain-title { font-family: var(--display); font-size: 13px; letter-spacing: 0.02em; }
+.explain-btn { font-weight: 500; }

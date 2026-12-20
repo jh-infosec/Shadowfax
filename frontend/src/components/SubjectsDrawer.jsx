@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import * as api from "../api.js";
 import { SEVERITY_COLOUR } from "../constants.js";
+import Icon from "./icons.jsx";
 
 // Everything other tools have reported findings about (v0.26): files, hosts,
 // workspaces and actors, worst first. Choosing one opens its drawer, which
@@ -20,7 +21,7 @@ export default function SubjectsDrawer({ onClose, onSelectActor }) {
       <div className="drawer subjects-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Subjects</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="drawer-sub">What other tools have reported findings about</div>
         {error && <div className="error-banner">{error}</div>}

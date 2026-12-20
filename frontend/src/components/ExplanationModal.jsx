@@ -2,6 +2,7 @@ import React from "react";
 import Explanation from "./Explanation.jsx";
 import * as api from "../api.js";
 import { SEVERITY_COLOUR } from "../constants.js";
+import Icon from "./icons.jsx";
 
 // A small modal that explains a single alert. Opened from the alert table so an
 // analyst can ask "what is this?" without leaving the list. Read-only: it only
@@ -17,7 +18,7 @@ export default function ExplanationModal({ alert, onClose }) {
           <div className="drawer-actor" style={{ color: SEVERITY_COLOUR[alert.severity] }}>
             {alert.severity.toUpperCase()} · {alert.category}
           </div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="explain-modal-sub">
           {alert.actor_id} · {alert.target} · {alert.timestamp.replace("T", " ").slice(0, 16)}

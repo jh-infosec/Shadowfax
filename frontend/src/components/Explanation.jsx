@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import Icon from "./icons.jsx";
 
 // Shared "explain this finding" panel, used for both incidents and single
 // alerts. It takes a `fetcher` that returns the assistant's reply
@@ -39,7 +40,7 @@ export default function Explanation({ fetcher, label = "Explain this finding", f
     <div className={`explanation ${className}`.trim()}>
       {!result && (
         <button className="btn explain-btn" onClick={run} disabled={loading}>
-          {loading ? "Thinking…" : `✦ ${label}`}
+          {loading ? "Thinking…" : <><Icon name="explain" size={12} /> {label}</>}
         </button>
       )}
       {error && <div className="error-banner">{error}</div>}
@@ -56,7 +57,7 @@ export default function Explanation({ fetcher, label = "Explain this finding", f
               </span>
             )}
             <button className="explain-regenerate" onClick={run} disabled={loading}>
-              {loading ? "…" : "↻ regenerate"}
+              {loading ? "…" : <><Icon name="reset" size={12} /> regenerate</>}
             </button>
           </div>
           <div className="explanation-text">{result.narrative}</div>

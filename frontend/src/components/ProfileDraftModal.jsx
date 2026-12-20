@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // A first draft of an agent's permission profile (v0.29), from what it has
 // done -- not from its manifest; see profile_draft.py for why. Nothing is saved
@@ -26,7 +27,7 @@ export default function ProfileDraftModal({ agentId, onClose, onOpenInEditor }) 
       <div className="policy-modal draft-modal" onClick={(e) => e.stopPropagation()}>
         <div className="policy-modal-head">
           <div className="policy-modal-title">Draft a profile — {agentId}</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         <div className="draft-body">
           {error && <div className="policy-error">{error}</div>}

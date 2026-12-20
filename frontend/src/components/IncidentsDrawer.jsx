@@ -3,6 +3,7 @@ import { SEVERITY_COLOUR } from "../constants.js";
 import Explanation from "./Explanation.jsx";
 import CaseNotes from "./CaseNotes.jsx";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 export default function IncidentsDrawer({ onClose, canWrite }) {
   const [incidents, setIncidents] = useState(null);
@@ -41,7 +42,7 @@ export default function IncidentsDrawer({ onClose, canWrite }) {
       <div className="drawer incidents-drawer">
         <div className="drawer-head">
           <div className="drawer-actor">Incidents</div>
-          <button className="drawer-close" onClick={onClose}>&times;</button>
+          <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
         {error && <div className="error-banner">{error}</div>}
 
@@ -61,7 +62,7 @@ export default function IncidentsDrawer({ onClose, canWrite }) {
                 <span className="incident-actor">{i.actor_id}</span>
                 <span className="incident-meta">
                   {i.alert_count} alert{i.alert_count !== 1 ? "s" : ""} · {i.start.slice(5, 16).replace("T", " ")}
-                  {i.chain && i.chain.escalated && <span className="chain-tag">⛓ chain</span>}
+                  {i.chain && i.chain.escalated && <span className="chain-tag"><Icon name="chain" size={11} /> chain</span>}
                   {i.note_count > 0 && <span className="notes-tag">{i.note_count} note{i.note_count !== 1 ? "s" : ""}</span>}
                 </span>
               </button>
@@ -86,10 +87,10 @@ export default function IncidentsDrawer({ onClose, canWrite }) {
                     <div className="kill-chain-head">
                       {detail.chain.escalated ? (
                         <span className="kill-chain-title">
-                          ⛓ Kill chain — reaches {detail.chain.terminal_tactic}
+                          <Icon name="chain" size={13} /> Kill chain — reaches {detail.chain.terminal_tactic}
                         </span>
                       ) : (
-                        <span className="kill-chain-title">⛓ Partial attack chain</span>
+                        <span className="kill-chain-title"><Icon name="chain" size={13} /> Partial attack chain</span>
                       )}
                       {detail.chain.escalated && detail.base_severity !== detail.severity && (
                         <span className="kill-chain-escalation">
@@ -100,7 +101,7 @@ export default function IncidentsDrawer({ onClose, canWrite }) {
                     <div className="kill-chain-stages">
                       {detail.chain.stages.map((s, idx) => (
                         <React.Fragment key={s.alert_id}>
-                          {idx > 0 && <span className="kill-chain-arrow">→</span>}
+                          {idx > 0 && <span className="kill-chain-arrow"><Icon name="arrow" size={12} /></span>}
                           <span className="kill-chain-stage" title={`${s.category} (${s.technique_id})`}>
                             <span className="kill-chain-tactic">{s.tactic}</span>
                             <span className="kill-chain-tech">{s.technique_id}</span>
@@ -141,7 +142,7 @@ export default function IncidentsDrawer({ onClose, canWrite }) {
                 </table>
 
                 <button className="btn" style={{ marginTop: 16 }} onClick={copyReport}>
-                  {copied ? "Report copied ✓" : "Copy report (Markdown)"}
+                  {copied ? <><Icon name="check" size={12} /> Report copied</> : <><Icon name="copy" size={12} /> Copy report (Markdown)</>}
                 </button>
 
                 {/* Its own key: two siblings keyed alike (this and the Explanation

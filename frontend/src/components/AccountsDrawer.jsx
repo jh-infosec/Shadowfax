@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import * as api from "../api.js";
+import Icon from "./icons.jsx";
 
 // Accounts (v0.23): users and API keys, without reaching for curl.
 //
@@ -154,7 +155,7 @@ export default function AccountsDrawer({ me, onClose }) {
         <div className="drawer-head">
           <div className="drawer-actor">Accounts</div>
           <button className="drawer-close" onClick={close} disabled={!!secret}
-                  title={secret ? "store the value shown first" : "close"}>&times;</button>
+                  title={secret ? "store the value shown first" : "close"} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
 
         {error && <div className="error-banner">{error}</div>}

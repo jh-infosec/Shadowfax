@@ -481,6 +481,11 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     # for harmless has something against it.
     search.fill("value_tampered")
     page.wait_for_timeout(1200)
+    first_row = page.locator(".table-wrap tbody tr").first
+    check("each row's quick actions are icons from the one set, not text characters (v1.45)",
+          first_row.locator(".explain-link svg.icon-explain").count() == 1
+          and first_row.locator(".notes-btn svg.icon-note").count() == 1
+          and first_row.locator(".row-actions").inner_text().strip() in ("",) + tuple(str(n) for n in range(1, 99)))
     page.locator(".table-wrap tbody tr").first.locator(".explain-link").click()
     page.wait_for_selector(".explain-modal", timeout=10000)
     page.click(".explain-modal .second-opinion .explain-btn")
@@ -513,6 +518,12 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("Escape closes the panel", page.locator(".alert-panel").count() == 0)
     row.click()
     page.wait_for_selector(".alert-panel", timeout=10000)
+    # v1.45: the panel's controls are icons from the one set.
+    check("the alert panel's close button and its 'Open the agent' arrow are icons from the one set, the close one "
+          "labelled for screen readers",
+          page.locator(".alert-panel .ap-close svg.icon-close").count() == 1
+          and page.get_attribute(".alert-panel .ap-close", "aria-label") == "Close"
+          and page.locator(".alert-panel button:has-text('Open the agent') svg.icon-arrow").count() == 1)
     page.click(".alert-panel button:has-text('Open the agent')")
     page.wait_for_selector(f".drawer-actor:has-text('{who}')", timeout=10000)
     check("the panel's 'Open the agent' swaps it for the agent's drawer",
