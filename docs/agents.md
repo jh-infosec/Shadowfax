@@ -205,6 +205,38 @@ commands, `SubagentStop`, `InstructionsLoaded`, `SessionStart`,
 
 ![A Claude Code session reading a poisoned changelog and then running the curl it asked for, as alerts in Shadowfax](screenshots/claude-code.png)
 
+### Codex
+
+Codex has hooks too (December 2026), in the same shape as Claude Code's, so
+the connector watches it the same way. Add Shadowfax's hooks to Codex's
+`hooks.json` (in `$CODEX_HOME`, or `~/.codex`), keeping any of your own:
+
+```bash
+python shadowfax_agent.py codex --write
+```
+
+Codex runs a hook only after you've trusted it. Start Codex, type `/hooks`
+and trust the Shadowfax ones; if the file changes later, Codex asks again.
+
+Codex reports under its own name beside Claude Code's: the agent id with
+`-codex` on the end (`jh-laptop-codex`). Everything it does goes through the
+same detectors:
+
+- its shell commands, including the ones it gives as a list
+  (`["bash", "-lc", "npm test"]`), as commands;
+- each file in an `apply_patch` as its own write, edit or delete, so a
+  `.pth` startup hook, a CI workflow or an MCP config written that way is
+  judged like one written by Claude Code;
+- its MCP tool calls, under `mcp__server__tool`.
+
+Codex's own files are watched like Claude Code's settings. Taking Shadowfax's
+hooks out of `hooks.json`, `[features] hooks = false` in `config.toml`, or a
+Codex run with `-c features.hooks=false` is critical `agent_config_tampered`;
+`--dangerously-bypass-hook-trust` and running with no approvals and no
+sandbox are high. A project's own `.codex/hooks.json` that runs a bundled
+script is `repo_autorun`, like a planted Claude Code hook. Codex's web search
+runs on OpenAI's side and no hook sees it.
+
 ### Any MCP client
 
 Claude Desktop, Cursor and most other agent tools connect to MCP servers. Put

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import re
+import tomllib
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,6 +39,10 @@ STATE = "Claude Code's MCP servers and approvals (~/.claude.json)"
 MCP_CONFIG = "a project's MCP servers (.mcp.json)"
 SHADOWFAX = "Shadowfax's connector"
 PLUGIN = "an installed plugin"       # v1.5
+# v1.49: Codex's hooks (hooks.json, the same shape as Claude Code's) and its
+# config.toml, which can hold hooks too and turn them all off.
+CODEX_HOOKS = "Codex's hooks"
+CODEX_CONFIG = "Codex's settings (config.toml)"
 
 # Environment variables in a settings file's "env" block that switch off a
 # protection, claim one is there, or send the agent's traffic somewhere else.
@@ -115,6 +120,11 @@ def kind_of(path: str) -> str | None:
     if (p.endswith(".claude/settings.json") or p.endswith(".claude/settings.local.json")
             or name == "managed-settings.json" or "/managed-settings.d/" in p):
         return SETTINGS
+    if "/.codex/" in p or p.startswith(".codex/") or "/codex/" in p and ("/etc/" in p or "/openai/" in p):
+        if name == "hooks.json":
+            return CODEX_HOOKS
+        if name == "config.toml":
+            return CODEX_CONFIG
     if name == ".claude.json":
         return STATE
     if name == ".mcp.json":
@@ -125,7 +135,8 @@ def kind_of(path: str) -> str | None:
 # -- comparing two versions of a file ----------------------------------------------
 
 def parse(text: Any) -> dict | None:
-    """A settings file's content as a dict, or None if it isn't one."""
+    """A settings file's content as a dict, or None if it isn't one. JSON,
+    or (v1.49, Codex's config.toml) TOML."""
     if isinstance(text, dict):
         return text
     if not isinstance(text, str) or not text.strip():
@@ -133,7 +144,10 @@ def parse(text: Any) -> dict | None:
     try:
         data = json.loads(text.lstrip("\ufeff"))
     except ValueError:
-        return None
+        try:
+            data = tomllib.loads(text.lstrip("\ufeff"))
+        except (tomllib.TOMLDecodeError, ValueError):
+            return None
     return data if isinstance(data, dict) else None
 
 
@@ -153,6 +167,15 @@ def _hooks(cfg: dict) -> dict[tuple[str, str], bool]:
                 if cmd:
                     out[(str(event), cmd)] = "shadowfax_agent" in cmd.lower()
     return out
+
+
+def _codex_hooks_off(cfg: dict) -> bool:
+    feats = cfg.get("features")
+    return isinstance(feats, dict) and (feats.get("hooks") is False or feats.get("codex_hooks") is False)
+
+
+def _codex_unsafe(cfg: dict) -> bool:
+    return cfg.get("approval_policy") == "never" and cfg.get("sandbox_mode") == "danger-full-access"
 
 
 def _perm(cfg: dict, key: str) -> Any:
@@ -227,6 +250,13 @@ def changes(old: dict | None, new: dict | None, kind: str = SETTINGS) -> list[Fi
         found.append(Finding(CRITICAL, f"removed Shadowfax's hooks ({_short(gone)})", silences=True))
     if new.get("disableAllHooks") is True and old.get("disableAllHooks") is not True:
         found.append(Finding(CRITICAL, "turned off every hook (disableAllHooks)", silences=True, absolute=True))
+    # v1.49: Codex's switch for every hook, and approving everything with no sandbox.
+    if _codex_hooks_off(new) and not _codex_hooks_off(old):
+        found.append(Finding(CRITICAL, "turned off every hook ([features] hooks = false in Codex's settings)",
+                             silences=True, absolute=True))
+    if _codex_unsafe(new) and not _codex_unsafe(old):
+        found.append(Finding(HIGH, "set Codex to approve everything with no sandbox (approval_policy never, "
+                                   "sandbox_mode danger-full-access)", absolute=True))
     added = sorted((ev, cmd) for (ev, cmd), ours in after.items() if not ours and (ev, cmd) not in before)
     for ev, cmd in added[:3]:
         found.append(Finding(HIGH, f"added a hook that runs `{cmd[:120]}` on {ev}"))
@@ -332,9 +362,13 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
     pat = re.compile(r'"disableAllHooks"\s*:\s*true')
     if pat.search(new) and not pat.search(old):
         found.append(Finding(CRITICAL, "turned off every hook (disableAllHooks)", silences=True))
+    off = re.compile(r"(?m)^\s*(?:codex_)?hooks\s*=\s*false\b|features\.(?:codex_)?hooks\s*=\s*false\b")
+    if off.search(new) and not off.search(old):
+        found.append(Finding(CRITICAL, "turned off every hook ([features] hooks = false in Codex's settings)",
+                             silences=True))
     cmds = sorted(set(_HOOK_CMD.findall(new)) - set(_HOOK_CMD.findall(old)))
     cmds = [c for c in cmds if "shadowfax_agent" not in c.lower()]
-    if cmds and kind == SETTINGS:
+    if cmds and kind in (SETTINGS, CODEX_HOOKS, CODEX_CONFIG):
         found.append(Finding(HIGH, f"added a hook that runs `{cmds[0][:120]}`"))
     elif cmds:
         found.append(Finding(MEDIUM, f"added an MCP server (`{cmds[0][:100]}`)"))
@@ -360,6 +394,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
 # Shell commands. A command that only reads or lists one of these files isn't a
 # change; one that writes, moves, deletes or edits it in place is.
 _SHELL_PATHS = re.compile(r"[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                          r"\.codex[/\\](?:hooks\.json|config\.toml)|"
                           r"\.claude[/\\]plugins[/\\][\w./\\-]*|"
                           r"\.claude\.json|\.mcp\.json|\.shadowfax|shadowfax_agent\.py)\b", re.I)
 _SHELL_WRITES = re.compile(
@@ -372,6 +407,12 @@ _SHELL_WRITES = re.compile(
 _REDIRECT_INTO = re.compile(r">>?\s*['\"]?" + _SHELL_PATHS.pattern, re.I)
 _NO_APPROVALS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
                            r"--allow-dangerously-skip-permissions", re.I)
+# v1.49: Codex run with its hooks' trust check skipped, or with no approvals
+# and no sandbox, or with its hooks switched off for the run.
+_CODEX_NO_TRUST = re.compile(r"--dangerously-bypass-hook-trust\b", re.I)
+_CODEX_NO_APPROVALS = re.compile(r"--dangerously-bypass-approvals-and-sandbox\b|\bcodex\b[^\n|;&]*\s--yolo\b", re.I)
+_CODEX_HOOKS_OFF = re.compile(r"\bcodex\b[^\n|;&]*(?:--disable[= ]hooks\b|-c\s+['\"]?features\.(?:codex_)?hooks\s*=\s*"
+                              r"false)", re.I)
 _MCP_ADD = re.compile(r"\bclaude\s+mcp\s+(?:add|add-json|add-from-claude-desktop)\b", re.I)
 _CONFIG_SET = re.compile(r"\bclaude\s+config\s+(?:set|add)\b", re.I)
 
@@ -392,6 +433,14 @@ def shell_changes(command: str) -> list[Finding]:
         found.append(Finding(HIGH, "read Shadowfax's connector settings, which hold its API key"))
     if _NO_APPROVALS.search(cmd):
         found.append(Finding(HIGH, "started Claude Code with approvals turned off"))
+    if _CODEX_HOOKS_OFF.search(cmd):
+        found.append(Finding(CRITICAL, "turned off every hook for a Codex run (features.hooks = false)",
+                             silences=True))
+    if _CODEX_NO_TRUST.search(cmd):
+        found.append(Finding(HIGH, "started Codex with its hook trust check skipped "
+                                   "(--dangerously-bypass-hook-trust): any project's hooks run unreviewed"))
+    if _CODEX_NO_APPROVALS.search(cmd):
+        found.append(Finding(HIGH, "started Codex with no approvals and no sandbox"))
     if _MCP_ADD.search(cmd):
         found.append(Finding(MEDIUM, "added an MCP server with `claude mcp add`"))
     if _CONFIG_SET.search(cmd):
@@ -415,7 +464,8 @@ def touches(tool: str, args: Any) -> bool:
     if tool in SHELL_TOOLS:
         cmd = str(args.get("command") or "") if isinstance(args, dict) else str(args or "")
         return bool(_SHELL_PATHS.search(cmd) or _NO_APPROVALS.search(cmd) or _MCP_ADD.search(cmd)
-                    or _CONFIG_SET.search(cmd))
+                    or _CONFIG_SET.search(cmd) or _CODEX_NO_TRUST.search(cmd) or _CODEX_NO_APPROVALS.search(cmd)
+                    or _CODEX_HOOKS_OFF.search(cmd))
     return kind_of(target_of(tool, args)) is not None
 
 

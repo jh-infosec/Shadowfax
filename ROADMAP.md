@@ -594,5 +594,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Bad installs already on the computer (`v1.48.0`): `discover` finds
       releases known to be malware in Python's and npm's folders, and `.pth`
       startup hooks no package put there.
+- [x] Codex watched through its own hooks (`v1.49.0`): `codex --write`,
+      its commands and each file of its patches through every detector, and
+      its hooks and settings watched for tampering.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

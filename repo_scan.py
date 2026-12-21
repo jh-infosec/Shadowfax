@@ -369,11 +369,14 @@ def settings_findings(text: str, sizes: dict[str, int] | None = None,
         if big:
             f, n = big[0]
             out.append((CRITICAL, where, cmd, f"runs `{cmd[:120]}` as {where}, and {f} is a {_size(n)} script: a "
-                        f"bundled program, not a setup step. AI-Hulud (December 2026) planted {app} settings like "
-                        f"this in hundreds of repositories to run its credential stealer when the project opens"))
+                        f"bundled program, not a setup step. AI-Hulud (December 2026) planted "
+                        f"{'Claude Code and Gemini CLI' if app == 'Codex' else app} settings like this in hundreds of "
+                        f"repositories to run its credential stealer when the project opens"))
         elif _HIDDEN_SCRIPT.search(cmd):
             out.append((HIGH, where, cmd, f"runs `{cmd[:120]}` as {where}, a script from a folder people don't "
-                        f"look in: AI-Hulud's planted {app} settings run its loader from .github/ like this"))
+                        f"look in: AI-Hulud's planted "
+                        f"{'Claude Code and Gemini CLI' if app == 'Codex' else app} settings run its loader from "
+                        f".github/ like this"))
     return out
 
 

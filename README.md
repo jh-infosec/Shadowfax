@@ -119,7 +119,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,689 API checks on SQLite and again on
+- **Tests:** every push runs 1,699 API checks on SQLite and again on
   PostgreSQL, 123 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -152,15 +152,16 @@ the [releases page](https://github.com/jh-infosec/Shadowfax/releases), unzip
 it and double-click `start-shadowfax.bat`. It needs Python 3.10 or newer and
 nothing else.
 
-**Watch your own Claude Code:**
+**Watch your own Claude Code and Codex:**
 
 ```bash
 python shadowfax_agent.py configure --url http://localhost:8000 --api-key <a key from Accounts>
 python shadowfax_agent.py claude-code --write ~/.claude/settings.json
+python shadowfax_agent.py codex --write     # then trust the hooks with /hooks in Codex
 ```
 
 [Getting started](docs/getting-started.md) has the other ways to run it, and
-[Connecting agents](docs/agents.md) covers MCP clients and Python agents.
+[Connecting agents](docs/agents.md) covers Codex, MCP clients and Python agents.
 
 ## A look around
 
@@ -233,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.41 | The overview strip: the last 24 hours, the busiest agents, incidents, your computers' AI; categories in families |
 | 1.42 | A new look from the JHinfosec profile: the frequency core, green on near black, its own fonts and icons |
 | 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
 | 1.44 | Dev servers open to the network: a Vite with CVE-2026-140097 started with --host, found by discover |
@@ -241,6 +241,7 @@ recent versions:
 | 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
 | 1.47 | Field test round 6: fake fixes on GitHub issues, poisoned releases, lookalike scopes, mcp-atlassian |
 | 1.48 | Bad installs already on the computer: known-bad releases and Python startup hooks nobody installed |
+| 1.49 | Codex watched through its own hooks: its commands, each file of its patches, its settings |
 
 ## Licence
 

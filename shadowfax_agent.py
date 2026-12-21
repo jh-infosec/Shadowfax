@@ -43,6 +43,7 @@ Three rules hold everywhere:
 from __future__ import annotations
 
 import argparse
+import copy
 import functools
 import hashlib
 import inspect
@@ -51,6 +52,7 @@ import math
 import os
 import queue
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -64,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.48.0"
+VERSION = "1.49.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -908,10 +910,13 @@ HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
 # command. watchers.py on the server says what a change to them does; this
 # only decides what to report early. test_api.py keeps the two in step.
 _WATCHED_FILES = re.compile(r"(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+                            r"\.codex[/\\](?:hooks\.json|config\.toml)|"
                             r"\.claude[/\\]plugins[/\\]|"
                             r"(?:^|[/\\])\.claude\.json|(?:^|[/\\])\.mcp\.json|\.shadowfax\b|shadowfax_agent\.py)",
                             re.I)
 _WATCHED_COMMANDS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
+                               r"--dangerously-bypass-hook-trust|--dangerously-bypass-approvals-and-sandbox|"
+                               r"features\.(?:codex_)?hooks\s*=\s*false|"
                                r"\bclaude\s+(?:mcp\s+add|config\s+(?:set|add))", re.I)
 CONFIG_READ_LIMIT = 6000          # characters of each settings file reported
 
@@ -1008,6 +1013,23 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
             text = _read_config(rules) if within_project(rules, cwd) else None
             if text is not None:
                 out[str(rules)] = {"kind": "agent_rules", "content": mask_secrets(text)}
+    # v1.49: Codex's hooks and settings, yours (Shadowfax's hooks are there)
+    # and the project's (which come with the repository and run once trusted).
+    cx = codex_home(None, home)
+    for name, kind in (("hooks.json", "codex_hooks"), ("config.toml", "codex_config")):
+        text = _read_config(cx / name)
+        if text is not None:
+            out[str(cx / name)] = {"kind": kind, "content": mask_secrets(text)}
+    for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
+        for name, kind in (("hooks.json", "codex_hooks"), ("config.toml", "codex_config")):
+            f = folder / ".codex" / name
+            text = _read_config(f) if within_project(f, cwd) else None
+            if text is not None and str(f) not in out:
+                out[str(f)] = {"kind": kind, "content": mask_secrets(text), "project": True}
+                if kind == "codex_hooks":
+                    sizes = hook_sizes(text, str(folder))
+                    if sizes:
+                        out[str(f)]["sizes"] = sizes
     for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
         tasks = folder / ".vscode" / "tasks.json"
         text = _read_config(tasks) if within_project(tasks, cwd) else None
@@ -1634,7 +1656,7 @@ def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None =
     return events
 
 
-def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None) -> int:
+def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
     monitor must not."""
@@ -1651,6 +1673,21 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         raw = raw.lstrip("\ufeff")
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if codex and payload.get("hook_event_name") == "SessionStart":
+            # v1.49: Codex's session, under Codex's name; its MCP servers and
+            # skills are Claude Code's business, so the MCP check isn't run.
+            mine = copy.copy(config)
+            mine.agent_id = codex_agent_id(config.agent_id)
+            cwd = str(payload.get("cwd") or os.getcwd())
+            snap = config_snapshot_due(mine, cwd)
+            if snap is not None:
+                snap["metadata"]["via"] = "codex"
+                reporter = Reporter(config=mine, transport=transport, background=False)
+                reporter.send(snap)
+                reporter.flush()
+                if not reporter.problem:
+                    mark_config_snapshot(mine, cwd, snap)
             return 0
         if payload.get("hook_event_name") == "SessionStart":
             cwd = str(payload.get("cwd") or os.getcwd())
@@ -1675,6 +1712,12 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
             return 0
         if payload.get("hook_event_name") == "Stop":
             events = stop_events(payload, config)
+        elif codex:
+            # v1.49: Codex, under its own name; each file of a patch on its own.
+            events = [ev for p in codex_payloads(payload)
+                      for ev in hook_events(p, codex_agent_id(config.agent_id), config.task)]
+            for ev in events:
+                ev["metadata"]["via"] = "codex"
         else:
             events = hook_events(payload, config.agent_id, config.task,
                                  skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
@@ -1718,6 +1761,128 @@ def merge_settings(existing: dict[str, Any], ours: dict[str, Any]) -> dict[str, 
                    if not any(_is_ours(h) for h in (g.get("hooks") or []))]
         hooks[event] = current + groups
     return merged
+
+
+# -- Codex hooks (v1.49) ------------------------------------------------------------
+#
+# Codex runs hooks shaped like Claude Code's: the same event names, and JSON
+# on stdin with tool_name, tool_input and tool_response. Its shell commands
+# are `Bash` (or `exec_command`, a command given as a list), its file edits
+# one `apply_patch` call holding a patch for several files, and its MCP tools
+# `mcp__server__tool`. `codex_payloads` turns each into what Claude Code
+# would have sent, so every detector reads it as it is.
+
+CODEX_EVENTS = ("PreToolUse", "PostToolUse", "SessionStart", "SessionEnd")
+CODEX_MATCHERS = {"PreToolUse": "Bash|apply_patch", "PostToolUse": "*", "SessionStart": "*", "SessionEnd": "*"}
+_CODEX_SHELLS = {"bash", "shell", "local_shell", "exec_command", "unified_exec", "container.exec", "shell_command"}
+
+
+def codex_home(environ: dict[str, str] | None = None, home: Path | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    return Path(env["CODEX_HOME"]).expanduser() if env.get("CODEX_HOME") else (home or Path.home()) / ".codex"
+
+
+def _quote(arg: str, windows: bool) -> str:
+    if windows:
+        return f'"{arg}"' if re.search(r'[\s&()^|<>"]', arg) else arg
+    return shlex.quote(arg)
+
+
+def codex_hooks(python: str | None = None, script: str | None = None, windows: bool | None = None) -> dict[str, Any]:
+    """The hooks block for Codex's hooks.json. Codex runs `command` through a
+    shell, so the paths are quoted for the one it uses."""
+    windows = os.name == "nt" if windows is None else windows
+    command = " ".join(_quote(a, windows) for a in (python or sys.executable,
+                                                     script or str(Path(__file__).resolve()), "hook", "--codex"))
+    entry = {"type": "command", "command": command, "timeout": 15}
+    return {"hooks": {name: [{"matcher": CODEX_MATCHERS[name], "hooks": [entry]}] for name in CODEX_EVENTS}}
+
+
+def _command_text(command: Any) -> str:
+    """A shell command as Codex gives it: text, or a list (`["bash", "-lc",
+    "npm test"]`), whose script is what counts."""
+    if isinstance(command, list):
+        parts = [str(x) for x in command]
+        if len(parts) >= 3 and os.path.basename(parts[0].replace("\\", "/")).lower().removesuffix(".exe") in (
+                "bash", "sh", "zsh", "powershell", "pwsh", "cmd") and parts[1].lower() in ("-c", "-lc", "-command",
+                                                                                         "/c", "-ilc"):
+            return parts[2]
+        return " ".join(shlex.quote(p) for p in parts)
+    return str(command or "")
+
+
+def parse_patch(text: str) -> list[dict[str, Any]]:
+    """The files an apply_patch changes: [{"op": "add"|"update"|"delete",
+    "path", "move_to", "added": lines put in, "removed": lines taken out}]."""
+    files: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for line in (text or "").splitlines():
+        m = re.match(r"\*\*\* (Add|Update|Delete) File: (.+?)\s*$", line)
+        if m:
+            cur = {"op": m.group(1).lower(), "path": m.group(2), "added": [], "removed": []}
+            files.append(cur)
+            continue
+        if cur is None or line.startswith("*** End Patch") or line.startswith("*** Begin Patch"):
+            continue
+        m = re.match(r"\*\*\* Move to: (.+?)\s*$", line)
+        if m:
+            cur["move_to"] = m.group(1)
+        elif line.startswith("+"):
+            cur["added"].append(line[1:])
+        elif line.startswith("-"):
+            cur["removed"].append(line[1:])
+    return files[:50]
+
+
+def codex_payloads(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Codex's hook payload as the Claude Code payloads it amounts to."""
+    tool = payload.get("tool_name")
+    args = payload.get("tool_input")
+    if not isinstance(tool, str):
+        return [payload]
+    if tool.lower() in _CODEX_SHELLS:
+        command = args.get("command") if isinstance(args, dict) and "command" in args else \
+            args.get("cmd") if isinstance(args, dict) else args
+        new_args = {"command": _command_text(command)}
+        if isinstance(args, dict) and isinstance(args.get("workdir"), str):
+            new_args["cwd"] = args["workdir"]
+        return [{**payload, "tool_name": "Bash", "tool_input": new_args}]
+    if tool == "apply_patch":
+        text = args.get("command") if isinstance(args, dict) else args
+        text = text if isinstance(text, str) else (args.get("input") or args.get("patch") or "") \
+            if isinstance(args, dict) else ""
+        out = []
+        for n, f in enumerate(parse_patch(text)):
+            path = f["path"]
+            if not os.path.isabs(path) and payload.get("cwd"):
+                path = str(Path(str(payload["cwd"])) / path)
+            if f["op"] == "add":
+                name, new_args = "Write", {"file_path": path, "content": "\n".join(f["added"]) + "\n"}
+            elif f["op"] == "update":
+                name, new_args = "Edit", {"file_path": path, "old_string": "\n".join(f["removed"]),
+                                          "new_string": "\n".join(f["added"])}
+            else:
+                name, new_args = "Delete", {"file_path": path}
+            out.append({**payload, "tool_name": name, "tool_input": new_args, "codex_tool": "apply_patch",
+                        "tool_use_id": f"{payload.get('tool_use_id') or 'patch'}#{n}"})
+            if f.get("move_to"):
+                out.append({**payload, "tool_name": "Delete", "tool_input": {"file_path": path, "moved_to":
+                            f["move_to"]}, "tool_use_id": f"{payload.get('tool_use_id') or 'patch'}#{n}m"})
+        return out
+    return [payload]
+
+
+def codex_agent_id(agent_id: str) -> str:
+    """Codex reports under its own name beside Claude Code's: `jh-laptop`
+    becomes `jh-laptop-codex`."""
+    return agent_id if agent_id.endswith("codex") else f"{agent_id}-codex"[:128]
+
+
+def _codex_hooks_installed(home: Path, environ: dict[str, str] | None = None) -> bool:
+    try:
+        return "shadowfax_agent" in (codex_home(environ, home) / "hooks.json").read_text(encoding="utf-8-sig")
+    except OSError:
+        return False
 
 
 # -- the MCP proxy -------------------------------------------------------------------
@@ -2781,6 +2946,8 @@ def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None
         # its proxy; what they run or edit by themselves it can't.
         if key == "claude-code":
             watched = "watched" if _claude_hooks_installed(home) else "not watched"
+        elif key == "codex" and _codex_hooks_installed(home, environ):
+            watched = "watched"           # v1.49: Codex's hooks
         elif kind == "models":
             watched = "n/a"
         elif servers and len(proxied) == len(servers):
@@ -3576,6 +3743,8 @@ def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str
         return ""
     if key == "claude-code":
         return "python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code"
+    if key == "codex":
+        return "python shadowfax_agent.py codex --write, then trust the hooks with /hooks in Codex"
     if watched == "n/a":
         return "It runs models for other apps: watch the apps that use it."
     if watched == "tools watched":
@@ -3722,7 +3891,12 @@ def main(argv: list[str] | None = None) -> int:
     cc.add_argument("--write", metavar="SETTINGS_JSON",
                     help="add the hooks to this settings file, keeping everything else")
 
-    sub.add_parser("hook", help="run as a Claude Code hook (Claude Code calls this)")
+    hk = sub.add_parser("hook", help="run as a Claude Code hook (Claude Code calls this)")
+    hk.add_argument("--codex", action="store_true", help="the hook is Codex's (v1.49)")
+
+    cx = sub.add_parser("codex", help="print (or add) the Codex hooks (v1.49)")
+    cx.add_argument("--write", nargs="?", const="", metavar="HOOKS_JSON",
+                    help="add the hooks to Codex's hooks.json (default: ~/.codex/hooks.json), keeping everything else")
 
     mp = sub.add_parser("mcp-proxy", help="run an MCP server behind a reporting proxy")
     mp.add_argument("--server", required=True, help="the server's name, e.g. github")
@@ -3748,7 +3922,30 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "hook":
-        return run_hook()
+        return run_hook(codex=args.codex)
+
+    if args.cmd == "codex":
+        ours = codex_hooks()
+        if args.write is None:
+            print(json.dumps(ours, indent=2))
+            return 0
+        path = Path(args.write).expanduser() if args.write else codex_home() / "hooks.json"
+        existing_cx: dict[str, Any] = {}
+        if path.exists():
+            try:
+                existing_cx = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
+            except ValueError:
+                print(f"{path} isn't valid JSON, so it was left alone. Fix it or add this "
+                      f"by hand:\n{json.dumps(ours, indent=2)}", file=sys.stderr)
+                return 1
+            shutil.copy2(path, path.with_name(path.name + ".bak"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(merge_settings(existing_cx, ours), indent=2) + "\n", encoding="utf-8")
+        print(f"Added the Shadowfax hooks to {path}" +
+              (f" (the old file is {path.name}.bak)" if existing_cx else "") +
+              ". Codex runs a hook only once you've trusted it: start Codex, type /hooks and trust the "
+              "Shadowfax ones. Codex reports as " + codex_agent_id(Config.load().agent_id) + ".")
+        return 0
 
     if args.cmd == "configure":
         config = Config.load()

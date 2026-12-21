@@ -502,6 +502,22 @@ client:
   `InstructionsLoaded` reads the memory file it names (`read_memory_file`, up
   to 200 KB; `hook_events(read_file=...)` for tests) and sends a
   `memory_loaded` event with the text in `metadata.content`.
+- **Codex hooks** (v1.49). Codex sends Claude Code's event names and fields,
+  so `run_hook(codex=True)` passes each payload through `codex_payloads`
+  first: a shell tool (`Bash`, `exec_command`, a command given as a list, its
+  script taken from `bash -lc` or `powershell -Command`) becomes `Bash`;
+  `apply_patch` is split by `parse_patch` into one Write, Edit or Delete per
+  file, with paths made absolute from Codex's `cwd` and `tool_use_id`s of
+  their own; MCP calls pass as they are. Events go under
+  `codex_agent_id(agent_id)` with `metadata.via = "codex"`, and its
+  SessionStart sends the config snapshot under that id without starting the
+  MCP check. `codex_hooks()` writes the hooks block (a shell `command`,
+  quoted for the platform's shell, since Codex has no exec form); `codex
+  --write` merges it into `codex_home()/hooks.json`. `config_files` adds
+  your Codex `hooks.json` and `config.toml` and a project's own (`project:
+  true`, with hook script sizes); `watchers` knows them as `CODEX_HOOKS` and
+  `CODEX_CONFIG` (TOML through `tomllib`), and `shell_changes` reads Codex's
+  flags.
 - **An MCP stdio proxy.** Relays newline-delimited JSON-RPC between client and
   server byte for byte, observing a copy. A request is observed before it is
   forwarded, so its response can never arrive first. `tools/list` results become

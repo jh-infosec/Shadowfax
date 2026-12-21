@@ -1,5 +1,30 @@
 # Changelog
 
+## Version 1.49.0
+
+Codex, watched like Claude Code.
+
+### Added
+
+- **`shadowfax_agent.py codex --write`** adds Shadowfax's hooks to Codex's
+  `hooks.json` (Codex has had hooks shaped like Claude Code's since late
+  2026), keeping your own. Trust them once with `/hooks` in Codex.
+- **`hook --codex`** reads what Codex sends: its shell commands (a command
+  given as a list counts as its script), each file of an `apply_patch` as
+  its own write, edit or delete, and its MCP calls. Codex reports as your
+  agent id with `-codex` on the end, and every detector applies.
+- **Codex's own files are watched:** Shadowfax's hooks taken out of
+  `hooks.json`, `[features] hooks = false`, `-c features.hooks=false`,
+  `--dangerously-bypass-hook-trust` and no approvals with no sandbox are
+  `agent_config_tampered`; a project's `.codex/hooks.json` running a bundled
+  script is `repo_autorun`.
+- **`discover`** shows Codex as watched once the hooks are in.
+
+### Fixed
+
+- A planted project hook's alert no longer names the app it was found in as
+  the one AI-Hulud planted.
+
 ## Version 1.48.0
 
 Bad installs already on the computer.
