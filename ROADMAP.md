@@ -597,5 +597,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Codex watched through its own hooks (`v1.49.0`): `codex --write`,
       its commands and each file of its patches through every detector, and
       its hooks and settings watched for tampering.
+- [x] Fixes from the first real Codex session (`v1.50.0`): the app's own
+      steps for trusting hooks, its three second limit, Codex's settings on
+      its page, and new agents named above the table.
+- [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

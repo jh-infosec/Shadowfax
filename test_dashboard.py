@@ -36,6 +36,7 @@ import time
 import os
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 
@@ -296,6 +297,22 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           "how many",
           blocks_before == 0 and blocks_shown > 0 and "building block" in page.inner_text(".table-toolbar"),
           f"{blocks_before} before, {blocks_shown} shown")
+    # v1.50: an agent that has just connected is named there.
+    fresh = {"actor_id": "just-connected-codex", "event_type": "tool_call", "actor_type": "ai_agent",
+             "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat(timespec="seconds"),
+             "task": "t", "target": "git status", "metadata": {"tool": "Bash", "command": "git status"}}
+    _api(url, "POST", "/events", [fresh],
+         _api(url, "POST", "/auth/login", {"username": USERNAME, "password": PASSWORD})["token"])
+    try:
+        page.locator(".tt-new .actor-link", has_text="just-connected-codex").click(timeout=10000)
+        page.wait_for_selector(".drawer", timeout=10000)
+        opened = page.inner_text(".drawer")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".drawer", state="detached", timeout=10000)
+    except Exception as exc:
+        opened = f"{type(exc).__name__}"
+    check("an agent that connected in the last day is named beside the hidden count, newest first, and opens from there",
+          "just-connected-codex" in opened, opened[:80].replace("\n", " "))
 
     # v1.41: the overview strip: four panels, each opening what it sums up,
     # and the category filter in families.

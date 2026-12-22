@@ -1,6 +1,6 @@
 import React from "react";
 
-// Claude Code's settings (v1.6): what controls the watchers on this agent's
+// Claude Code's settings (v1.6), and Codex's (v1.50): what controls the watchers on this agent's
 // machine, as last reported. Shadowfax's own hooks first, since an agent
 // taking them out is how it stops being watched; then anything else that
 // runs, what needs no approval, and the sandbox. See watchers.py.
@@ -10,11 +10,21 @@ function shortPath(p) {
   return parts.length > 3 ? "…/" + parts.slice(-3).join("/") : p;
 }
 
+// The files hooks live in. Codex's config.toml can hold them too, but having
+// none there is ordinary, so it only gets a chip when it has something to say.
+const HOOK_FILES = ["Claude Code's settings", "Codex's hooks"];
+const isCodex = (f) => f.kind.startsWith("Codex's");
+
+function title(files) {
+  if (files.every(isCodex)) return "Codex's settings";
+  return files.some(isCodex) ? "Claude Code's and Codex's settings" : "Claude Code's settings";
+}
+
 export default function SettingsPanel({ settings }) {
   if (!settings || !settings.files?.length) return null;
   return (
     <div className="caps-panel settings-panel">
-      <div className="risk-label">Claude Code's settings</div>
+      <div className="risk-label">{title(settings.files)}</div>
       {settings.files.map((f) => (
         <div key={f.path} className="settings-file" data-path={f.path}>
           <div className="settings-head">
@@ -24,7 +34,7 @@ export default function SettingsPanel({ settings }) {
             </span>
           </div>
           <div className="perm-values">
-            {f.kind === "Claude Code's settings" && (
+            {(HOOK_FILES.includes(f.kind) || f.hooks_off || f.shadowfax_hooks.length > 0) && (
               f.hooks_off ? (
                 <span className="perm-chip poisoned">every hook turned off</span>
               ) : f.shadowfax_hooks.length ? (

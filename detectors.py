@@ -1969,8 +1969,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_mcp_risks(e, meta)                         # v1.40
             continue
         if e["event_type"] == "reporting_stopped":
+            quiet = str(meta.get("minutes", "?"))        # "45 min", "3 hours"; a bare number once
+            quiet += "" if re.search(r"[a-z]", quiet) else " min"
             alerts.append(_mk_alert(e, "critical", "agent_went_silent",
-                f"has sent nothing for {meta.get('minutes', '?')} min since Shadowfax's hooks were turned off "
+                f"has sent nothing for {quiet} since Shadowfax's hooks were turned off "
                 f"({meta.get('after', 'its last event')}): Shadowfax can no longer see what it does"))
             continue
         if e["event_type"] == "tool_call":

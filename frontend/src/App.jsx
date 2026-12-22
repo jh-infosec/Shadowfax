@@ -353,6 +353,13 @@ export default function App() {
   const shownAlerts = showBlocks ? listed
     : listed.filter((a) => !BUILDING_BLOCKS.has(a.category) || filters.category.has(a.category));
   const hiddenBlocks = listed.length - shownAlerts.length;
+  // v1.50: an agent's first alert is a building block, so one that has just
+  // connected is named beside the count. Alert times are UTC with no zone.
+  const newAgents = hiddenBlocks === 0 ? [] : [...new Set(listed
+    .filter((a) => a.category === "undeclared_agent" && !a.acknowledged
+      && Date.now() - Date.parse(`${a.timestamp}Z`) < 24 * 3600 * 1000)
+    .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1))
+    .map((a) => a.actor_id))];
 
   const handleLogout = async () => {
     await api.logout();
@@ -537,6 +544,14 @@ export default function App() {
               {nlResult ? " alerts match the question" : " alerts"}
               {hiddenBlocks > 0 && (
                 <span className="tt-blocks"> · {hiddenBlocks} building block{hiddenBlocks === 1 ? "" : "s"} hidden</span>
+              )}
+              {newAgents.length > 0 && (
+                <span className="tt-new"> · new in the last day:{" "}
+                  {newAgents.slice(0, 3).map((id) => (
+                    <button key={id} className="actor-link" onClick={() => setSelectedActorId(id)}>{id}</button>
+                  ))}
+                  {newAgents.length > 3 && ` and ${newAgents.length - 3} more`}
+                </span>
               )}</span>
             <span className="tt-hint">Click a row to open the alert · click an agent to open the agent</span>
           </div>

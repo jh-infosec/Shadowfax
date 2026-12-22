@@ -541,7 +541,7 @@ def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
             "path": path, "kind": kind_of(path) or SETTINGS, "as_of": e["timestamp"], "how": how,
             "shadowfax_hooks": sorted({ev for (ev, _c), ours in hooks.items() if ours}),
             "other_hooks": sorted(f"{ev}: {cmd[:100]}" for (ev, cmd), ours in hooks.items() if not ours)[:6],
-            "hooks_off": cfg.get("disableAllHooks") is True,
+            "hooks_off": cfg.get("disableAllHooks") is True or _codex_hooks_off(cfg),
             "mode": _perm(cfg, "defaultMode"),
             "allow": allow[:12], "allow_count": len(allow), "broad": [r for r in allow if rule_is_broad(r)],
             "deny_count": len(_rules(cfg, "deny")),

@@ -1,5 +1,29 @@
 # Changelog
 
+## Version 1.50.0
+
+What the first real Codex session showed.
+
+### Fixed
+
+- **Codex's "1 issue loading hooks" is gone:** the session end hook asks for
+  the three seconds Codex allows, not fifteen, and gives up on a slow server
+  in time to keep its event for later. Run `codex --write` again to get it.
+- **How to trust the hooks in the Codex app** (Settings > Hooks) is in the
+  command's output, `discover` and the guides, which only gave the CLI's
+  `/hooks`.
+- **Codex's page shows Codex's settings:** its session no longer carries
+  Claude Code's, the box is titled for the agent it's about, and Shadowfax's
+  hooks in `hooks.json` are counted.
+- "Has sent nothing for 30 min min" says min once.
+
+### Changed
+
+- **An agent that connected in the last day is named above the alert table.**
+  Its first alert is a building block, hidden by default, so a new agent
+  looked as if it hadn't arrived.
+- `discover` says Codex rather than Codex CLI, since it covers the app too.
+
 ## Version 1.49.0
 
 Codex, watched like Claude Code.

@@ -51,7 +51,7 @@ AI on this computer (3):
 
 It knows about twenty of them: Claude Code, Claude Desktop, Cursor, Windsurf,
 Kiro, GitHub Copilot (in VS Code and the CLI), Cline, Roo Code, Continue,
-Codex CLI, Gemini CLI, Aider, OpenCode, Goose, Amazon Q, the ChatGPT and
+Codex, Gemini CLI, Aider, OpenCode, Goose, Amazon Q, the ChatGPT and
 Microsoft Copilot apps, Ollama and LM Studio. It only checks that they're
 there (a command on the PATH, a folder, an editor extension, a Store app) and
 reads the names of the MCP servers each is set up with. No chat, no history,
@@ -215,8 +215,14 @@ the connector watches it the same way. Add Shadowfax's hooks to Codex's
 python shadowfax_agent.py codex --write
 ```
 
-Codex runs a hook only after you've trusted it. Start Codex, type `/hooks`
-and trust the Shadowfax ones; if the file changes later, Codex asks again.
+Codex runs a hook only after you've trusted it. In the Codex app, restart it,
+open **Settings > Hooks > User config**, check that each command ends in
+`hook --codex`, and trust the four Shadowfax ones. In the CLI, type `/hooks`.
+Then start a new chat. If the file changes later, Codex asks again.
+
+If you added the hooks with v1.49, run `codex --write` again: Codex allows
+the session end hook three seconds, and v1.49 asked for fifteen, which the
+app reports as "1 issue". Codex will ask you to trust that hook again.
 
 Codex reports under its own name beside Claude Code's: the agent id with
 `-codex` on the end (`jh-laptop-codex`). Everything it does goes through the

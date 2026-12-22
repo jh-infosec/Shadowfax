@@ -10299,6 +10299,63 @@ check("discover shows Codex as watched once the hooks are in, and how to watch i
       _codex149.get("watched") == "watched"
       and "codex --write" in sfa._connect_hint("codex", "mcp", "not watched", {}, []))
 
+print("\n== Codex on a real computer (v1.50) ==")
+_hk150 = sfa.codex_hooks("py", "s.py", False)["hooks"]
+check("Codex's session end hook asks for the three seconds Codex allows, the others for fifteen; writing the hooks "
+      "again replaces v1.49's",
+      {k: v[0]["hooks"][0]["timeout"] for k, v in _hk150.items()}
+      == {"PreToolUse": 15, "PostToolUse": 15, "SessionStart": 15, "SessionEnd": 3}
+      and [g["hooks"][0]["timeout"] for g in sfa.merge_settings({"hooks": {"SessionEnd": [{"hooks": [
+          {"type": "command", "command": "py shadowfax_agent.py hook --codex", "timeout": 15}]}]}},
+          {"hooks": _hk150})["hooks"]["SessionEnd"]] == [3])
+_seen150 = []
+_real150 = sfa.Reporter
+class _Rep150(_real150):
+    def __init__(self, *a, **k):
+        _seen150.append(k["config"].timeout)
+        super().__init__(*a, **k)
+_cfg150 = _cfg37("jh-pc-150")
+sfa.Reporter = _Rep150
+try:
+    for _name150 in ("SessionEnd", "PostToolUse"):
+        sfa.run_hook(_io.StringIO(json.dumps({"hook_event_name": _name150, "session_id": "s", "cwd": "/work",
+                                              "tool_name": "Bash", "tool_input": {"command": "git status"},
+                                              "tool_response": "ok"})),
+                     config=_cfg150, transport=_AgentTP(_key37), codex=True)
+finally:
+    sfa.Reporter = _real150
+check("at the session's end a slow server is given up on well inside Codex's three seconds, and only then; your own "
+      "setting isn't changed", _seen150 == [1.5, 3.0] and _cfg150.timeout == 3.0)
+_home150 = _Path(_tmp37.mkdtemp(prefix="sfx-cx150-"))
+(_home150 / ".claude").mkdir()
+(_home150 / ".codex").mkdir()
+(_home150 / ".claude" / "settings.json").write_text(json.dumps(sfa.claude_code_settings("py", "shadowfax_agent.py")),
+                                                    encoding="utf-8")
+(_home150 / ".codex" / "hooks.json").write_text(json.dumps(sfa.codex_hooks("py", "shadowfax_agent.py", False)),
+                                                encoding="utf-8")
+(_home150 / ".codex" / "config.toml").write_text("[features]\nhooks = false\n", encoding="utf-8")
+_work150 = _tmp37.mkdtemp(prefix="sfx-w150-")
+_kinds150 = lambda cx: sorted(f["kind"] for f in sfa.config_snapshot_event(
+    "a", _work150, home=_home150, codex=cx)["metadata"]["files"].values())
+check("Codex's session carries Codex's settings and not Claude Code's; Claude Code's still carries both",
+      _kinds150(True) == ["codex_config", "codex_hooks"]
+      and _kinds150(False) == ["codex_config", "codex_hooks", "settings"])
+_d150 = {f["kind"]: f for f in _w149.describe([sfa.config_snapshot_event(
+    "a", _work150, home=_home150, codex=True, timestamp=_t147(6))])["files"]}
+_panel150 = (_root131 / "frontend/src/components/SettingsPanel.jsx").read_text(encoding="utf-8")
+check("the agent's page counts Shadowfax's hooks in Codex's hooks.json, says when config.toml turns them off, and "
+      "names whose settings they are",
+      len(_d150["Codex's hooks"]["shadowfax_hooks"]) == 4 and not _d150["Codex's hooks"]["hooks_off"]
+      and _d150["Codex's settings (config.toml)"]["hooks_off"]
+      and "\"Codex's hooks\"" in _panel150 and "Claude Code's and Codex's settings" in _panel150)
+check("'has sent nothing for 45 min' says min once", "45 min since" in _s14[0]["message"])
+check("the instructions name the Codex app's own page as well as the CLI's /hooks, everywhere they're given",
+      "Settings > Hooks" in sfa._connect_hint("codex", "mcp", "not watched", {}, [])
+      and "Settings >" in _out149.getvalue() and "/hooks" in _out149.getvalue()
+      and "Settings > Hooks" in (_root131 / "docs/agents.md").read_text(encoding="utf-8")
+      and "Settings > Hooks" in (_root131 / "README.md").read_text(encoding="utf-8")
+      and _codex149.get("name") == "Codex")
+
 print("\n== the README and the guides (v0.44) ==")
 import re as _re44
 from pathlib import Path as _P44

@@ -119,8 +119,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,699 API checks on SQLite and again on
-  PostgreSQL, 123 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,705 API checks on SQLite and again on
+  PostgreSQL, 124 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -157,7 +157,7 @@ nothing else.
 ```bash
 python shadowfax_agent.py configure --url http://localhost:8000 --api-key <a key from Accounts>
 python shadowfax_agent.py claude-code --write ~/.claude/settings.json
-python shadowfax_agent.py codex --write     # then trust the hooks with /hooks in Codex
+python shadowfax_agent.py codex --write     # then trust them: Codex Settings > Hooks
 ```
 
 [Getting started](docs/getting-started.md) has the other ways to run it, and
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.42 | A new look from the JHinfosec profile: the frequency core, green on near black, its own fonts and icons |
 | 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
 | 1.44 | Dev servers open to the network: a Vite with CVE-2026-140097 started with --host, found by discover |
 | 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
@@ -242,6 +241,7 @@ recent versions:
 | 1.47 | Field test round 6: fake fixes on GitHub issues, poisoned releases, lookalike scopes, mcp-atlassian |
 | 1.48 | Bad installs already on the computer: known-bad releases and Python startup hooks nobody installed |
 | 1.49 | Codex watched through its own hooks: its commands, each file of its patches, its settings |
+| 1.50 | What the first real Codex session showed: its hook limits, its settings page, new agents named |
 
 ## Licence
 

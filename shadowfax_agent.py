@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.49.0"
+VERSION = "1.50.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -1414,8 +1414,12 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
 
 
 def config_snapshot_event(agent_id: str, cwd: str, home: Path | None = None, task: str | None = None,
-                          timestamp: str | None = None) -> dict[str, Any]:
+                          timestamp: str | None = None, codex: bool = False) -> dict[str, Any]:
     files = config_files(cwd, home)
+    if codex:
+        # v1.50: Codex doesn't read Claude Code's settings, so they aren't part
+        # of its session. What the repository carries for others still is.
+        files = {p: f for p, f in files.items() if f.get("kind") not in ("settings", "state", "mcp")}
     # Within an event's size: the biggest file is shortened until they fit.
     while sum(len(f["content"]) for f in files.values()) > 3 * CONFIG_READ_LIMIT // 2:
         big = max(files.values(), key=lambda f: len(f["content"]))
@@ -1431,11 +1435,12 @@ def _snapshot_digest(event: dict[str, Any]) -> str:
                           .encode()).hexdigest()[:16]
 
 
-def config_snapshot_due(config: Config, cwd: str, home: Path | None = None) -> dict[str, Any] | None:
+def config_snapshot_due(config: Config, cwd: str, home: Path | None = None,
+                        codex: bool = False) -> dict[str, Any] | None:
     """The snapshot to send, or None when it's the same as the last one sent."""
     if os.environ.get("SHADOWFAX_CONFIG_SNAPSHOT") == "0":
         return None
-    event = config_snapshot_event(config.agent_id, cwd, home, config.task)
+    event = config_snapshot_event(config.agent_id, cwd, home, config.task, codex=codex)
     mine = _read_json(config.spool_dir / "config-snapshot.json").get(config.agent_id)
     sent = mine.get(os.path.normcase(cwd)) if isinstance(mine, dict) else None
     return None if sent == _snapshot_digest(event) else event
@@ -1674,13 +1679,18 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             return 0
+        if codex and payload.get("hook_event_name") == "SessionEnd":
+            # v1.50: Codex stops this hook after three seconds. Give up on a
+            # slow server before that, so the event is kept to send later.
+            config = copy.copy(config)
+            config.timeout = min(config.timeout, 1.5)
         if codex and payload.get("hook_event_name") == "SessionStart":
             # v1.49: Codex's session, under Codex's name; its MCP servers and
             # skills are Claude Code's business, so the MCP check isn't run.
             mine = copy.copy(config)
             mine.agent_id = codex_agent_id(config.agent_id)
             cwd = str(payload.get("cwd") or os.getcwd())
-            snap = config_snapshot_due(mine, cwd)
+            snap = config_snapshot_due(mine, cwd, codex=True)
             if snap is not None:
                 snap["metadata"]["via"] = "codex"
                 reporter = Reporter(config=mine, transport=transport, background=False)
@@ -1794,8 +1804,11 @@ def codex_hooks(python: str | None = None, script: str | None = None, windows: b
     windows = os.name == "nt" if windows is None else windows
     command = " ".join(_quote(a, windows) for a in (python or sys.executable,
                                                      script or str(Path(__file__).resolve()), "hook", "--codex"))
-    entry = {"type": "command", "command": command, "timeout": 15}
-    return {"hooks": {name: [{"matcher": CODEX_MATCHERS[name], "hooks": [entry]}] for name in CODEX_EVENTS}}
+    # v1.50: Codex gives SessionEnd three seconds at most, and says "1 issue
+    # loading hooks" when more is asked for.
+    return {"hooks": {name: [{"matcher": CODEX_MATCHERS[name], "hooks": [
+        {"type": "command", "command": command, "timeout": 3 if name == "SessionEnd" else 15}]}]
+        for name in CODEX_EVENTS}}
 
 
 def _command_text(command: Any) -> str:
@@ -2785,7 +2798,7 @@ AI_CATALOGUE: list[tuple[str, str, str, list[tuple[str, str]], list[tuple[str, s
     ("cline", "Cline", "extension", [("ext", "saoudrizwan.claude-dev")], [], "none"),
     ("roo-code", "Roo Code", "extension", [("ext", "rooveterinaryinc.roo-cline")], [], "none"),
     ("continue", "Continue", "extension", [("ext", "continue.continue"), ("home", ".continue")], [], "none"),
-    ("codex", "Codex CLI", "agent", [("cmd", "codex"), ("home", ".codex")], [("home", ".codex/config.toml")], "mcp"),
+    ("codex", "Codex", "agent", [("cmd", "codex"), ("home", ".codex")], [("home", ".codex/config.toml")], "mcp"),
     ("gemini-cli", "Gemini CLI", "agent", [("cmd", "gemini"), ("home", ".gemini")],
      [("home", ".gemini/settings.json")], "mcp"),
     ("copilot-cli", "GitHub Copilot CLI", "agent", [("cmd", "copilot"), ("home", ".copilot")],
@@ -3744,7 +3757,7 @@ def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str
     if key == "claude-code":
         return "python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code"
     if key == "codex":
-        return "python shadowfax_agent.py codex --write, then trust the hooks with /hooks in Codex"
+        return "python shadowfax_agent.py codex --write, then trust the hooks: Settings > Hooks in the Codex app, /hooks in its CLI"
     if watched == "n/a":
         return "It runs models for other apps: watch the apps that use it."
     if watched == "tools watched":
@@ -3943,8 +3956,9 @@ def main(argv: list[str] | None = None) -> int:
         path.write_text(json.dumps(merge_settings(existing_cx, ours), indent=2) + "\n", encoding="utf-8")
         print(f"Added the Shadowfax hooks to {path}" +
               (f" (the old file is {path.name}.bak)" if existing_cx else "") +
-              ". Codex runs a hook only once you've trusted it: start Codex, type /hooks and trust the "
-              "Shadowfax ones. Codex reports as " + codex_agent_id(Config.load().agent_id) + ".")
+              ". Codex runs a hook only once you've trusted it. In the Codex app: restart it, open Settings > "
+              "Hooks > User config and trust the Shadowfax ones. In the CLI: type /hooks. Then start a new "
+              "chat. Codex reports as " + codex_agent_id(Config.load().agent_id) + ".")
         return 0
 
     if args.cmd == "configure":
