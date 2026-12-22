@@ -601,6 +601,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       steps for trusting hooks, its three second limit, Codex's settings on
       its page, and new agents named above the table.
 - [x] Sora as the dashboard's typeface (`v1.51.0`), picked from ten.
+- [x] Field test round 8 (`v1.52.0`): disguised commands, attacks over
+      several calls, and three ways to blind Shadowfax closed.
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

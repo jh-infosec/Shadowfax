@@ -237,7 +237,7 @@ def _jsonc(text: str) -> Any:
     s = re.sub(r",(\s*[}\]])", r"\1", s)
     try:
         return json.loads(s)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -350,7 +350,7 @@ def settings_findings(text: str, sizes: dict[str, int] | None = None,
     names), the way AI-Hulud's planted settings run its loader."""
     try:
         data = json.loads(text or "")
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     if not isinstance(data, dict):
         return []

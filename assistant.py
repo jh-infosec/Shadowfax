@@ -718,13 +718,13 @@ def _parse_json_object(text: str) -> dict[str, Any]:
     try:
         obj = json.loads(text)
         return obj if isinstance(obj, dict) else {}
-    except ValueError:
+    except (ValueError, RecursionError):
         m = re.search(r"\{.*\}", text, re.DOTALL)
         if m:
             try:
                 obj = json.loads(m.group(0))
                 return obj if isinstance(obj, dict) else {}
-            except ValueError:
+            except (ValueError, RecursionError):
                 return {}
         return {}
 

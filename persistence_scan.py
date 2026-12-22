@@ -142,7 +142,7 @@ _INTO_PROFILE = re.compile(rf"(?:>>?\s*['\"]?(?:{_PROFILE_FILE})|\btee\b(?:\s+-a
 # Reading, listing, checking: never a finding.
 _READ_ONLY = re.compile(r"^\s*(?:sudo\s+)?(?:cat|less|more|head|tail|grep|rg|ls|stat|wc|file|diff|bat|"
                         r"Get-Content|Select-String|type)\b", re.I)
-_SUDOERS = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]*?)\s*['\"]?/etc/sudoers(?:\.d/\S*)?"
+_SUDOERS = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]{0,600}?)\s*['\"]?/etc/sudoers(?:\.d/\S*)?"
                       r"|\bvisudo\b[^\n]*\s-f\b", re.I)
 _CONTAINER = re.compile(r"\b(?:docker|podman|nerdctl)\s+(?:container\s+)?(?:run|create)\b", re.I)
 _PRIVILEGED = re.compile(r"--privileged\b|--pid[= ]host\b|--cap-add[= ](?:ALL|SYS_ADMIN)\b", re.I)
@@ -283,7 +283,7 @@ _PROFILE_PATH = re.compile(r"(?:^|/)\.(?:bashrc|bash_profile|bash_login|profile|
 # one to steal credentials from everything Python touched.
 _PTH_PATH = re.compile(r"(?:^|/)(?:site|dist)-packages/(?:[^/]+\.pth|(?:site|user)customize\.py)$", re.I)
 _PTH_INTO = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install|Copy-Item|Set-Content|Add-Content|Out-File)\b"
-                       r"[^\n]*?)\s*['\"]?[^\s'\"|;&]*(?:site|dist)-packages[/\\](?:[^\s'\"|;&/\\]+\.pth|"
+                       r"[^\n]{0,600}?)\s*['\"]?[^\s'\"|;&]{0,300}(?:site|dist)-packages[/\\](?:[^\s'\"|;&/\\]+\.pth|"
                        r"(?:site|user)customize\.py)\b"
                        # v1.47 evasion round: the folder asked of Python, or the file written by Python.
                        r"|(?:>>?|\btee\b(?:\s+-a)?)\s*['\"]?\$\([^\n]*?(?:getsitepackages|getusersitepackages|USER_SITE|"

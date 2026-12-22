@@ -75,7 +75,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.51.0"
+VERSION = "1.52.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -779,9 +779,9 @@ def _full_scan(conn: sqlite3.Connection, actor_id: str, policy: dict[str, Any],
                index: intel.Index, key: tuple) -> dict[str, Any]:
     events = db.get_events_for_actor(conn, actor_id)
     alerts: list[dict[str, Any]] = []
-    scan = detectors.start_scan(actor_id, policy, index, alerts) if events else None
-    for e in events:
-        scan.send(e)
+    scan = None
+    if events:
+        scan, alerts = detectors.full_scan(actor_id, events, policy, index)
     last = events[-1] if events else None
     last_id = max((e["id"] for e in events), default=0)
     return {"key": key, "scan": scan, "alerts": alerts, "last_id": last_id, "stored": None,

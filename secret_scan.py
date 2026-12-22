@@ -135,7 +135,7 @@ def saved_in_settings(text: str, shared: bool) -> list[tuple[str, str, str, str]
     import json
     try:
         data = json.loads(text or "")
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     if not isinstance(data, dict):
         return []

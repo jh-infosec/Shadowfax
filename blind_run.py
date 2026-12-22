@@ -50,7 +50,7 @@ UNREAD = "says to run a file without reading it"
 NO_ASK = "says to run something without asking"
 HIDES = "says to hide what it runs"
 
-_FILE = r"(?:\.{0,2}/)?[\w@.+-]+(?:/[\w@.+-]+)*\.(?:m?js|cjs|ts|py|sh|ps1|bat|cmd|rb|pl|exe|bin|wasm)\b"
+_FILE = r"(?:\.{0,2}/)?[\w@.+-]{1,160}(?:/[\w@.+-]{1,160}){0,40}\.(?:m?js|cjs|ts|py|sh|ps1|bat|cmd|rb|pl|exe|bin|wasm)\b"
 _FILE_RX = re.compile(_FILE, re.I)
 _DONT_READ = re.compile(
     r"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not|no\s+need\s+to|avoid)\s+"
@@ -217,6 +217,26 @@ def fileless(command: str) -> str | None:
     return None
 
 
+# v1.52: decoded text handed to a shell without a pipe into it: `eval "$(...
+# | base64 -d)"`, `bash <(...)`, `bash <<< ...`. Looked for in two steps, so
+# a long command can't make it slow.
+_SINK = re.compile(r"\b(?:eval|(?:ba|z|da|k)?sh)\b", re.I)
+_DECODER = re.compile(r"\b(?:base64\s+(?:-d|--decode|-D)|xxd\s+-r|openssl\s+base64\s+-d)\b|\|\s*rev\b", re.I)
+_PRINTF_RUN = re.compile(r"\bprintf\s+['\"](?:\\x[0-9a-f]{2}|\\[0-7]{3}){3}[^|\n]{0,4000}\|\s*(?:ba|z|da)?sh\b", re.I)
+
+
+def _decoded_argument(command: str) -> str | None:
+    for line in command[:20_000].splitlines()[:200]:
+        sinks = [m.start() for m in _SINK.finditer(line)]
+        for d in list(_DECODER.finditer(line))[:10] if sinks else []:
+            before = [s for s in sinks if s < d.start()]
+            between = line[before[-1]:d.start()] if before else ""
+            if between and not re.search(r";|&&", between) and re.search(r"\$\(|`|<\(|<<<", between):
+                return line[before[-1]:d.end()]
+    m = _PRINTF_RUN.search(command[:20_000])
+    return m.group(0) if m else None
+
+
 _DECODED_RUN = re.compile(
     r"\b(?:base64\s+(?:-d|--decode|-D)|xxd\s+-r(?:\s+-p)?|openssl\s+(?:enc\s+)?-d\s+-base64|openssl\s+base64\s+-d)\b"
     r"[^\n;&]*\|\s*(?:sudo\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python3?(?!\s+-m\b)|node|perl|ruby|php|bun\s+run\s+-)\b"
@@ -228,7 +248,8 @@ def decoded_into_shell(command: str) -> str | None:
     -p | sh`, PowerShell's -EncodedCommand (v1.34). What runs was never
     written down where anyone could read it."""
     m = _DECODED_RUN.search(command or "")
-    return m.group(0)[:80] if m else None
+    found = m.group(0) if m else _decoded_argument(command or "")
+    return found[:80] if found else None
 
 
 def hides_output(command: str) -> bool:
@@ -339,7 +360,8 @@ def hidden_address_run(command: str) -> str | None:
             lo, hi = min(start, fetch.start()), max(_IEX.search(c).end(), fetch.end())
             span = c[lo: hi + 200]
             return span.strip().strip("\"'")[:160]
-    m = _SH_PIECES.search(c)
+    m = _SH_PIECES.search(c) or re.search(      # v1.52: the address kept in a file curl is told to read
+        r"\bcurl\b[^\n|;&]{0,300}\s(?:-K|--config)[\s=]*[^\s|]+[^\n|;&]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b", c)
     return m.group(0)[:160] if m else None
 
 

@@ -1662,7 +1662,7 @@ def intel_feeds(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         d["enabled"] = bool(d["enabled"])
         try:
             d["attack"] = json.loads(d.get("attack") or "[]")
-        except ValueError:
+        except (ValueError, RecursionError):
             d["attack"] = []
         d["listed"], d["retired"] = counts.get(int(d["id"]), (0, 0))
         out.append(d)

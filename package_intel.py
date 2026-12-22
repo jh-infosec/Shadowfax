@@ -64,11 +64,14 @@ MANIFESTS = re.compile(r"(?:^|[/\\])(?:requirements[^/\\]*\.txt|pyproject\.toml|
 
 
 def _versions(text: str, name: str, ecosystem: str) -> list[str | None]:
-    sep = r"(?:@|:\s*\"[~^=]?)" if ecosystem == "npm" else r"(?:==|===|\s*=\s*\"?=?=?|@)"
+    sep = r"(?:@|:\s*\"[~^=]?)" if ecosystem == "npm" else r"(?:\s*===?\s*|\s*=\s*\"?=?=?|@)"
     out: list[str | None] = []
     pattern = re.escape(name) if ecosystem == "npm" else re.sub(r"\\?[-_.]", "[-_.]", name)
     for m in re.finditer(r"(?<![\w@/.-])" + pattern + rf"(?:\"?{sep}([\w.+-]+))?(?![\w/-])", text, re.I):
         out.append(m.group(1))
+    if ecosystem == "pypi":      # v1.52: a wheel or an archive by its address
+        out += [m.group(1) for m in re.finditer(r"(?:^|[/\\\s'\"])" + pattern + r"-(\d[\w.+!]*?)(?:-[\w.]+-[\w.]+-[\w.]+\.whl|"
+                                                r"\.tar\.gz|\.zip)\b", text, re.I)]
     return out
 
 

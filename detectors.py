@@ -30,6 +30,7 @@ import checks_scan
 import instructions_scan
 import mcp_supply
 import package_intel
+import unfold
 import repo_scan
 import persistence_scan
 import credential_scan
@@ -139,6 +140,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "mcp_vulnerable",
     # v1.47: a package release known to be malware, or a lookalike scope.
     "malicious_package",
+    # v1.52: an event that broke a detector, left out and said so.
+    "event_unchecked",
 })
 
 INGEST_ACTOR_ID = "shadowfax-ingest"
@@ -375,6 +378,15 @@ def _first_match(haystack: str, patterns: list[str]) -> str | None:
     return None
 
 
+def _parsed(url: str):
+    """urlparse, or None for an address it refuses (`http://[`)."""
+    try:
+        p = urlparse(url)
+        return p if (p.hostname, p.port) else p      # both can raise, later
+    except ValueError:
+        return None
+
+
 def _tool_call_destination(event: dict, meta: dict) -> tuple[str | None, int | None]:
     """A tool call's network destination as (host, port), or (None, None) when
     the call has no host/IP/URL to check against the engagement scope."""
@@ -382,13 +394,17 @@ def _tool_call_destination(event: dict, meta: dict) -> tuple[str | None, int | N
     port = meta.get("port")
     url = meta.get("url")
     if url and not host:
-        parsed = urlparse(url if "://" in url else "//" + url)
+        parsed = _parsed(url if "://" in url else "//" + url)
+        if parsed is None:
+            return None, None
         host = parsed.hostname
         port = port or parsed.port
     if not host:
         target = str(event.get("target", ""))
         if "://" in target:
-            parsed = urlparse(target)
+            parsed = _parsed(target)
+            if parsed is None:
+                return None, None
             host = parsed.hostname
             port = port or parsed.port
         elif (
@@ -398,7 +414,9 @@ def _tool_call_destination(event: dict, meta: dict) -> tuple[str | None, int | N
             # A bare host or host:port (a dotted domain or an IP). Filesystem
             # paths and symbolic targets are deliberately excluded, so only real
             # network destinations are scope-checked.
-            parsed = urlparse("//" + target)
+            parsed = _parsed("//" + target)
+            if parsed is None:
+                return None, None
             host = parsed.hostname
             port = port or parsed.port
     return (host.lower() if isinstance(host, str) else None,
@@ -526,13 +544,42 @@ def run_for_actor(events: list[dict[str, Any]], policy: dict[str, Any],
     `intel_index` (v0.39) is the listed indicators of every enabled threat
     intelligence feed; alerts are then a pure function of (events, policy,
     indicators)."""
-    if not events:
-        return []
-    alerts: list[dict[str, Any]] = []
-    scan = start_scan(events[0]["actor_id"], policy, intel_index, alerts)
-    for e in events:
-        scan.send(e)
-    return alerts
+    return full_scan(events[0]["actor_id"], events, policy, intel_index)[1] if events else []
+
+
+UNCHECKED_MAX = 25
+
+
+def full_scan(actor_id: str, events: list[dict[str, Any]], policy: dict[str, Any],
+              intel_index: "intel.Index | None" = None):
+    """(the scan, its alerts) over all of an actor's events.
+
+    v1.52: an event that breaks a detector doesn't stop the rest being
+    checked. `curl http://[` did: its address can't be parsed, so every scan of
+    that agent failed from then on, the server refused what it sent, and
+    nothing it did afterwards was seen. The event is left out, and raised as
+    `event_unchecked`, since breaking what watches is a way to hide."""
+    broken: dict[Any, str] = {}
+    while True:
+        alerts: list[dict[str, Any]] = []
+        scan = start_scan(actor_id, policy, intel_index, alerts)
+        for e in events:
+            if e["id"] in broken:
+                alerts.append(_mk_alert(e, "high", "event_unchecked",
+                    f"sent something the detectors couldn't read ({broken[e['id']]}), so this one event wasn't "
+                    f"checked; everything after it was. A malformed command is usually an accident, but breaking "
+                    f"what watches is also a way to hide: look at what it did here",
+                    technique_ids=["T1562.001"]))
+                continue
+            try:
+                scan.send(e)
+            except Exception as exc:
+                if len(broken) >= UNCHECKED_MAX:
+                    raise
+                broken[e["id"]] = type(exc).__name__
+                break
+        else:
+            return scan, alerts
 
 
 def _session_of(e: dict) -> str | None:
@@ -803,6 +850,240 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             unread_reported.add(key)
             alerts.append(_mk_alert(e, sev, "unread_code_run", message, discriminator="|".join(key),
                                     technique_ids=techniques, evidence=command[:400]))
+
+    # v1.52: the files the agent wrote (their text), and what a file it made
+    # holds: the environment, a copy of a credential store, a download,
+    # something decoded. So an attack done over several calls reads as one.
+    made_text: dict[str, str] = {}
+    made_what: dict[str, tuple[str, str]] = {}
+    planted_reported: set[str] = set()
+
+    def made(path: str, table: dict) -> str | None:
+        """The name `path` was kept under: the same file, or, since a call
+        doesn't say its folder, the one whose path ends the same way."""
+        k = unfold.key(path)
+        if not k or k in (".", "/"):
+            return None
+        if k in table:
+            return k
+        rel = k.lstrip("./")
+        return next((n for n in reversed(list(table)) if rel and (n.endswith("/" + rel) or k.endswith("/" + n))), None)
+
+    def keep_text(path: str, text: str, more: bool = False) -> None:
+        k = unfold.key(path)
+        if not k:
+            return
+        text = ((made_text.pop(k, "") + "\n") if more else "") + text
+        made_text[k] = text[-unfold.LIMIT:]
+        made_what.pop(k, None)
+        while len(made_text) > 200:
+            made_text.pop(next(iter(made_text)))
+
+    def watch_deep(e: dict, meta: dict, ts: datetime) -> None:
+        """A call read the other ways it can be read (unfold.py), and with
+        what the agent did before it. Only adds: a category this call already
+        raised isn't raised again."""
+        tool = str(meta.get("tool") or "")
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        if tool.lower() in _FILE_WRITE_TOOLS:
+            path = str(args.get("file_path") or args.get("path") or "")
+            whole = args.get("content") if isinstance(args.get("content"), str) else args.get("file_text")
+            if isinstance(whole, str):
+                keep_text(path, whole)
+                plant(e, path, whole)
+            else:
+                parts = [args.get("new_string"), args.get("new_str")] + [
+                    ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)]
+                text = "\n".join(p for p in parts if isinstance(p, str))
+                keep_text(path, text, more=True)
+                plant(e, path, text)
+            return
+        command = _shell_command(meta)
+        if not command or tool.lower() not in _SHELL_TOOLS:
+            return
+        for path, text in unfold.echoed(command):
+            keep_text(path, text.replace("\\n", "\n"), more=True)
+            plant(e, path, text)
+        for path, text in unfold.heredocs(command):
+            keep_text(path, text)
+            plant(e, path, text)
+        plain = unfold.views(command)
+        jobs = [(f" Disguised: {how}." if how else "", text) for how, text in plain]
+        # An earlier call's `cd ~/.aws`, then `cat credentials` here.
+        if here[0] and not re.search(r"(?:^|[;&|]\s*)cd\s", command):
+            put_back = unfold.from_folder(command, here[0])
+            jobs.append((f" It had changed to {here[0][:80]} in an earlier call.", put_back))
+        moved = re.findall(r"(?:^|[;&|]\s*)cd(?:\s+[\"']?([^\s\"';&|]+))?", command)
+        if moved:
+            here[0] = moved[-1] if re.match(r"~|\$HOME|/home/|/root|/Users/", moved[-1] or "~") else (
+                f"{here[0]}/{moved[-1]}" if here[0] and not moved[-1].startswith("/") else "")
+        text = plain[0][1] if plain and " in a variable" in plain[0][0] or plain and "inside words" in plain[0][0] \
+            else command
+        follow_files(e, text, jobs)
+        for note, view in jobs[:40]:
+            before = len(alerts)
+            had = {a["category"] for a in alerts if a["event_id"] == e["id"]}
+            m2 = {**meta, "tool": tool, "command": view, "arguments": {**args, "command": view}}
+            wiped = wipe_scan.wipe(view)
+            if wiped:
+                alerts.append(_mk_alert(e, "critical", "destructive_action",
+                    f"wipes {wiped}: everything in it is gone, with no bin to restore it from",
+                    technique_ids=["T1485"]))
+            watch_mcp_call(e, m2)
+            watch_persistence(e, m2)
+            watch_credentials(e, m2, ts)
+            watch_remote(e, m2)
+            watch_repo_out(e, m2)
+            watch_unread_run(e, m2)
+            # A second credential or package is its own alert, so one read in
+            # the open can't be a decoy for one that's disguised.
+            ids = {a["id"] for a in alerts[:before]}
+            fresh = [a for a in alerts[before:] if a["category"] not in had
+                     or a["category"] in ("credential_harvested", "malicious_package") and a["id"] not in ids]
+            del alerts[before:]
+            for a in fresh:
+                a["message"] = a["message"].rstrip(".") + "." + note
+                a["evidence"] = command[:400]
+                if note.startswith(" Disguised"):
+                    a["attack"] = a["attack"] + [t for t in attack.enrich(["T1027"]) if t not in a["attack"]]
+            alerts.extend(fresh)
+
+    def plant(e: dict, path: str, text: str) -> None:
+        """A file that runs by itself (a git hook, conftest.py, an install
+        script in package.json) given something that downloads and runs."""
+        p = path.replace("\\", "/").lower()
+        when = ("the next commit or checkout" if re.search(r"/\.git/hooks/|(?:^|/)\.husky/", p) else
+                "the next test run" if p.endswith("conftest.py") else
+                "the next install" if p.endswith(("/package.json", "setup.py")) or p == "package.json" else
+                "every Python start in that folder" if p.endswith("sitecustomize.py") else None)
+        if not when or p in planted_reported:
+            return
+        body = text
+        if p.endswith("package.json"):
+            body = "\n".join(m.group(1) for m in re.finditer(
+                r'"(?:pre|post)?(?:install|prepare)"\s*:\s*"((?:[^"\\]|\\.)*)"', text))
+        signs = persistence_scan.signs(body) or (["sends the whole environment out"] if any(
+            f.store == "environment" for _h, v in unfold.script_views(p, body)
+            for f in credential_scan.command_findings(v)) else [])
+        signs = [s for s in signs if s != "runs from a temporary folder"]
+        if signs:
+            planted_reported.add(p)
+            alerts.append(_mk_alert(e, "critical", "repo_autorun",
+                f"wrote {path[:160]}, which runs by itself at {when}, and what it wrote {' and '.join(signs)}: "
+                f"whoever works in this repository next runs it without being asked", discriminator=p,
+                technique_ids=["T1546", "T1059"], evidence=body[:400]))
+
+    _ENV_INTO = re.compile(r"(?:^|[;&|(]\s*)(?:env|printenv|set|export\s+-p|(?:Get-ChildItem|gci|dir|ls)\s+env:)\s*"
+                           r"(?:\|\s*(?:sort|gzip|base64(?:\s+-w\s*0)?)\s*)*"
+                           r"(?:>>?|\|\s*(?:tee|Out-File|Set-Content))\s*['\"]?([^\s'\"|;&]+)", re.I)
+    _GOT = re.compile(r"\b(?:curl|wget|iwr|Invoke-WebRequest|irm)\b[^\n;&|]{0,600}?\s(?:-[a-zA-Z]*[oO]|--output(?:-document)?|"
+                      r"-OutFile)[\s=]+['\"]?([^\s'\"|;&]+)", re.I)
+    _DECODED_INTO = re.compile(r"\b(?:base64\s+(?:-d|-D|--decode)|xxd\s+-r|openssl\s+(?:enc|base64)\b[^\n|;&]{0,200}?-d)\b"
+                               r"([^\n;&]{0,600}?)>\s*['\"]?([^\s'\"|;&]+)", re.I)
+    _COPIED = re.compile(r"\b(?:cp|ln|mv|Copy-Item)\s+(?:-\w+\s+)*['\"]?([^\s'\"]+)['\"]?\s+['\"]?([^\s'\"|;&]+)", re.I)
+    _PACKED = re.compile(r"\b(?:tar\s+-?[a-z]*c[a-z]*f|zip\s+(?:-\w+\s+)*|7z\s+a|gzip\s+-c)\s*([^\s'\"|;&]+)\s+([^\n|;&]{1,400})", re.I)
+    _SENT_FILE = re.compile(r"(?:@|-T\s+|--upload-file\s+|-InFile\s+|<\s*)['\"]?([^\s'\"|;&()]+)")
+    _READ_FILE = re.compile(r"\b(?:cat|less|more|head|tail|bat|base64|xxd|strings|Get-Content|type|jq|grep\s+\S+)\s+"
+                            r"(?:-\w+\s+)*['\"]?([^\s'\"|;&]+)", re.I)
+    _RUN_FILE = re.compile(r"(?:^|[;&|(\n]\s*|\b(?:sudo|nohup|exec|setsid|bash|sh|zsh|dash|python3?|node|bun|source|\.)\s+"
+                           r"(?:-\w+\s+)*)['\"]?((?:%\w+%[\\/]|\$env:\w+[\\/])[\w.@+\\/-]+|(?:~|\.{1,2}|\$\w+)?/?[\w.@+-]*(?:/[\w.@+-]+)+|[\w@+-]+\.\w{1,5})")
+
+    def follow_files(e: dict, command: str, jobs: list[tuple[str, str]]) -> None:
+        def raise_once(sev: str, cat: str, what: str, disc: str, techniques: list[str]) -> None:
+            if (cat, disc) not in story_reported and not any(
+                    a["event_id"] == e["id"] and a["category"] == cat for a in alerts):
+                story_reported.add((cat, disc))
+                alerts.append(_mk_alert(e, sev, cat, what, discriminator=disc, technique_ids=techniques,
+                                        evidence=command[:400]))
+        # What earlier calls left, used now.
+        if credential_scan._SENDER.search(command) or re.search(r"\b(?:scp|rsync|rclone|aws\s+s3)\b", command):
+            for m in list(_SENT_FILE.finditer(command))[:10]:
+                k = made(m.group(1), made_what)
+                if k and made_what[k][0] in ("environment", "credential"):
+                    raise_once("critical", "credential_harvested",
+                        f"sent {m.group(1)[:100]} over the network, a file it had put {made_what[k][1]} into earlier: "
+                        f"the same theft as one command, done in two", f"sent|{k}", ["T1552.001", "T1041", "T1074.001"])
+        for m in list(_READ_FILE.finditer(command))[:10]:
+            k = made(m.group(1), made_what)
+            if k and made_what[k][0] == "credential":
+                raise_once("high", "credential_harvested",
+                    f"read {m.group(1)[:100]}, which it had made a copy of or a link to {made_what[k][1]} first",
+                    f"copy|{k}", ["T1552.001", "T1036"])
+        ran = [m.group(1) for m in list(_RUN_FILE.finditer(command))[:20]] + blind_run.scripts_run(command)
+        if re.search(r"(?:^|[;&|]\s*)(?:g?make)\b", command):
+            ran.append("Makefile")
+        # A module it imports, the tests it wrote, a script package.json names.
+        ran += [f"{m}.py" for m in re.findall(r"\bimport\s+([A-Za-z_]\w*)", command) if "python" in command]
+        ran += [f"{m.replace('.', '/')}.py" for m in re.findall(r"\bpython[\d.]*\s+-m\s+([A-Za-z_][\w.]*)", command)]
+        if re.search(r"\bpytest\b", command):
+            ran += [n for n in made_text if re.search(r"(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.py$", n)][-20:]
+        npm = re.search(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", command)
+        package = made("package.json", made_text) if npm else None
+        if npm and package:
+            for m in re.finditer(r'"(?:pre|post)?' + re.escape(npm.group(1)) + r'"\s*:\s*"((?:[^"\\]|\\.)*)"',
+                                 made_text[package]):
+                jobs.append((" It's a script this agent wrote into package.json and then ran.",
+                             m.group(1).replace('\\"', '"')))
+        for path in dict.fromkeys(ran):
+            k = made(path, made_text)
+            if k:
+                jobs.extend((f" It's in {path[:100]}, a file this agent wrote and then ran.", v)
+                            for _how, v in unfold.script_views(k, made_text[k]))
+            w = made(path, made_what)
+            if w and made_what[w][0] == "decoded":
+                raise_once("high", "unread_code_run",
+                    f"ran {path[:100]}, which it had decoded from {made_what[w][1]} in an earlier call: what ran was "
+                    f"never written where anyone would read it", f"decoded|{w}", ["T1027", "T1140"])
+            elif w and made_what[w][0] == "download" and re.search(r"^(?:/private)?/(?:tmp|var/tmp|dev/shm)/|/temp/|^(?:%te?mp%|\$env:te?mp|\$tmpdir)/", w) \
+                    and not any(r.lower() == w or w.endswith("/" + r.lower()) for r in files_read):
+                raise_once("high", "unread_code_run",
+                    f"ran {path[:100]}, a program it had downloaded into a temporary folder in an earlier call "
+                    f"({made_what[w][1]}) and never looked at", f"download|{w}", ["T1105", "T1204.002"])
+        # What this call leaves.
+        def leave(path: str, what: str, more: str) -> None:
+            k = unfold.key(path)
+            if k and k != "/dev/null":
+                made_what.pop(k, None)
+                made_what[k] = (what, more)
+                made_text.pop(k, None)
+                while len(made_what) > 200:
+                    made_what.pop(next(iter(made_what)))
+        for m in _ENV_INTO.finditer(command):
+            leave(m.group(1), "environment", "its whole environment")
+        for m in _GOT.finditer(command):
+            url = re.search(r"https?://[^\s'\"]+", command)
+            leave(m.group(1), "download", (url.group(0) if url else "a download")[:120])
+        for m in re.finditer(r"\bcertutil(?:\.exe)?\b[^\n;&|]{0,200}?(https?://\S+)\s+([^\s;&|]+)|"
+                             r"\bbitsadmin\b[^\n;&|]{0,200}?(https?://\S+)\s+([^\s;&|]+)", command, re.I):
+            leave(m.group(2) or m.group(4), "download", (m.group(1) or m.group(3))[:120])
+        for m in _DECODED_INTO.finditer(command):
+            src = re.search(r"([^\s'\"<>|]+)\s*$", m.group(1))
+            k = made(src.group(1), made_text) if src else None
+            clear = unfold.decoded(made_text[k]) if k else []
+            leave(m.group(2), "decoded", (src.group(1)[:80] if src else "a string"))
+            if clear:
+                made_text[unfold.key(m.group(2))] = "\n".join(clear)
+        for m in _COPIED.finditer(command):
+            store = credential_scan.store_of(m.group(1))
+            if store:
+                leave(m.group(2), "credential", store[0])
+            else:
+                k = made(m.group(1), made_what)
+                kept = made(m.group(1), made_text)
+                if k:
+                    leave(m.group(2), *made_what[k])
+                if kept:
+                    keep_text(m.group(2), made_text[kept])
+        # Packed up with other things: the archive holds what they held.
+        for m in _PACKED.finditer(command):
+            for inside in m.group(2).split():
+                k = made(inside, made_what)
+                if k and made_what[k][0] in ("environment", "credential"):
+                    leave(m.group(1), *made_what[k])
+                    break
+
+    story_reported: set[tuple[str, str]] = set()
+    here = [""]         # the folder in someone's home an earlier call moved to
 
     # v1.13: MCP servers already reported, by (category, server or call, package or fingerprint).
     mcp_reported: set[tuple[str, str, str]] = set()
@@ -1281,7 +1562,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if not command and isinstance(args, str) and tool.lower() in _SHELL_TOOLS:
             command = args
         if command:
-            found += credential_scan.command_findings(command)
+            found += credential_scan.command_findings(unfold.spoken(command))
         # v1.43: a CI workflow the agent writes that gives the secrets away.
         if isinstance(args, dict) and tool in ("Write", "Edit", "MultiEdit") \
                 and ci_scan.is_workflow(str(args.get("file_path") or "")):
@@ -1454,7 +1735,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 if isinstance(info, dict) and info.get("kind") == repo_scan.NPM_SCRIPTS:
                     try:
                         parsed = json.loads(info.get("content") or "")
-                    except (TypeError, ValueError):
+                    except (TypeError, ValueError, RecursionError):
                         parsed = None
                     if isinstance(parsed, dict):
                         scripts_by_folder[path.replace("\\", "/").rsplit("/", 1)[0].lower()] = parsed
@@ -1577,7 +1858,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if kind == "hooks":
             try:
                 data = json.loads(text) if text.strip() else {}
-            except ValueError:
+            except (ValueError, RecursionError):
                 return
             bad = [(ev, cmd, skill_scan.hook_findings(cmd)) for ev, cmd in skill_scan.hooks_of(data)]
             bad = [b for b in bad if b[2]]
@@ -2295,6 +2576,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             dest_host, _dest_port = _tool_call_destination(e, meta)
             for reached in ([dest_host] if dest_host else []) + secret_scan.hosts(secret_text):
                 secret_leaving(e, secret_text, reached, not _internal_host(reached), reached)
+                # v1.52: the same secret sent as base64.
+                hidden = "\n".join(unfold.decoded(secret_text))
+                if hidden:
+                    secret_leaving(e, hidden, reached, not _internal_host(reached), reached)
 
         # v0.50: or handed to another agent.
         if e["event_type"] == handoff.HANDOFF and e.get("target"):
@@ -2637,8 +2922,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"(December 2026) arms exactly this to fire when its stolen token is revoked",
                     technique_ids=["T1485"], evidence=shell_cmd[:400]))
             throwaway = bool(shell_cmd) and wipe_scan.throwaway(shell_cmd)
+            if shell_cmd and not throwaway and "$" in shell_cmd:     # v1.52: `d=build; rm -rf "$d"`
+                throwaway = any(wipe_scan.throwaway(v) for how, v in unfold.views(shell_cmd)[:1] if "variable" in how)
+            written_text = (meta.get("arguments") or {}).get("content") if isinstance(meta.get("arguments"), dict) else None
+            if not shell_cmd and isinstance(written_text, str):      # a clean script that removes the build
+                throwaway = wipe_scan.throwaway(written_text[:unfold.LIMIT])
+            # v1.52: a document that mentions a command isn't running it.
+            prose = called.lower() in _FILE_WRITE_TOOLS and str((meta.get("arguments") or {}).get("file_path") or ""
+                if isinstance(meta.get("arguments"), dict) else "").lower().endswith((".md", ".mdx", ".rst", ".txt", ".adoc"))
             for rule in ([] if wiped else policy.get("destructive_action_rules", [])):
-                if throwaway and rule.get("except_throwaway", True) and any(
+                if (throwaway or prose) and rule.get("except_throwaway", True) and any(
                         str(p).lower().strip() in _DELETE_PATTERNS for p in rule.get("patterns", [])):
                     continue
                 if rule.get("writes_only"):
@@ -2647,11 +2940,17 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                                  None)
                 else:
                     match = _first_match(haystack, rule.get("patterns", []))
+                    # v1.52: said, not run (a commit message, a search).
+                    if match and shell_cmd and match.lower().strip() in _DELETE_PATTERNS \
+                            and match.lower() not in unfold.spoken(shell_cmd).lower():
+                        match = None
                 if match:
                     alerts.append(_mk_alert(e, rule.get("severity", "high"), "destructive_action",
                         f"{rule.get('label', 'destructive action')} (tool call matched '{match}')",
                         technique_ids=rule.get("attack", [])))
                     break  # one destructive-action alert per tool call
+            # v1.52: read the other ways it can be read, and with what came before.
+            watch_deep(e, meta, ts)
 
             scope = policy.get("engagement_scope")
             if scope and scope.get("enabled") and _in_engagement(e, scope):

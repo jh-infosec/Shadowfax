@@ -160,7 +160,7 @@ def deny_rules(settings_text: str) -> list[str]:
     import json
     try:
         data = json.loads(settings_text or "")
-    except ValueError:
+    except (ValueError, RecursionError):
         return []
     perms = data.get("permissions") if isinstance(data, dict) and isinstance(data.get("permissions"), dict) else {}
     return [r for r in perms.get("deny") or [] if isinstance(r, str)]

@@ -1257,6 +1257,23 @@ or to a catch-all host, one printed into the log, or secrets handed to a
 `deploy-pipeline-action` (AI-Hulud's). An Authorization header to an API and
 `env: NAME: ${{ secrets.X }}` are ordinary. Reported as `credential_harvested`.
 
+#### unfold.py
+
+The other ways to read a command (v1.52). Pure. `views(command)` undoes a
+disguise step by step (carets, backticks, `[char]` and `$'\x..'` codes,
+`$IFS`, variables, quotes and backslashes inside words, long paths,
+wildcards over a list of credential files, a leading `cd`), and adds what
+base64 decodes to when something runs it and what inline code does (`_code`).
+`script_views(path, text)` does the same for a script; `heredocs`, `echoed`
+and `spoken` (a command without what it only says) are helpers. In
+`detectors`, `watch_deep` runs each view through the command detectors and
+keeps only categories the call hasn't already raised; `follow_files` keeps
+`made_text` (files the agent wrote) and `made_what` (environment, credential,
+download, decoded) for up to 200 files; `plant` judges files that run by
+themselves. `full_scan` leaves out an event that raises, as
+`event_unchecked`, and scans on. Patterns that search from every position
+have bounded gaps: a padded command must not make them quadratic.
+
 #### package_intel.py
 
 Packages an agent shouldn't install (v1.47). `MALICIOUS` maps (ecosystem,
@@ -1725,7 +1742,7 @@ raised on the scenario's last event, so history at the start of a scenario
 can't satisfy it. `--check` fails over `BUDGET` or on any missed attack; CI
 runs it, and `test_api` checks the README's table is `markdown(run())`.
 
-The categories (66 in v1.47) are `detectors.NATIVE_CATEGORIES`; the
+The categories (67 in v1.52) are `detectors.NATIVE_CATEGORIES`; the
 dashboard groups them in families (`CATEGORY_FAMILIES` in `constants.js`,
 checked by `test_api` to hold each exactly once), and
 [Detection](docs/detection.md) describes every one. The first were the

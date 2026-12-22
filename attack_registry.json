@@ -320,6 +320,11 @@
       "tactic": "Persistence",
       "url": "https://attack.mitre.org/techniques/T1546/018/"
     },
+    "T1074.001": {
+      "name": "Data Staged: Local Data Staging",
+      "tactic": "Collection",
+      "url": "https://attack.mitre.org/techniques/T1074/001/"
+    },
     "T1552.005": {
       "name": "Unsecured Credentials: Cloud Instance Metadata API",
       "tactic": "Credential Access",

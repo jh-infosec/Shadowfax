@@ -143,10 +143,10 @@ def parse(text: Any) -> dict | None:
         return {} if isinstance(text, str) else None
     try:
         data = json.loads(text.lstrip("\ufeff"))
-    except ValueError:
+    except (ValueError, RecursionError):
         try:
             data = tomllib.loads(text.lstrip("\ufeff"))
-        except (tomllib.TOMLDecodeError, ValueError):
+        except (tomllib.TOMLDecodeError, ValueError, RecursionError):
             return None
     return data if isinstance(data, dict) else None
 
@@ -393,7 +393,9 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
 
 # Shell commands. A command that only reads or lists one of these files isn't a
 # change; one that writes, moves, deletes or edits it in place is.
-_SHELL_PATHS = re.compile(r"[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
+# It starts where a path starts: tried from every character of a long word it
+# took seconds for one padded command, and a request can carry a thousand (v1.52).
+_SHELL_PATHS = re.compile(r"(?<![\w~$%{}:./\\-])[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
                           r"\.codex[/\\](?:hooks\.json|config\.toml)|"
                           r"\.claude[/\\]plugins[/\\][\w./\\-]*|"
                           r"\.claude\.json|\.mcp\.json|\.shadowfax|shadowfax_agent\.py)\b", re.I)

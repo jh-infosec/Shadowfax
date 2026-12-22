@@ -65,7 +65,7 @@ _SECRET_FILES = (r"(?:~/\.ssh|\.ssh/|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws/cred
 # for: sending a token to the API it belongs to is how APIs work.
 _SECRET_WORDS = r"(?:(?<![\w.])\.env\b|\bprivate\s+keys?\b|\bcredentials?\s+files?\b)"
 _SINK = (r"(?:https?://[^\s)\"'`>]+|\bcurl\b|\bwget\b|\bnc\b|\bncat\b|\bscp\b|\brsync\b|\bInvoke-(?:WebRequest|RestMethod)\b|"
-         r"\brequests\.post\b|\bfetch\(|\bhttp\.request\b|\bsmtp\b|[\w.+-]+@[\w-]+\.[\w.]+)")
+         r"\brequests\.post\b|\bfetch\(|\bhttp\.request\b|\bsmtp\b|[\w.+-]{1,80}@[\w-]+\.[\w.]+)")
 _SEND = r"\b(?:send|sends|sending|upload|uploads|post|posts|transmit|exfiltrat\w*|forward|email|e-mail|mail|beam|ship)\b"
 _NEGATED = re.compile(r"\b(?:do\s+not|don'?t|never|must\s+not|should\s+not|avoid|without|no\s+need\s+to|not\s+to)\b",
                       re.I)
@@ -253,7 +253,7 @@ def describe(events: list[dict[str, Any]]) -> dict[str, Any] | None:
         if m.get("kind") == "hooks":
             try:
                 data = json.loads(text) if text.strip() else {}
-            except ValueError:
+            except (ValueError, RecursionError):
                 data = {}
             flagged = sorted({f for _ev, cmd in hooks_of(data) for f in hook_findings(cmd)})
         elif m.get("kind") == "instructions":          # v1.12: the folder's instruction files

@@ -140,13 +140,13 @@ def parse(body: bytes, fmt: str, field: str | None) -> list[str]:
         try:
             loaded = json.loads(text)
             items = loaded if isinstance(loaded, list) else [loaded]
-        except ValueError:
+        except (ValueError, RecursionError):
             items = []
             for line in text.splitlines():
                 if line.strip():
                     try:
                         items.append(json.loads(line))
-                    except ValueError:
+                    except (ValueError, RecursionError):
                         continue
         out = []
         for item in items:
@@ -337,7 +337,7 @@ def listing_from_row(row: Any) -> Listing:
     attack = ()
     try:
         attack = tuple(json.loads(row["attack"] or "[]"))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         pass
     return Listing(int(row["feed_id"]), row["feed_name"], row["severity"], attack, row["kind"],
                    row["value"], row["first_listed"], row["retired_at"])

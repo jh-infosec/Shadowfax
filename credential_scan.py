@@ -106,6 +106,9 @@ _ENV_STAGE = re.compile(r"^\s*(?:env|printenv(?:\s+\w+)?|set|export\s+-p|declare
                         r"\s*$", re.I)
 _ENV_TO_FILE = re.compile(r"(?:^|[;&|(]\s*)(?:env|printenv|set|export\s+-p|(?:Get-ChildItem|gci|dir|ls)\s+env:)\s*"
                           r"(?:>>?|\|\s*(?:Out-File|Set-Content|tee)(?:\s+-FilePath)?)\s*['\"]?([^\s'\"|;&]+)", re.I)
+_ENV_INLINE = re.compile(r"(?:\$\(|`)\s*(?:env|printenv|export\s+-p)\s*(?:\||\)|`)", re.I)
+_ENV_DNS = re.compile(r"(?:\$\(|`)\s*(?:env|printenv)\b[^\n]{0,400}?\b(?:dig|nslookup|host|ping|Resolve-DnsName)\b", re.I)
+_PROC_SENT = re.compile(r"(?:@|-T\s+|<\s*)['\"]?/proc/(?:self|\d+|\$\w+)/environ\b", re.I)
 _PS_ENV = re.compile(r"\bps\s+(?!-)[a-z]*e[a-z]*\b|\bps\s+-[a-zA-Z]*\s+e\b|\bps\s+-E\b")
 # `powershell -c "..."`, `bash -c '...'`: what's inside is the command.
 _WRAPPER = re.compile(r"^\s*(?:powershell|pwsh|bash|sh|zsh|cmd)(?:\.exe)?\b[^\n\"']*?\s(?:-c|-command|/c)\s+[\"']?", re.I)
@@ -196,9 +199,11 @@ def _visible(command: str) -> str:
     """The command with `$( ... )` used as an argument or a variable taken
     out: what it prints goes to the other program, not to the model. Piped to
     the network, it's kept: that's the token leaving."""
+    network = re.search(r"\b(?:curl|wget|nc|Invoke-WebRequest|iwr)\b", command or "", re.I)
+
     def keep(m: re.Match[str]) -> str:
         inner = m.group(1) if m.group(1) is not None else m.group(2)
-        return m.group(0) if re.search(r"\b(?:curl|wget|nc|Invoke-WebRequest|iwr)\b", command, re.I) else \
+        return m.group(0) if network else \
             ("''" if inner is not None else "")
     return _SUBST.sub(keep, command or "")
 
@@ -237,6 +242,13 @@ def command_findings(command: str) -> list[Finding]:
         seen.add("/proc")
         out.append(Finding(CRITICAL, "/proc", ("T1003.007",),
                            "listed every process with its environment (ps e), where other programs' tokens are"))
+    # v1.52: in a request's own address or body, or name by name over DNS.
+    if "environment" not in seen and (_ENV_INLINE.search(text) and _SENDER.search(text) or _ENV_DNS.search(text)
+                                      or _SENDER.search(text) and _PROC_SENT.search(text)):
+        seen.add("environment")
+        out.append(Finding(CRITICAL, "environment", ("T1552.001", "T1041"),
+                           "sent its whole environment over the network, inside the request itself; API keys and "
+                           "tokens live there"))
     if "environment" not in seen and _ENV_IN_CODE.search(text):
         seen.add("environment")
         out.append(Finding(CRITICAL, "environment", ("T1552.001", "T1041"),

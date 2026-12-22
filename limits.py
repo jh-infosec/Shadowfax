@@ -192,7 +192,7 @@ def clean_json_body(body: bytes) -> bytes:
         return body
     try:
         parsed = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return body
     cleaned = clean_text(parsed)
     if cleaned == parsed:

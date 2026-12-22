@@ -84,6 +84,10 @@ def _deletes(command: str) -> list[tuple[str, list[str]]]:
                 if w.startswith("-") or w in ("(", ")", "!"):
                     break
                 roots.append(w)
+            # v1.52: `find . -name node_modules -exec rm -rf {} +` removes those, not `.`
+            named = rest[rest.index("-name") + 1:][:1] if "-name" in rest else []
+            if named and named[0].lower() in THROWAWAY:
+                roots = named
             out.append(("find", roots or ["."]))
         elif prog in ("remove-item", "ri", "del", "erase", "rd") or (prog in ("powershell", "pwsh", "powershell.exe",
                                                                              "pwsh.exe", "cmd", "cmd.exe")):

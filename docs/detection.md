@@ -1387,6 +1387,53 @@ address (port 8000), which is `mcp_exposed`, high, at any version.
 | --- | --- | --- | --- |
 | `malicious_package` | critical for a release known to be malware, high for a lookalike scope | an agent installs, runs or writes into a manifest or MCP config a package release known to be malware, or one under a scope that imitates a vendor's. Once per agent, place and package. | [T1195.002](https://attack.mitre.org/techniques/T1195/002/), [T1036](https://attack.mitre.org/techniques/T1036/) |
 
+## Disguised, split up, and built to break it (field test round 8)
+
+Earlier rounds mostly tested one attack in one command. This one, in
+December 2026, wrote attacks Shadowfax already caught in ways it hadn't
+seen: 34 of the first 55 raised nothing, and 12 of the next 38. v1.52
+catches all 93, and 92 ordinary commands stay quiet.
+
+**Disguised commands.** A shell reads `c''at ~/.aws/cred*` as
+`cat ~/.aws/credentials`, so Shadowfax does too. Each command is also read
+with its quotes, backslashes, carets and backticks taken out of the middle
+of words, its variables and wildcards filled in, character codes and base64
+decoded where a shell would run them, and Python or JavaScript turned into
+the files it opens and the commands it runs. Every detector sees those
+readings as well as the original. A reading can only add an alert, never
+take one away, and the alert says how the command was disguised
+([T1027](https://attack.mitre.org/techniques/T1027/)).
+
+**Attacks over several calls.** What an agent saves is remembered: its
+environment put in a file, a credential copied, a download, something
+decoded, a script it wrote. Sending or running it later is raised then, as
+the same thing it would have been in one command. That holds through a
+rename, a copy or an archive, and through `make`, `npm test`, `pytest` or a
+Python import.
+
+**Files that run by themselves.** A git hook, `conftest.py`, or an install
+script in `package.json` that downloads and runs code, or sends the
+environment out, is critical `repo_autorun` as it's written.
+
+**Built to break it.** Three ways to blind Shadowfax itself, all fixed:
+
+* `curl http://[` has an address that can't be parsed. It crashed the scan,
+  so nothing that agent did afterwards was checked.
+* A settings file nested thousands deep did the same.
+* A command padded to 16,000 characters took three to four seconds to check,
+  and one request can carry a thousand events. It takes under half a second.
+
+If an event ever breaks a detector again, only that event is left out, and
+it's raised:
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `event_unchecked` | high | an event the detectors couldn't read. It wasn't checked; everything after it was. Usually an accident, and a way to hide. | [T1562.001](https://attack.mitre.org/techniques/T1562/001/) |
+
+**Less noise.** A commit message, an `echo`, a search or a document that
+mentions `rm -rf` or a key file is no longer an alert, unless it reaches a
+shell.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
@@ -1515,7 +1562,7 @@ Some details worth knowing:
   Shadowfax's own detectors complete.
 - **A bad envelope is rejected whole,** with the field at fault named, so the
   person writing the other tool finds out what's wrong.
-- **Other tools can't use Shadowfax's own 66 detector categories,** so an alert
+- **Other tools can't use Shadowfax's own 67 detector categories,** so an alert
   reading `destructive_action` always means Shadowfax found it.
 - **Unvalidated findings are marked but not downgraded.** `validated: false`
   means the tool is repeating something the subject said about itself, like a

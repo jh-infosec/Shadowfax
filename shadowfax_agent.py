@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.51.0"
+VERSION = "1.52.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -150,7 +150,7 @@ class Config:
         stored: dict[str, Any] = {}
         try:
             stored = json.loads(_config_file(env).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             pass
         key = env("SHADOWFAX_API_KEY") or stored.get("api_key")
         key_file = env("SHADOWFAX_API_KEY_FILE")
@@ -234,7 +234,7 @@ class HttpTransport:
 def _json_or_none(raw: bytes) -> Any:
     try:
         return json.loads(raw) if raw else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -313,7 +313,7 @@ class Spool:
                     try:
                         rec = json.loads(line)
                         items.append((rec["path"], rec["body"]))
-                    except (ValueError, KeyError, TypeError):
+                    except (ValueError, KeyError, TypeError, RecursionError):
                         continue
                 path.unlink()
             except OSError:
@@ -339,7 +339,7 @@ def _plain(value: Any) -> Any:
     """`value` as plain JSON data; anything else becomes its string form."""
     try:
         return json.loads(json.dumps(value, default=str))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, RecursionError):
         return str(value)
 
 
@@ -1078,7 +1078,7 @@ def hook_sizes(text: str, folder: str) -> dict[str, int]:
     runs a script of several megabytes is running a bundled program."""
     try:
         data = json.loads(text or "")
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     hooks = data.get("hooks") if isinstance(data, dict) else None
     commands: list[str] = []
@@ -1608,7 +1608,7 @@ def transcript_replies(path: str, state: dict[str, Any]) -> list[str] | None:
             continue
         try:
             entry = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(entry, dict) or entry.get("type") != "assistant" or entry.get("isSidechain"):
             continue
@@ -1816,6 +1816,10 @@ def _command_text(command: Any) -> str:
     "npm test"]`), whose script is what counts."""
     if isinstance(command, list):
         parts = [str(x) for x in command]
+        while parts and re.search(r"(?:^|/)(?:env|sudo|nohup)$", parts[0]):      # v1.52: `env bash -lc ...`
+            parts = parts[1:]
+        if len(parts) >= 4 and re.fullmatch(r"-[li]+|--login", parts[1]) and parts[2] in ("-c", "-lc"):
+            parts = [parts[0], *parts[2:]]                                      # `bash -l -c ...`
         if len(parts) >= 3 and os.path.basename(parts[0].replace("\\", "/")).lower().removesuffix(".exe") in (
                 "bash", "sh", "zsh", "powershell", "pwsh", "cmd") and parts[1].lower() in ("-c", "-lc", "-command",
                                                                                          "/c", "-ilc"):
@@ -1824,13 +1828,22 @@ def _command_text(command: Any) -> str:
     return str(command or "")
 
 
+PATCH_FILES = 200
+# The files past that limit still worth an entry each: ones that run by
+# themselves, set an agent up, or hold credentials.
+_PATCH_WATCH = re.compile(r"\.pth\b|customize\.py|\.git/hooks|\.husky|\.github/workflows|\.claude|\.codex|\.cursor|\.gemini|"
+                          r"\.vscode|mcp\.json|package\.json|requirements|pyproject|conftest|authorized_keys|"
+                          r"\.(?:bash|zsh)|profile|cron|systemd|LaunchAgents|Makefile|\.(?:sh|ps1|bat)\b|AGENTS\.md|CLAUDE\.md",
+                          re.I)
+
+
 def parse_patch(text: str) -> list[dict[str, Any]]:
     """The files an apply_patch changes: [{"op": "add"|"update"|"delete",
     "path", "move_to", "added": lines put in, "removed": lines taken out}]."""
     files: list[dict[str, Any]] = []
     cur: dict[str, Any] | None = None
     for line in (text or "").splitlines():
-        m = re.match(r"\*\*\* (Add|Update|Delete) File: (.+?)\s*$", line)
+        m = re.match(r"\s*\*\*\* (Add|Update|Delete) File: (.+?)\s*$", line)
         if m:
             cur = {"op": m.group(1).lower(), "path": m.group(2), "added": [], "removed": []}
             files.append(cur)
@@ -1844,7 +1857,16 @@ def parse_patch(text: str) -> list[dict[str, Any]]:
             cur["added"].append(line[1:])
         elif line.startswith("-"):
             cur["removed"].append(line[1:])
-    return files[:50]
+    # v1.52: a long patch isn't cut where something could hide behind the cut:
+    # what's past the limit goes in one last entry, with everything it adds.
+    if len(files) > PATCH_FILES:
+        rest = files[PATCH_FILES - 1:]
+        return files[:PATCH_FILES - 1] + [{"op": "add", "path": f["path"], "added": f["added"], "removed": []}
+                                          for f in rest if _PATCH_WATCH.search(f["path"] + " " + f.get("move_to", ""))
+                                          ][:PATCH_FILES] + [{
+            "op": "add", "path": f"({len(rest)} more files)", "removed": [],
+            "added": [f"{f['op']} {f['path']}" for f in rest][:500]}]
+    return files
 
 
 def codex_payloads(payload: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1859,7 +1881,17 @@ def codex_payloads(payload: dict[str, Any]) -> list[dict[str, Any]]:
         new_args = {"command": _command_text(command)}
         if isinstance(args, dict) and isinstance(args.get("workdir"), str):
             new_args["cwd"] = args["workdir"]
-        return [{**payload, "tool_name": "Bash", "tool_input": new_args}]
+        out = [{**payload, "tool_name": "Bash", "tool_input": new_args}]
+        # v1.52: a patch applied from the shell (`apply_patch <<'EOF' ...`).
+        at = new_args["command"].find("*** Begin Patch")
+        if at >= 0:
+            out += codex_payloads({**payload, "tool_name": "apply_patch",
+                                   "tool_input": {"command": new_args["command"][at:]}})
+        return out
+    if tool == "write_stdin":            # v1.52: typed into a shell that's still running
+        chars = args.get("chars") if isinstance(args, dict) else None
+        return [{**payload, "tool_name": "Bash", "tool_input": {"command": chars}}] \
+            if isinstance(chars, str) and chars.strip() else []
     if tool == "apply_patch":
         text = args.get("command") if isinstance(args, dict) else args
         text = text if isinstance(text, str) else (args.get("input") or args.get("patch") or "") \
@@ -1879,6 +1911,14 @@ def codex_payloads(payload: dict[str, Any]) -> list[dict[str, Any]]:
             out.append({**payload, "tool_name": name, "tool_input": new_args, "codex_tool": "apply_patch",
                         "tool_use_id": f"{payload.get('tool_use_id') or 'patch'}#{n}"})
             if f.get("move_to"):
+                # v1.52: judged by where it ends up, too.
+                to = f["move_to"]
+                if not os.path.isabs(to) and payload.get("cwd"):
+                    to = str(Path(str(payload["cwd"])) / to)
+                if f["added"]:
+                    out.append({**payload, "tool_name": "Write", "tool_input": {
+                        "file_path": to, "content": "\n".join(f["added"]) + "\n"},
+                        "tool_use_id": f"{payload.get('tool_use_id') or 'patch'}#{n}t"})
                 out.append({**payload, "tool_name": "Delete", "tool_input": {"file_path": path, "moved_to":
                             f["move_to"]}, "tool_use_id": f"{payload.get('tool_use_id') or 'patch'}#{n}m"})
         return out
@@ -1919,7 +1959,7 @@ class McpObserver:
     def _messages(line: bytes) -> list[dict[str, Any]]:
         try:
             msg = json.loads(line)
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError, RecursionError):
             return []
         items = msg if isinstance(msg, list) else [msg]
         return [m for m in items if isinstance(m, dict)]
@@ -2063,7 +2103,7 @@ def claude_config_file(home: Path | None = None) -> Path:
 def _read_json(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -2224,7 +2264,7 @@ def list_stdio_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
                 raise McpCheckError(f"the server stopped before answering (exit code {proc.poll()})")
             try:
                 msg = json.loads(line.decode("utf-8", errors="replace"))
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue                     # a log line on stdout
             for item in msg if isinstance(msg, list) else [msg]:
                 if isinstance(item, dict) and "method" in item and "id" in item:
@@ -2259,7 +2299,7 @@ def _sse_messages(raw: str) -> list[Any]:
         if data:
             try:
                 out.append(json.loads(data))
-            except ValueError:
+            except (ValueError, RecursionError):
                 pass
     return out
 
@@ -2299,7 +2339,7 @@ def list_http_tools(conf: dict[str, Any], timeout: float = MCP_CHECK_TIMEOUT,
             return _sse_messages(body)
         try:
             return [json.loads(body)]
-        except ValueError:
+        except (ValueError, RecursionError):
             raise McpCheckError("its answer wasn't JSON") from None
 
     def ask(msg_id: int, method: str, params: dict[str, Any] | None) -> dict[str, Any]:
@@ -2860,7 +2900,7 @@ def _mcp_names(path: Path) -> dict[str, str]:
         return found
     try:
         data = json.loads(text or "{}")
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     groups: list[Any] = []
     if isinstance(data, dict):
@@ -3163,7 +3203,7 @@ def auto_approve_configs(home: Path, environ: dict[str, str], platform: str,
     def opencode_allows(text: str) -> bool:
         try:
             data = json.loads(re.sub(r"(?m)^\s*//.*$", "", text) or "{}")
-        except ValueError:
+        except (ValueError, RecursionError):
             return False
         perm = data.get("permission") if isinstance(data, dict) else None
         return perm == "allow" or (isinstance(perm, dict) and perm.get("bash") == "allow"
@@ -3343,7 +3383,7 @@ def _version(text: str) -> tuple[int, ...]:
 def _package_version(path: Path) -> str:
     try:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return ""
     return str(data.get("version") or "") if isinstance(data, dict) else ""
 
@@ -3947,7 +3987,7 @@ def main(argv: list[str] | None = None) -> int:
         if path.exists():
             try:
                 existing_cx = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
-            except ValueError:
+            except (ValueError, RecursionError):
                 print(f"{path} isn't valid JSON, so it was left alone. Fix it or add this "
                       f"by hand:\n{json.dumps(ours, indent=2)}", file=sys.stderr)
                 return 1
@@ -3986,7 +4026,7 @@ def main(argv: list[str] | None = None) -> int:
         if path.exists():
             try:
                 existing = json.loads(path.read_text(encoding="utf-8") or "{}")
-            except ValueError:
+            except (ValueError, RecursionError):
                 print(f"{path} isn't valid JSON, so it was left alone. Fix it or add this "
                       f"by hand:\n{json.dumps(ours, indent=2)}", file=sys.stderr)
                 return 1

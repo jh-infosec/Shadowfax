@@ -62,7 +62,7 @@ def _npm_audit(folder: Path, omit_dev: bool) -> dict:
     out = subprocess.run(cmd, cwd=folder, capture_output=True, text=True).stdout
     try:
         return json.loads(out or "{}")
-    except ValueError:
+    except (ValueError, RecursionError):
         raise SystemExit(f"npm audit in {folder.name} didn't return JSON:\n{out[:500]}")
 
 

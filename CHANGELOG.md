@@ -1,5 +1,37 @@
 # Changelog
 
+## Version 1.52.0
+
+Field test round 8: attacks disguised, split over several calls, and built
+to break Shadowfax itself. **Update: the first three fixes close ways to
+blind it.**
+
+### Fixed
+
+- **One malformed command could blind Shadowfax to an agent.**
+  `curl http://[` crashed the scan, the server refused it, and nothing the
+  agent did afterwards was checked. An event that breaks a detector is now
+  left out on its own and raised as `event_unchecked`, the 67th detector.
+- **So could a settings file nested thousands deep.**
+- **A command padded to 16,000 characters took three to four seconds to
+  check,** so a stream of them could tie the server up. The patterns behind
+  it are bounded, and it takes under half a second.
+- A commit message, `echo`, search or document that mentions a dangerous
+  command is no longer an alert.
+
+### Added
+
+- **Disguised commands are read for what they do** (the new `unfold.py`):
+  quotes, backslashes, carets and backticks inside words, variables,
+  wildcards, character codes, base64 handed to a shell, inline Python and
+  JavaScript.
+- **Attacks over several calls:** files an agent saved, copied, packed,
+  downloaded, decoded or wrote are followed until they're sent or run.
+- **Files that run by themselves** (git hooks, `conftest.py`, install
+  scripts) are judged as they're written.
+- A secret sent as base64 is recognised. Codex's patches can't hide a file
+  behind hundreds of others, a move or the shell.
+
 ## Version 1.51.0
 
 A new typeface.

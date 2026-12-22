@@ -123,7 +123,7 @@ def writes(event: dict[str, Any], policy: dict[str, Any]) -> list[tuple[str, str
         # the field it lifted out before shortening.
         try:
             args = json.loads(args)
-        except ValueError:
+        except (ValueError, RecursionError):
             args = {"content": args}
             if isinstance(meta.get("path"), str):
                 args["file_path"] = meta["path"]
