@@ -211,9 +211,9 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     fonts = page.evaluate("""async () => { await document.fonts.ready;
         return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")); }""")
     title = page.evaluate("getComputedStyle(document.querySelector('.login-title')).fontFamily")
-    check("the profile's fonts load from the dashboard itself, and the name is set in Chakra Petch",
-          all(f in fonts for f in ("Chakra Petch", "IBM Plex Sans", "JetBrains Mono"))
-          and title.startswith('"Chakra Petch"'), f"{fonts}, {title}")
+    check("its fonts load from the dashboard itself, and the name is set in Sora",
+          all(f in fonts for f in ("Sora", "JetBrains Mono"))
+          and title.lstrip('"').startswith("Sora"), f"{fonts}, {title}")
     page.fill('input[type="text"]', USERNAME)
     page.fill('input[type="password"]', PASSWORD)
     page.click('button[type="submit"]')

@@ -1,10 +1,9 @@
 /* v1.42: the profile's fonts, shipped with the dashboard (fonts/LICENSE.txt,
    the SIL Open Font License), so nothing is fetched from anywhere else. */
-@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("./fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Chakra Petch"; font-weight: 700; font-display: swap; src: url("./fonts/chakra-petch-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-weight: 500; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-display: swap; src: url("./fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Sora"; font-weight: 400; font-display: swap; src: url("./fonts/sora-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Sora"; font-weight: 500; font-display: swap; src: url("./fonts/sora-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Sora"; font-weight: 600; font-display: swap; src: url("./fonts/sora-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Sora"; font-weight: 700; font-display: swap; src: url("./fonts/sora-latin-700-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 500; font-display: swap; src: url("./fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("./fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
@@ -12,7 +11,7 @@
 :root {
   /* v1.42: the JHinfosec look, from the GitHub profile. Near black with a
      green cast, the signal green accent (pale mint at its brightest), a blue
-     for the one filled button, Chakra Petch for headings, IBM Plex Sans for
+     for the one filled button, Sora (since v1.51) for headings and
      reading and JetBrains Mono for anything a machine said. The scanlines and
      the faint network behind everything are at the end of this file. */
   --bg: #040606;
@@ -45,9 +44,9 @@
   --info: #7a8499;
   --info-dim: #1b2225;
   --danger: #e5484d;
-  --display: "Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --display: "Sora", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, "SF Mono", "Roboto Mono", Consolas, monospace;
-  --sans: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
+  --sans: "Sora", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -1645,8 +1644,7 @@ body {
 .btn .icon:last-child:not(:first-child) { margin: 0 0 0 4px; }
 
 /* v1.45: monospace only for what a machine said (commands, ids, paths,
-   hashes, counts). Sentences people read go back to IBM Plex Sans, titles to
-   Chakra Petch. */
+   hashes, counts). Sentences people read use the reading font. */
 .error-banner, .login-error, .policy-error, .password-problems, .incident-sub, .digest-sub, .explain-modal-sub,
 .ledger-pop-line, .explain-btn, .lockout-rule b, .subject-emitter-meta {
   font-family: var(--sans);

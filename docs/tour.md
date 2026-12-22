@@ -20,8 +20,8 @@ animation effects off) it moves more calmly, never freezes.
 
 The look follows the profile too: near black with a green cast, the signal
 green for what's live, the one filled button in blue, corner brackets on
-the summary cards, Chakra Petch for names and headings, IBM Plex Sans for
-reading and JetBrains Mono for anything a machine said. The fonts ship with
+the summary cards, Sora for names, headings and
+reading, and JetBrains Mono for anything a machine said. The fonts ship with
 Shadowfax, so nothing is fetched from a font service.
 
 ![The sign-in screen with the frequency core](screenshots/sign-in.png)

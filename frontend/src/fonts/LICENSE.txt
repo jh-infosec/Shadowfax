@@ -1,9 +1,8 @@
 The fonts in this folder are shipped with Shadowfax under the SIL Open Font
 License 1.1 (below). They came from the Fontsource packages, Latin subset.
 
-  chakra-petch-latin-*.woff2   Chakra Petch. Copyright 2018 The Chakra Petch Project Authors
-                               (https://github.com/m4rc1e/Chakra-Petch.git)
-  ibm-plex-sans-latin-*.woff2  IBM Plex Sans. Copyright 2019 IBM Corp. All rights reserved.
+  sora-latin-*.woff2           Sora. Copyright 2019 The Sora Project Authors
+                               (https://github.com/sora-xor/sora-font)
   jetbrains-mono-latin-*.woff2 JetBrains Mono. Copyright 2020 The JetBrains Mono Project Authors
                                (https://github.com/JetBrains/JetBrainsMono)
 

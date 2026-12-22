@@ -148,7 +148,7 @@ python demo_gif.py           # records docs/demo.gif (needs ffmpeg)
 The README's banner and its three buttons are drawn by `python
 make_banner.py` (it needs Playwright's Chromium, and Pillow to keep the
 banner small): the banner is the frequency core and the name rendered in the
-dashboard's own fonts, the buttons SVG files with the font inside them. Run it
+GitHub profile's fonts (`docs/fonts/`), the buttons SVG files with the font inside them. Run it
 when the number of detectors changes, since the banner says it.
 
 The faint network behind the dashboard is `backdrop.svg`, drawn by

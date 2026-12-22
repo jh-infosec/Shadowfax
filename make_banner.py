@@ -18,7 +18,8 @@ import base64
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-FONTS = ROOT / "frontend" / "src" / "fonts"
+# The GitHub profile's fonts, kept for the README (the dashboard uses Sora since v1.51).
+FONTS = Path(__file__).parent / "docs" / "fonts"
 DOCS = ROOT / "docs"
 
 BANNER = """<!doctype html><html><head><meta charset="utf-8"><style>

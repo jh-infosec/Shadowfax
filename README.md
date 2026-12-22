@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.43 | Field test round 5: AI-Hulud's planted agent settings, the Vite kit, the zotero-mcp hijack; quieter deletes |
 | 1.44 | Dev servers open to the network: a Vite with CVE-2026-140097 started with --host, found by discover |
 | 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
 | 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
@@ -242,6 +241,7 @@ recent versions:
 | 1.48 | Bad installs already on the computer: known-bad releases and Python startup hooks nobody installed |
 | 1.49 | Codex watched through its own hooks: its commands, each file of its patches, its settings |
 | 1.50 | What the first real Codex session showed: its hook limits, its settings page, new agents named |
+| 1.51 | A new typeface across the dashboard and the desktop app: Sora |
 
 ## Licence
 

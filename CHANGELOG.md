@@ -1,5 +1,19 @@
 # Changelog
 
+## Version 1.51.0
+
+A new typeface.
+
+### Changed
+
+- **Sora for headings and text**, chosen from ten tried on the real
+  dashboard, in place of Chakra Petch and IBM Plex Sans: the dashboard, the
+  sign-in and the desktop app's connect window. JetBrains Mono stays for
+  commands, names and times, where `l`, `1`, `O` and `0` must look
+  different. Sora ships with Shadowfax under the SIL Open Font License.
+- The README's banner and buttons keep the GitHub profile's fonts, now in
+  `docs/fonts/`.
+
 ## Version 1.50.0
 
 What the first real Codex session showed.

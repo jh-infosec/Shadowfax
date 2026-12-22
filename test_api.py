@@ -9297,14 +9297,17 @@ check("on the sign-in the canvas is the whole screen, the core anchored where it
 print("\n== the JHinfosec look (v1.42) ==")
 _fonts142 = sorted(p.name for p in (_root131 / "frontend/src/fonts").glob("*.woff2"))
 _dfonts142 = sorted(p.name for p in (_root131 / "desktop/fonts").glob("*.woff2"))
-check("the profile's fonts ship with it, under their licence: Chakra Petch for headings, IBM Plex Sans to read, "
+check("its fonts ship with it, under their licence: Sora for headings and reading (v1.51), "
       "JetBrains Mono for anything a machine said; nothing fetched from a font service",
-      len(_fonts142) == 8 and all(any(f.startswith(n) for f in _fonts142)
-                                  for n in ("chakra-petch", "ibm-plex-sans", "jetbrains-mono"))
+      len(_fonts142) == 7 and all(any(f.startswith(n) for f in _fonts142)
+                                  for n in ("sora", "jetbrains-mono"))
       and set(_dfonts142) <= set(_fonts142) and len(_dfonts142) == 5
       and all((_root131 / d / "LICENSE.txt").read_text(encoding="utf-8").count("SIL Open Font License") >= 1
+              for d in ("frontend/src/fonts", "desktop/fonts", "docs/fonts"))
+      and all("Sora Project Authors" in (_root131 / d / "LICENSE.txt").read_text(encoding="utf-8")
               for d in ("frontend/src/fonts", "desktop/fonts"))
-      and '--display: "Chakra Petch"' in _css142 and '--sans: "IBM Plex Sans"' in _css142
+      and all(f"fonts/{f}" in (_root131 / "desktop/package.json").read_text(encoding="utf-8") for f in _dfonts142)
+      and '--display: "Sora"' in _css142 and '--sans: "Sora"' in _css142
       and all(_css142.count(f'url("./fonts/{f}")') == 1 for f in _fonts142)
       and "fonts.googleapis" not in _css142 and "fonts.gstatic" not in _css142)
 check("the profile's colours: near black with a green cast, the signal green accent, the blue filled button, "
@@ -9909,8 +9912,8 @@ check("every close button is the close icon with a label a screen reader says, a
       and '<Icon name={sound ? "sound" : "soundOff"}' in _comp145["ThreatMeter.jsx"]
       and "<svg" not in _comp145["ThreatMeter.jsx"].split("meter-sound")[1][:600])
 _css145 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
-check("monospace only for what a machine said: error messages, subtitles and the explain button are back in IBM Plex "
-      "Sans, the kill chain's title in Chakra Petch",
+check("monospace only for what a machine said: error messages, subtitles and the explain button are in the reading "
+      "font, the kill chain's title in the heading one",
       ".error-banner, .login-error, .policy-error, .password-problems, .incident-sub, .digest-sub" in _css145
       and ".kill-chain-title { font-family: var(--display);" in _css145)
 

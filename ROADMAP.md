@@ -600,6 +600,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Fixes from the first real Codex session (`v1.50.0`): the app's own
       steps for trusting hooks, its three second limit, Codex's settings on
       its page, and new agents named above the table.
+- [x] Sora as the dashboard's typeface (`v1.51.0`), picked from ten.
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

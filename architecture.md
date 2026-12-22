@@ -2034,7 +2034,7 @@ the severity colours that `constants.js` refers to by variable name. Since
 v1.42 the palette and type are the JHinfosec profile's: near black `#040606`
 with a green cast, the signal green `#2fd18a` (mint `#7dffc0` at its
 brightest) as the accent, the profile's blue `#3fa9ff` for the one filled
-button, Chakra Petch for names and headings, IBM Plex Sans for reading and
+button, Sora for names, headings and reading (v1.51) and
 JetBrains Mono for what a machine said, all from `fonts/` (SIL Open Font
 License). The blocks at the end draw the window (green glows, a vignette,
 scanlines and `backdrop.svg`'s network), corner brackets on the summary
@@ -2053,7 +2053,7 @@ v1.42). The same seed draws the same file.
 #### make_banner.py
 
 Draws the README's banner and buttons (v1.46): the frequency core and the name
-rendered by Playwright in the dashboard's own fonts, reduced to 256 colours,
+rendered by Playwright in the profile's fonts (`docs/fonts/`), reduced to 256 colours,
 and three SVG buttons with Chakra Petch inside them, as the profile's are.
 
 ## Data Flow
