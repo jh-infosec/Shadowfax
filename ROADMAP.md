@@ -606,6 +606,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Field test round 9 (`v1.53.0`): Windows attacks, MCP file and shell
       tools, and ways to slip past Shadowfax itself.
 - [x] The orb moves as it does on the GitHub profile (`v1.54.0`).
+- [x] The sign-in as a machine, and field test round 10 (`v1.55.0`).
+- [x] The sign-in rendered in 3D, with the name in light (`v1.56.0`).
+- [ ] The rest of the dashboard and the desktop app in the same look.
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

@@ -1,5 +1,56 @@
 # Changelog
 
+## Version 1.56.0
+
+The sign-in as a real room.
+
+### Changed
+
+- **The machine is a 3D model, rendered**, in place of one drawn in code:
+  worn brushed steel, a thick glass seat, a dome that mirrors the room, cables
+  that screw into ports on the ring, a dark wall and a rack out of focus.
+  Everything is lit by the same lights.
+- **The name is projected light**: bright letters with fine scan lines, a
+  glow made of lines and a faint shadow close behind.
+- The orb, the signals and the readouts are still drawn live, between the ring
+  and its glass. The room shifts a little with the pointer.
+- An alert is light on the steel now, not an outline round it.
+- The sidebar's small core has the same steel and glass, and the README's
+  banner is made from the same scene.
+
+### Added
+
+- **`scene/`**: the model and the scripts that render it. The dashboard ships
+  the finished pictures, so nothing new is needed to run or build Shadowfax.
+
+## Version 1.55.0
+
+The sign-in as a machine, and field test round 10.
+
+### Added
+
+- **A new look for the core and the sign-in**: a brushed metal bezel with its
+  words engraved, a glass dome, braided cables in steel plugs, a rack out of
+  focus behind it, a bolted panel and a terminal with leads. The motion stays.
+- Two switches on the sign-in that work: MOTION holds the core still, SHOW
+  shows the password.
+- **`tactics_scan.py`**: this month's campaigns against coding agents, and
+  broad rules in place of lists. Any program that names a key file, code from
+  a bare address, an agent's traffic or packages sent elsewhere, a security
+  program stopped, live servers deleted.
+- **`policy_weakened`**, the 69th detector: the policy saved with something
+  it looked for taken out. Every policy change is now in the ledger.
+- The backdoored `asyn-scan` (PyPI) and `strutil-core` (RubyGems) releases,
+  and the Agent Takeout model.
+
+### Fixed
+
+- **An empty policy was accepted**, which switched most detectors off and
+  left no record.
+- An agent could report under a name that only looks like Shadowfax's own.
+- A number too big for JSON made a bad request a server error.
+- `dd` writing to an ordinary file is no longer an alert, nor `cmdkey /list`.
+
 ## Version 1.54.0
 
 The frequency orb moves as it does on the GitHub profile.

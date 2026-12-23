@@ -25,6 +25,7 @@ import NotesModal from "./components/NotesModal.jsx";
 import NLSearch from "./components/NLSearch.jsx";
 import Login from "./components/Login.jsx";
 import Core from "./components/Core.jsx";
+import small from "./scene/small.js";
 import { SEVERITIES, ACTOR_TYPES } from "./constants.js";
 import * as api from "./api.js";
 import { createAlertWatcher, desktopBridge } from "./desktop.js";
@@ -437,7 +438,7 @@ export default function App() {
     return (
       <div className="app splash">
         {/* v1.42: the frequency core hums while the console finds out who you are. */}
-        <Core className="splash-core" cables={16} reach={0.9} stars={0} />
+        <Core className="splash-core" art={small} cables={16} reach={0.9} stars={0} />
         <div className="splash-label">Connecting…</div>
       </div>
     );

@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,723 checks against the API, with every resumed scan checked against
+That runs 1,733 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -22,7 +22,7 @@ python demo.py --fast          # put some data on the dashboard first
 python test_dashboard.py
 ```
 
-There are 124 checks (and 9 more for a server in demo mode, run with
+There are 125 checks (and 9 more for a server in demo mode, run with
 `--public-demo`), covering things like the alert rows rendering with severity
 and ATT&CK technique, filters actually filtering, the kill chain being drawn, the
 ledger badge reading verified, the session token never appearing in a URL, and
@@ -146,14 +146,26 @@ python demo_gif.py           # records docs/demo.gif (needs ffmpeg)
 ```
 
 The README's banner and its three buttons are drawn by `python
-make_banner.py` (it needs Playwright's Chromium, and Pillow to keep the
-banner small): the banner is the frequency core and the name rendered in the
-GitHub profile's fonts (`docs/fonts/`), the buttons SVG files with the font inside them. Run it
-when the number of detectors changes, since the banner says it.
+make_banner.py` (it needs Playwright's Chromium, and Pillow): the banner is
+the sign-in's room with the live core and the name in it, the buttons SVG
+files with the font inside them. Run it when the number of detectors changes,
+since the banner says it.
 
 The faint network behind the dashboard is `backdrop.svg`, drawn by
 `python make_backdrop.py`. It writes the same file every time, so it only
 needs running if you change how it's drawn.
+
+The sign-in's machine, its room and the name are rendered pictures in
+`frontend/src/scene/`. To change them, edit `scene/model.py` (the shapes, the
+materials and the lights) or `scene/name.py`, and render again:
+
+```bash
+pip install bpy pillow numpy fonttools brotli   # in a venv of its own
+python scene/render.py --quick                  # rough, to judge a change by
+python scene/render.py                          # the real thing, about 15 minutes
+```
+
+Every layer shares the same lights, so change a light and render them all.
 
 The frequency core (on the sign-in screen, while the console connects, in
 the sidebar and behind the desktop app's connect window) is `core.js`, a

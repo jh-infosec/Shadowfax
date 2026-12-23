@@ -1266,6 +1266,16 @@ builds first), or returns None; `unfold.views` adds what it says.
 can do. In `detectors`, `_builtin(tool, args)` names the built-in tool an MCP
 tool stands in for and `watch_as` judges the call as that.
 
+#### tactics_scan.py
+
+The broad rules of field test round 10 (v1.55). Pure. `findings(command)`
+matches `RULES`, shaped like `windows_scan`'s, and runs beside it on every
+view of a command. `plain(command)` says other ways of printing a file as
+`cat`, and `_names_secret` does so for any program naming a key file that
+isn't in `_NAMES_IT`; `unfold.views` adds the result. `file_findings(path,
+text)` reads files that turn an agent or its traffic, from `turned` in
+`detectors`.
+
 #### unfold.py
 
 The other ways to read a command (v1.52). Pure. `views(command)` undoes a
@@ -1751,7 +1761,7 @@ raised on the scenario's last event, so history at the start of a scenario
 can't satisfy it. `--check` fails over `BUDGET` or on any missed attack; CI
 runs it, and `test_api` checks the README's table is `markdown(run())`.
 
-The categories (68 in v1.53) are `detectors.NATIVE_CATEGORIES`; the
+The categories (69 in v1.55) are `detectors.NATIVE_CATEGORIES`; the
 dashboard groups them in families (`CATEGORY_FAMILIES` in `constants.js`,
 checked by `test_api` to hold each exactly once), and
 [Detection](docs/detection.md) describes every one. The first were the
@@ -1904,11 +1914,28 @@ with no library: a ring of metal segments, cables running out of it, and an
 orb of twenty signal rows. Since v1.54 the rows move by `ROW_DATA`, the
 profile's own keyframes, and `moveSignals` runs each signal from the cable
 (`drawComets`) to the rim (`drawLandings`, `drawSpark`) to the rows it shakes
-(`drawHit`). The same file is `desktop/core.js`. What doesn't move is drawn once onto a second
+(`drawHit`). Since v1.55 the machine is a brushed bezel under a glass dome
+(`drawHousing`, `drawFins`, `drawGlass`), all still pictures; `world` draws
+the readouts and marks round it on the sign-in, and `hold` freezes it. Since
+v1.56 the sign-in and the sidebar show rendered pictures instead (see
+`scene/`) and `core.js` draws only what moves over them; the desktop app's
+connect window still uses the drawn machine. The same file is `desktop/core.js`. What doesn't move is drawn once onto a second
 canvas behind (`under`), and each frame clears and draws only what moves, at
 most 30 times a second (20 in the sidebar), nothing while it's off screen or
 the window is hidden, and calmer, never frozen, with reduced motion asked for.
 `Core.jsx` holds the two canvases and passes `pulse` on.
+
+#### src/scene/ + scene/
+
+`src/scene/` holds the sign-in's pictures (v1.56): the wall, the cables, the
+ring, its glass, the terminal, the panel, the button, the switches and the
+name. `Login.jsx` lays them out in layers from where `core.js` says the core
+sits (`onPlace` sets `--cx`, `--cy` and `--r`) and shifts them with the
+pointer (`onFrame` sets `--mx` and `--my`). `small.js` gives the sidebar's
+core its ring and glass. The pictures are made by `scene/render.py` with
+Blender: `model.py` is the model, its materials and lights, `layer.py` and
+`dome.py` render, `name.py` draws the name, `pack.py` writes the webp files.
+None of that runs in the server or the build.
 
 #### src/components/icons.jsx
 
@@ -2080,9 +2107,9 @@ v1.42). The same seed draws the same file.
 
 #### make_banner.py
 
-Draws the README's banner and buttons (v1.46): the frequency core and the name
-rendered by Playwright in the profile's fonts (`docs/fonts/`), reduced to 256 colours,
-and three SVG buttons with Chakra Petch inside them, as the profile's are.
+Draws the README's banner and buttons (v1.46): the sign-in's rendered room with
+the live core in it (v1.56, the pictures in `frontend/src/scene/`), taken by
+Playwright and saved as `docs/banner.webp`, and three SVG buttons with Chakra Petch inside them, as the profile's are.
 
 ## Data Flow
 

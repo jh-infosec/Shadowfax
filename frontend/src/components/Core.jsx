@@ -14,7 +14,8 @@ import "../core.js";
 // behind and only what moves on the one in front, at no more than `fps`
 // frames a second.
 export default function Core({ className = "", speed = 1, cables = 22, reach = 0, labels = null, calm = false,
-                               pulse = null, interactive = false, anchor = null, stars = 40, fps = 30 }) {
+                               pulse = null, interactive = false, anchor = null, stars = 40, fps = 30, world = false,
+                               hold = false, art = null, onPlace = null, onFrame = null }) {
   const ref = useRef(null);
   const under = useRef(null);
   const handle = useRef(null);
@@ -22,12 +23,15 @@ export default function Core({ className = "", speed = 1, cables = 22, reach = 0
   useEffect(() => {
     const engine = window.ShadowfaxCore;
     if (!ref.current || !engine) return undefined;
-    const stop = engine.start(ref.current, { speed, cables, reach, calm, interactive, stars, fps, under: under.current,
+    const stop = engine.start(ref.current, { speed, cables, reach, calm, interactive, stars, fps, world, under: under.current,
+                                             art, onPlace, onFrame,
                                              labels: words ? words.split("|") : [],
                                              anchor: anchor ? anchor.current : null });
     handle.current = stop;
     return () => { handle.current = null; stop(); };
-  }, [speed, cables, reach, words, calm, interactive, anchor, stars, fps]);
+  }, [speed, cables, reach, words, calm, interactive, anchor, stars, fps, world, art, onPlace, onFrame]);
+  // v1.55: `hold` keeps it still, the picture left up.
+  useEffect(() => { if (handle.current) handle.current.hold(hold); }, [hold]);
   useEffect(() => {
     if (!pulse || !handle.current || !handle.current.pulse) return;
     handle.current.pulse(pulse.level);

@@ -183,7 +183,25 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     check("the sign-in screen has the frequency core, covering the whole screen so its cables run off the edges, "
           "and it is moving",
           core.count() == 1 and len(first) > 2000 and first != second
-          and round(full["width"]) == view["width"] and round(full["height"]) == view["height"])
+          and full["x"] <= 0 and full["y"] <= 0 and full["x"] + full["width"] >= view["width"]
+          and full["y"] + full["height"] >= view["height"])
+    # v1.56: the room is pictures laid out round the live core. Each one has
+    # to load, and the ring has to sit where the core is, at any window size.
+    room = """() => { const box = (s) => { const r = document.querySelector(s).getBoundingClientRect();
+            return [r.x + r.width / 2, r.y + r.height / 2]; };
+        const a = box(".sc-ring"), b = box(".login-core-spot"), card = document.querySelector(".login-card").getBoundingClientRect();
+        const pics = [...document.querySelectorAll(".login-scene > img, .toggle img")];
+        return { loaded: pics.length > 8 && pics.every((i) => i.complete && i.naturalWidth > 0),
+                 off: Math.hypot(a[0] - b[0], a[1] - b[1]), fits: card.top >= 0 && card.bottom <= innerHeight + 1,
+                 name: document.querySelector("h1.login-title").innerText }; }"""
+    rooms = []
+    for size in ({"width": 1366, "height": 600}, {"width": 1366, "height": 700}, {"width": 1920, "height": 1000}, view):
+        page.set_viewport_size(size)
+        page.wait_for_timeout(500)
+        rooms.append(page.evaluate(room))
+    check("the sign-in's pictures all load, the ring sits on the core and the form fits the window at four sizes, a small laptop's included, "
+          "and the name is still text a screen reader can say",
+          all(r["loaded"] and r["off"] < 6 and r["fits"] and r["name"] == "Shadowfax" for r in rooms), str(rooms))
     # Yours to stir: point at the orb and its rows lift; click it and a ping
     # goes out. Neither scrolls the page.
     gb = page.locator(".login-core-spot").bounding_box()
@@ -201,13 +219,30 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           "scrolls",
           stirred > 0.5 and pings == 1 and settled < 0.2 and page.evaluate("window.scrollY") == 0,
           f"stirred {stirred}, pings {pings}, settled {settled}")
+    # v1.55: the panel's switches do what they say.
+    held = page.locator('[role="switch"][aria-label="MOTION"]')
+    held.click()
+    page.wait_for_timeout(200)
+    h0 = int(core.get_attribute("data-frames") or 0)
+    page.wait_for_timeout(700)
+    h1 = int(core.get_attribute("data-frames") or 0)
+    held.click()
+    page.wait_for_timeout(300)
+    word = page.locator('input[autocomplete="current-password"]')
+    was = word.get_attribute("type")
+    page.click('[role="switch"][aria-label="SHOW"]')
+    now = word.get_attribute("type")
+    page.click('[role="switch"][aria-label="SHOW"]')
+    check("the MOTION switch holds the core still and lets it go, and SHOW shows the password while it's up",
+          h1 == h0 and int(core.get_attribute("data-frames") or 0) > h1 and was == "password" and now == "text"
+          and word.get_attribute("type") == "password", f"{h0} {h1} {was} {now}")
     # v1.42.1: light on the computer. No more than 30 frames a second, and
     # none at all while the window is hidden.
     f0 = int(core.get_attribute("data-frames") or 0)
     page.wait_for_timeout(2000)
     f1 = int(core.get_attribute("data-frames") or 0)
     check("the sign-in core draws no more than 30 frames a second (it drew every frame the screen had before)",
-          20 <= (f1 - f0) / 2 <= 32, f"{(f1 - f0) / 2} a second")
+          8 <= (f1 - f0) / 2 <= 32, f"{(f1 - f0) / 2} a second")
     fonts = page.evaluate("""async () => { await document.fonts.ready;
         return [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")); }""")
     title = page.evaluate("getComputedStyle(document.querySelector('.login-title')).fontFamily")

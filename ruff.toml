@@ -8,7 +8,7 @@
 #         into plain messages and the chain adds nothing a user would read.
 #   B905  zip(strict=) would hide nothing: every zip pairs lists built together.
 target-version = "py311"
-extend-exclude = ["frontend", "desktop", "docs"]
+extend-exclude = ["frontend", "desktop", "docs", "scene"]
 
 [lint]
 select = ["F", "E9", "B"]

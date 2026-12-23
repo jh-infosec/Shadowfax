@@ -50,6 +50,7 @@ CATEGORY_TO_TECHNIQUES: dict[str, list[str]] = {
     "console_recovery": ["T1098"],
     "admin_account_created": ["T1136"],
     "admin_role_granted": ["T1098"],
+    "policy_weakened": ["T1562.001"],
     "mfa_removed": ["T1556"],
     # v0.33: a replaced session token presented again -- someone holds a copy.
     "session_token_reuse": ["T1550"],

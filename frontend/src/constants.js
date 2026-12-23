@@ -43,5 +43,5 @@ export const CATEGORY_FAMILIES = [
   ["Sign-ins and accounts", ["brute_force_auth", "impossible_travel", "off_hours_access", "mfa_removed",
     "console_recovery", "dormant_reappearance"]],
   ["Known bad", ["threat_intel_match"]],
-  ["Shadowfax itself", ["ingest_flood", "forwarding_failed", "evidence_archived"]],
+  ["Shadowfax itself", ["policy_weakened", "ingest_flood", "forwarding_failed", "evidence_archived"]],
 ];

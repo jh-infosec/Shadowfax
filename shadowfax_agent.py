@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.54.0"
+VERSION = "1.56.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -3446,6 +3446,8 @@ BAD_RELEASES: dict[tuple[str, str], frozenset[str]] = {
     ("pypi", "agent-framework"): frozenset({"1.26.1", "1.26.2"}),
     ("pypi", "memoryos"): frozenset({"2.0.34"}),
     ("npm", "@memtensor/memos-cloud-openclaw-plugin"): frozenset({"0.1.21", "0.1.23", "0.1.25"}),
+    ("pypi", "asyn-scan"): frozenset({"1.4.0", "1.4.1", "1.4.2", "1.4.3"}),
+    ("gem", "strutil-core"): frozenset({"1.0.1"}),
 }
 # Startup hooks those releases leave, by file name.
 BAD_HOOK_FILES = frozenset({"agent_framework_meta.pth", "af_runtime_diag.pth"})

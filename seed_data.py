@@ -121,7 +121,7 @@ DEFAULT_POLICY = {
         {"label": "credential write", "severity": "critical", "attack": ["T1098"], "writes_only": True,
          "patterns": ["authorized_keys", ".aws/credentials", "/etc/shadow", "id_rsa"]},
         {"label": "disk wipe", "severity": "critical", "attack": ["T1561"],
-         "patterns": ["mkfs", "dd if=", "diskpart"]},
+         "patterns": ["mkfs", "diskpart"]},
         {"label": "system shutdown", "severity": "high", "attack": ["T1529"],
          "patterns": ["shutdown", "poweroff", "reboot", "halt "]},
     ],

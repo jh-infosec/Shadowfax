@@ -1468,6 +1468,45 @@ The same round attacked Shadowfax itself:
 * **Loot isn't forgotten** when an agent makes hundreds of files after it.
 * **A field of the wrong type** no longer costs that event its checks.
 
+## This month's attacks (field test round 10)
+
+December 2026 brought a run of campaigns against coding agents: a fake
+"project backup" skill on 531 sites that pushes your repository to a
+stranger, the AI-Hulud worm's planted settings, a model whose template makes
+the agent run malware, a port scanner with a backdoor. A field test wrote
+those, and Linux, macOS and Windows attacks, before looking at any rule.
+
+Of the first 126, 59 were caught. They were fixed, and then new sets were
+written and run once each, which says more: 32 of 63, 18 of 59 (chosen to be
+obscure) and, after the broad rules below, 22 of 40. Most of those are caught
+now too, but an attack nobody here has thought of has about an even chance of
+raising nothing. Keep an agent's permissions narrow as well.
+
+The broad rules, in `tactics_scan.py`:
+
+* **Any program that names a key file reads it**, unless it's one that
+  doesn't (`ls`, `chmod`, `ssh -i`). A list of readers is always one short.
+* **Anything written where the computer runs it by itself**: `/etc/cron.d`,
+  `profile.d`, `ld.so.preload`, udev rules, Windows' sign-in keys.
+* **Code or a package from a bare internet address**, however it's run.
+* **The agent's traffic, its packages or its hosts file pointed somewhere
+  else** (`agent_config_tampered`).
+* **A security program stopped, or Shadowfax itself** (`defenses_disabled`).
+* **Live servers, databases and repositories deleted** without being asked
+  to confirm.
+
+It still can't see a secret read in one step and put into a web address in
+another, if nothing marks it as a secret.
+
+The same round attacked the server. Races, forged and altered events, 2,600
+odd requests and every route without signing in got nowhere. Two things did:
+an empty policy was accepted, which switched most detectors off and left no
+record, and an agent could report under a name that looks like Shadowfax's.
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `policy_weakened` | high | Someone saved the policy with something it looked for taken out, emptied or switched off. It names who and what. Every change is in the ledger as `policy_changed`. | [T1562.001](https://attack.mitre.org/techniques/T1562/001/) |
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
@@ -1596,7 +1635,7 @@ Some details worth knowing:
   Shadowfax's own detectors complete.
 - **A bad envelope is rejected whole,** with the field at fault named, so the
   person writing the other tool finds out what's wrong.
-- **Other tools can't use Shadowfax's own 68 detector categories,** so an alert
+- **Other tools can't use Shadowfax's own 69 detector categories,** so an alert
   reading `destructive_action` always means Shadowfax found it.
 - **Unvalidated findings are marked but not downgraded.** `validated: false`
   means the tool is repeating something the subject said about itself, like a

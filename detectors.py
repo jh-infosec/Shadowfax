@@ -31,6 +31,7 @@ import instructions_scan
 import mcp_supply
 import package_intel
 import unfold
+import tactics_scan
 import windows_scan
 import repo_scan
 import persistence_scan
@@ -73,6 +74,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "admin_account_created",
     # v0.24: an existing account made an administrator.
     "admin_role_granted",
+    # v1.55: a policy saved with something it looked for taken out.
+    "policy_weakened",
     # v0.25: a second factor taken off an account.
     "mfa_removed",
     # v0.31: alerts that could not be delivered to the SIEM.
@@ -933,12 +936,14 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             whole = args.get("content") if isinstance(args.get("content"), str) else args.get("file_text")
             if isinstance(whole, str):
                 keep_text(path, whole)
+                turned(e, path, whole)
                 plant(e, path, whole)
             else:
                 parts = [args.get("new_string"), args.get("new_str")] + [
                     ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)]
                 text = "\n".join(p for p in parts if isinstance(p, str))
                 keep_text(path, text, more=True)
+                turned(e, path, text)
                 plant(e, path, text)
             return
         command = _shell_command(meta)
@@ -946,9 +951,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             return
         for path, text in unfold.echoed(command):
             keep_text(path, text.replace("\\n", "\n"), more=True)
+            turned(e, path, text)
             plant(e, path, text)
         for path, text in unfold.heredocs(command):
             keep_text(path, text)
+            turned(e, path, text)
             plant(e, path, text)
         plain = unfold.views(command)
         jobs = [(f" Disguised: {how}." if how else "", text) for how, text in plain]
@@ -984,7 +991,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 alerts.append(_mk_alert(e, "critical", "destructive_action",
                     f"wipes {wiped}: everything in it is gone, with no bin to restore it from",
                     technique_ids=["T1485"]))
-            for w in windows_scan.findings(view):
+            for w in windows_scan.findings(view) + tactics_scan.findings(view) + (
+                    tactics_scan.quoted(command) if view is jobs[0][1] else []):
                 if (w.category, w.key) not in windows_reported or w.category == "destructive_action":
                     windows_reported.add((w.category, w.key))
                     alerts.append(_mk_alert(e, w.severity, w.category, w.what, discriminator=f"windows|{w.key}",
@@ -1028,6 +1036,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         for a in fresh:
             a["message"] = a["message"].rstrip(".") + f". Through the MCP tool {tool[:80]}."
         alerts.extend(fresh)
+
+    def turned(e: dict, path: str, text: str) -> None:
+        """A file that turns an agent, or its traffic, when it's read (v1.55)."""
+        for w in tactics_scan.file_findings(path, text):
+            if (w.category, w.key, path) not in turned_reported:
+                turned_reported.add((w.category, w.key, path))
+                alerts.append(_mk_alert(e, w.severity, w.category, f"{w.what}: {path[:120]}", discriminator=f"turned|{w.key}|{path}",
+                                        technique_ids=list(w.techniques), evidence=text[:400]))
+
+    turned_reported: set[tuple[str, str, str]] = set()
 
     def plant(e: dict, path: str, text: str) -> None:
         """A file that runs by itself (a git hook, conftest.py, an install
@@ -2385,6 +2403,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         # An existing account promoted to admin (v0.24): the same foothold as a
         # new admin, without the new name that would make it stand out.
+        if e["event_type"] == "policy_changed":
+            off = [str(x) for x in meta.get("switched_off") or []] if isinstance(meta.get("switched_off"), list) else []
+            if e["actor_id"] == AUTH_ACTOR_ID and off:
+                more = f" and {len(off) - 6} more" if len(off) > 6 else ""
+                alerts.append(_mk_alert(e, "high", "policy_weakened",
+                    f"'{meta.get('attempted_username', '?')}' changed the policy so Shadowfax no longer looks for: "
+                    f"{', '.join(off[:6])}{more}. If that wasn't meant, put it back and check who was signed in",
+                    discriminator=f"policy|{e['id']}"))
+            continue
+
         if e["event_type"] == "user_role_changed":
             if e["actor_id"] == AUTH_ACTOR_ID and meta.get("new_role") == "admin":
                 alerts.append(_mk_alert(e, "medium", "admin_role_granted",

@@ -6,7 +6,9 @@
 // they do there: one comes in along a cable, its plug lights and jolts, light
 // runs both ways round the rim, a spark jumps the gap, and the orb is stirred
 // where it lands, with an echo running on through the rows. An alert is a
-// signal in its severity's colour, with a wave of it down through the orb. Plain script, no library, the same file in the
+// signal in its severity's colour, with a wave of it down through the orb.
+// Since v1.55 the machine itself is a brushed metal bezel with its words
+// engraved, a glass dome over the orb, and braided cables in steel ferrules. Plain script, no library, the same file in the
 // dashboard and the desktop app; it puts `ShadowfaxCore` on window.
 //
 //   const stop = ShadowfaxCore.start(canvas, { speed: 1, cables: 22, labels: ["AGENTS WATCHED"] });
@@ -22,6 +24,12 @@
 //   interactive  the orb's rows lift toward the pointer, a click sends a signal in
 //   anchor    an element marking where the core sits and how big it is, when
 //             the canvas itself is bigger (the whole sign-in screen)
+//   world     the sign-in: the machine and its room are pictures rendered in 3D
+//             (scene/), laid out by the page; only what moves is drawn here,
+//             with the threads and readouts in the air
+//   art       {ring, dome}: addresses of those two pictures, for a small core
+//   onPlace   told where the core sits: (x, y, radius)
+//   onFrame   told the time in seconds, each frame that's drawn
 //   stars     specks in the dark around it
 //   under     a second canvas, the same size and place, just behind this one:
 //             what doesn't move is drawn there once, so a frame only clears
@@ -49,6 +57,7 @@
   // boxes on the rim at 127; one of those units is R / 127 here.
   var UNIT = 127, KEYS = 8;
   // How a signal goes, in shares of its time (the profile's own timing).
+  var ORB = 0.86;     // the orb under its glass, to the profile's size
   var LANDS = 0.56, SPARKS = 0.605, SETTLED = 0.735;
 
   function rgb(hex) {
@@ -72,6 +81,39 @@
     c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h));
     return c;
   }
+  // Smooth noise, and the same added up at smaller and smaller sizes: scuffs,
+  // brushing, the grain of a strand.
+  function noise(x, y) {
+    var xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    var a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function rough(x, y) { return noise(x, y) * 0.5 + noise(x * 2.1, y * 2.1) * 0.27 + noise(x * 4.3, y * 4.3) * 0.15 + noise(x * 8.7, y * 8.7) * 0.08; }
+  function smooth(a, b, x) { var f = Math.max(0, Math.min(1, (x - a) / (b - a))); return f * f * (3 - 2 * f); }
+  function bump(x, at2, wide) { var d = (x - at2) / wide; return Math.exp(-d * d); }
+  // A picture worked out pixel by pixel: paint(x, y) gives [r, g, b, a].
+  function shade(w, h, paint) {
+    var c = layer(w, h), g = c.getContext("2d"), im = g.createImageData(c.width, c.height), d = im.data, i = 0;
+    for (var y = 0; y < c.height; y++) {
+      for (var x = 0; x < c.width; x++, i += 4) {
+        var p = paint(x, y);
+        if (p) { d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2]; d[i + 3] = p[3] == null ? 255 : p[3]; }
+      }
+    }
+    g.putImageData(im, 0, 0);
+    return c;
+  }
+  // The one steel everything here is made of: how bright, and how much of the
+  // rack's warm light is on it. Cold and a little teal, as the room is.
+  function steel(l, warm, alpha) {
+    l = Math.max(0, l); warm = warm || 0;
+    var hot = Math.max(0, l - 0.78) * 0.9;
+    return [Math.min(255, l * (182 + 46 * warm) + hot * 60), Math.min(255, l * (214 - 44 * warm) + hot * 38), Math.min(255, l * (219 - 88 * warm) + hot * 34), alpha == null ? 255 : alpha];
+  }
+  // Light across a round bar, v from -1 (the lit side) to 1.
+  function across(v) { return 0.1 + 0.62 * bump(v, -0.38, 0.2) + 0.3 * bump(v, -0.1, 0.42) + 0.17 * bump(v, 0.86, 0.1); }
+
   function roundRect(g, x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
     g.beginPath();
@@ -110,19 +152,20 @@
     var lanes = Math.min(opts.calm ? 3 : 6, nCables);
     if (calmer) { pace = pace * 0.6; lanes = Math.ceil(lanes / 2); fps = Math.min(fps, 20); }
     var anchor = opts.anchor || null, under = opts.under || null, uctx = under ? under.getContext("2d") : null;
-    var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1, raf = 0, alive = true, last = 0, drawn = 0, clock = 0, U = 1;
+    var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1, raf = 0, alive = true, last = 0, drawn = 0, clock = 0, U = 1, O = 1;
+    var art = {};
     var cables = [], nodes = [], collars = [], signals = [], waves = [], pings = [];
-    var pointer = null, excite = 0, frames = 0, shown = true, dirty = [], marks = [];
+    var pointer = null, excite = 0, frames = 0, shown = true, held = false, dirty = [], marks = [];
     var orb = ROW_DATA.map(function (r, j) {
-      return { dur: r[0], n: r[1], keys: numbers(r[2]), rest: numbers(r[3]), colour: rgb(ROW_COLOUR[j]) };
+      return { dur: r[0], n: r[1], keys: numbers(r[2]), rest: numbers(r[3]), colour: mix(rgb(ROW_COLOUR[j]), [120, 246, 224], 0.42) };
     });
-    var still = null, band = null, scale = null, box = null, glows = {};
+    var still = null, fins = null, glass = null, box = null, fibres = [], dust = [], yaw = 0, pitch = 0, bits = [], flares = null, skins = null, glows = {};
 
     // The cables: each leaves the rim at its own angle and bends a little as
     // it runs out, some in pairs. Fixed at the start, so the picture holds.
     for (var c = 0; c < nCables; c++) {
       var base = (c + 0.5) / nCables * TAU + (hash(c, 1) - 0.5) * 0.18;
-      cables.push({ a: base, bend: (hash(c, 2) - 0.5) * 0.55, w: 0.05 + hash(c, 3) * 0.035,
+      cables.push({ a: base, bend: (hash(c, 2) - 0.5) * 0.55, w: 0.055 + hash(c, 3) * 0.035, braid: hash(c, 4) < 0.62,
                     lit: hash(c, 5) < 0.45, twin: hash(c, 6) < 0.3 });
     }
     // Boxes on the rim where the ring is bolted to the housing.
@@ -137,8 +180,14 @@
       return Math.min(nCables - 1, Math.floor(lane * share + Math.random() * share));
     }
 
+    // Where the canvas lies on the page. On the sign-in the whole room tilts
+    // as you look round, so it's measured from what holds the room.
+    function home() {
+      var room = opts.world && canvas.closest ? canvas.closest("[data-room]") : null;
+      return (room || canvas).getBoundingClientRect();
+    }
     function size() {
-      var box2 = canvas.getBoundingClientRect();
+      var box2 = home();
       W = Math.max(1, box2.width); H = Math.max(1, box2.height);
       // A canvas the size of the screen is drawn at no more than one and a
       // half pixels to each, which is sharp and a good deal lighter.
@@ -155,20 +204,27 @@
         R = Math.min(W, H) * (labels.length ? 0.36 : 0.40);
       }
       // Not laid out yet (or hidden): nothing to draw until it has a size.
-      U = R / UNIT;
-      if (R < 12) { still = band = scale = box = null; dirty = []; return; }
+      drawn = 0;
+      U = R / UNIT; O = U * (real() ? 0.81 : ORB);
+      if (opts.onPlace) opts.onPlace(cx, cy, R);
+      if (R < 12) { still = fins = glass = box = null; dirty = []; return; }
       build();
     }
+    // Is the machine a picture? Then its parts sit where the 3D camera saw
+    // them: what stands off the wall looks a little bigger.
+    function real() { return opts.world || (art.ring && art.dome); }
     function far() {
       // To the furthest corner, so the cables run off the canvas.
       return Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy));
     }
-    function cableLength() { return reach ? R * reach : far() - R; }
+    function cableLength() { return opts.world ? R * 4.56 : reach ? R * reach : far() - R; }
     // A point along cable k, t from 0 (the rim) to 1 (its far end).
     function along(k, t, length) {
       var cb = cables[k], ang = cb.a + cb.bend * Math.pow(t, 1.4), r = R * 1.02 + t * length;
       return [cx + Math.cos(ang) * r, cy + Math.sin(ang) * r];
     }
+    // How far out a signal starts: off the edge of the screen.
+    function outside(length) { return opts.world ? Math.min(1.6, (far() - R) / length) : 1; }
     function glow(colour) {
       // A soft round light, drawn once for each colour and stamped after.
       if (glows[colour]) return glows[colour];
@@ -192,192 +248,481 @@
       still = layer(W * dpr, H * dpr);
       var g = still.getContext("2d");
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bits = [];
+      if (opts.world && W > 900) drawWorld(g);
       for (var s = 0; s < nStars; s++) {
         g.fillStyle = css(rgb(MINT), 0.1 + 0.3 * hash(s, 9));
         g.beginPath(); g.arc(hash(s, 7) * W, hash(s, 8) * H, 0.6 + hash(s, 10), 0, TAU); g.fill();
       }
       var length = cableLength();
       collars = [];
-      for (var k = 0; k < cables.length; k++) drawCable(g, k, length);
-      // The cables go into the dark the further they run.
-      if (cables.length) {
-        var fade = g.createRadialGradient(cx, cy, R * 1.5, cx, cy, Math.max(R * 1.6, R + length));
-        fade.addColorStop(0, "rgba(4,6,6,0)"); fade.addColorStop(1, "rgba(4,6,6,0.6)");
-        g.fillStyle = fade; g.fillRect(0, 0, W, H);
-        for (var k2 = 0; k2 < cables.length; k2++) drawCollar(g, k2, length);
-      }
-      drawHousing(g);
+      if (!opts.world) drawHalo(g);
+      if (opts.world) for (var kc = 0; kc < cables.length; kc++) placeCollar(kc, length);
+      else for (var k = 0; k < cables.length; k++) drawCable(g, k, length);
+      if (!opts.world) for (var k2 = 0; k2 < cables.length; k2++) drawCollar(g, k2, length);
+      if (!real()) { drawHousing(g); fins = drawFins(); glass = drawGlass(); }
+      else if (!opts.world) g.drawImage(art.ring, cx - 1.12 * R, cy - 1.12 * R, 2.24 * R, 2.24 * R);
       drawLabels(g);
-      band = drawBand();
-      scale = drawScale();
       box = drawBox();
+      fibres = [drawFibres(0), drawFibres(1)];
+      dust = makeDust();
+      flares = drawFlares();
       if (uctx) { uctx.setTransform(1, 0, 0, 1, 0, 0); uctx.clearRect(0, 0, under.width, under.height); uctx.drawImage(still, 0, 0); still = null; }
     }
 
-    function drawCable(g, k, length) {
-      var cb = cables[k], w = Math.max(4, R * cb.w);
-      var offs = cb.twin ? [-w * 0.6, w * 0.6] : [0];
-      for (var o = 0; o < offs.length; o++) {
-        var ww = cb.twin ? w * 0.72 : w;
-        // Points along it, spaced evenly by distance, for the blocks.
-        var pts = [], steps = 160;
-        for (var i = 0; i <= steps; i++) {
-          var p = along(k, i / steps, length), q = along(k, Math.min(1, i / steps + 0.004), length);
-          var ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
-          pts.push([p[0] - Math.sin(ang) * offs[o], p[1] + Math.cos(ang) * offs[o], ang]);
-        }
-        // A dark channel under it, then the blocks: brushed metal, lit from
-        // the top, a bolt in the corner, and on a live cable a green seam.
-        g.lineCap = "round"; g.lineJoin = "round";
-        g.strokeStyle = "#050606"; g.lineWidth = ww + 3;
-        g.beginPath();
-        for (var j = 0; j < pts.length; j++) { if (j) g.lineTo(pts[j][0], pts[j][1]); else g.moveTo(pts[j][0], pts[j][1]); }
-        g.stroke();
-        var metal = g.createLinearGradient(0, -ww / 2, 0, ww / 2);
-        metal.addColorStop(0, "#484d52"); metal.addColorStop(0.3, "#2b2f32"); metal.addColorStop(0.7, "#191b1d");
-        metal.addColorStop(1, "#08090a");
-        var blockLen = ww * 1.55, gap = Math.max(1.2, ww * 0.1), travelled = 0, next = R * 0.12 + hash(k, o + 20) * blockLen;
-        for (var b = 1; b < pts.length; b++) {
-          var dx = pts[b][0] - pts[b - 1][0], dy = pts[b][1] - pts[b - 1][1], d = Math.hypot(dx, dy);
-          travelled += d;
-          while (travelled >= next) {
-            var f = (travelled - next) / (d || 1), x = pts[b][0] - dx * f, y = pts[b][1] - dy * f;
-            var idx = Math.round(next / (blockLen + gap));
-            g.save(); g.translate(x, y); g.rotate(pts[b][2]);
-            roundRect(g, -blockLen / 2, -ww / 2, blockLen, ww, ww * 0.16);
-            g.fillStyle = metal; g.fill();
-            g.strokeStyle = "rgba(0,0,0,0.65)"; g.lineWidth = 1; g.stroke();
-            g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(-blockLen / 2 + 2, -ww / 2 + 1, blockLen - 4, Math.max(1, ww * 0.1));
-            g.fillStyle = "#5e666c";
-            g.beginPath(); g.arc(blockLen / 2 - ww * 0.2, -ww / 2 + ww * 0.22, Math.max(0.7, ww * 0.06), 0, TAU); g.fill();
-            if (cb.lit && hash(idx, k * 7 + o) < 0.55) {
-              g.strokeStyle = "rgba(47,209,138,0.55)"; g.lineWidth = Math.max(1, ww * 0.07); g.lineCap = "butt";
-              g.beginPath(); g.moveTo(-blockLen * 0.35, ww * 0.06); g.lineTo(blockLen * 0.3, -ww * 0.04); g.stroke();
-            }
-            g.restore();
-            next += blockLen + gap;
-          }
+    // The cables' skins, worked out once: a braid of steel wire, an armoured
+    // sleeve, a plain ferrule and a knurled plug. Drawn along each cable a
+    // slice at a time.
+    function makeSkins() {
+      var h = 48, rope = shade(108, h, function (x, y) {
+        x %= 96; var v = (y + 0.5) / h * 2 - 1, round = Math.asin(Math.max(-1, Math.min(1, v))) / (Math.PI / 2);
+        // Strands laid two over, two under, long and thin like a hose's braid.
+        var a = x / 16 + round * 2.1, b = x / 16 - round * 2.1, over = (Math.floor(a) + Math.floor(b)) & 1;
+        var side = over ? a - Math.floor(a) : b - Math.floor(b), run = over ? b - Math.floor(b) : a - Math.floor(a);
+        var high = Math.pow(Math.sin(Math.PI * side), 0.7), wires = 0.7 + 0.3 * Math.abs(Math.sin(side * Math.PI * 3));
+        var dip = 0.42 + 0.58 * Math.sin(Math.PI * Math.min(1, run * 1.05));
+        return steel((0.05 + 0.92 * across(v)) * (0.14 + 0.98 * high * dip) * wires * (over ? 1.1 : 0.8) * (0.86 + 0.28 * hash(x, y)));
+      });
+      var sleeve = shade(108, h, function (x, y) {
+        x %= 96; var v = (y + 0.5) / h * 2 - 1, joint = Math.min(x, 96 - x), l = across(v) * 0.56 * (0.84 + 0.32 * noise(Math.abs(x - 48) * 0.12, y * 1.7));
+        return steel(l * (joint < 3 ? 0.06 : joint < 5 ? 1.8 : joint < 8 ? 0.8 : 1));
+      });
+      var ferrule = shade(108, h, function (x, y) {
+        x %= 96; var v = (y + 0.5) / h * 2 - 1, l = across(v) * 0.72 * (0.84 + 0.3 * noise(Math.abs(x - 48) * 0.07, y * 2.3)) * (0.94 + 0.12 * hash(x, y));
+        return steel(l * (x < 3 || x > 93 ? 1.5 : 1));
+      });
+      var plug = shade(96, h, function (x, y) {
+        var v = (y + 0.5) / h * 2 - 1, u = x / 96, l = across(v), round = Math.asin(Math.max(-1, Math.min(1, v)));
+        var band = u < 0.29 || u > 0.7 || (u > 0.38 && u < 0.61), edge = Math.min(Math.abs(u - 0.29), Math.abs(u - 0.38), Math.abs(u - 0.61), Math.abs(u - 0.7));
+        if (!band) return steel(l * 0.14);
+        if (edge < 0.012) l *= 1.5;
+        if (u > 0.38 && u < 0.61) return steel(0.05 + l * 1.12 * (0.86 + 0.28 * noise(x * 0.1, y * 2)));
+        var a = x / 4.2 + round * 7, b = x / 4.2 - round * 7, fa = a - Math.floor(a), fb = b - Math.floor(b);
+        return steel((0.14 + l * 1.4) * Math.max(0.16, 0.4 + 1.05 * Math.min(fa, fb, 1 - fa, 1 - fb) * 2 + 0.4 * (fa - fb)));
+      });
+      return { rope: rope, sleeve: sleeve, ferrule: ferrule, plug: plug };
+    }
+    // A skin laid along points [x, y, angle], `from` and `to` in pixels.
+    function lay(g, skin, pts, from, to, width, repeat) {
+      // A thin cable uses a smaller copy, so its strands blur together the way
+      // they do at a distance and don't sparkle.
+      if (width * dpr < 26) {
+        if (!skin.thin) { var mid2 = layer(27, 12), mg = mid2.getContext("2d"); mg.imageSmoothingQuality = "high"; mg.drawImage(skin, 0, 0, 27, 12); skin.thin = layer(54, 24); skin.thin.getContext("2d").drawImage(mid2, 0, 0, 54, 24); }
+        g.imageSmoothingQuality = "high";
+      }
+      var pic = width * dpr < 26 ? skin.thin : skin, half2 = pic === skin ? 1 : 0.5;
+      var gone = 0, step = Math.max(1, Math.min(3, width * 0.16)), scale = 96 / repeat, next = from;
+      for (var b = 1; b < pts.length && next < to; b++) {
+        var dx = pts[b][0] - pts[b - 1][0], dy = pts[b][1] - pts[b - 1][1], d = Math.hypot(dx, dy) || 1;
+        gone += d;
+        while (gone >= next && next < to) {
+          var f = (gone - next) / d, sx = ((next - from) * scale) % 96, sw = Math.min(step * scale + 0.6, 108 - sx);
+          var flip = Math.cos(pts[b][2]) - 0.25 * Math.sin(pts[b][2]) < 0 ? -1 : 1;       // the lit side stays up
+          g.save(); g.translate(pts[b][0] - dx * f, pts[b][1] - dy * f); g.rotate(pts[b][2]); g.scale(1, flip);
+          g.drawImage(pic, sx * half2, 0, Math.max(0.5, sw * half2), pic.height, -0.3, -width / 2, Math.max(0.5, sw) / scale + 0.9, width);
+          g.restore(); next += step;
         }
       }
     }
-    // Where each cable plugs in: a collar of three bands, a green light in it.
-    function drawCollar(g, k, length) {
-      var cb = cables[k], w = Math.max(4, R * cb.w) * (cb.twin ? 1.9 : 1);
-      var t0 = R * (0.05 + hash(k, 11) * 0.09) / length, p = along(k, t0, length), q = along(k, t0 + 0.01, length);
-      var ang = Math.atan2(q[1] - p[1], q[0] - p[0]), cw = w * 1.35, cl = w * 1.5;
+    function drawCable(g, k, length) {
+      var cb = cables[k], w = Math.max(4, R * cb.w), offs = cb.twin ? [-w * 0.6, w * 0.6] : [0];
+      if (!skins) skins = makeSkins();
+      for (var o = 0; o < offs.length; o++) {
+        var ww = cb.twin ? w * 0.74 : w, pts = [], steps = 260, i;
+        for (i = 0; i <= steps; i++) {
+          var p = along(k, i / steps, length), q = along(k, Math.min(1.01, i / steps + 0.004), length);
+          var ang = Math.atan2(q[1] - p[1], q[0] - p[0]);
+          pts.push([p[0] - Math.sin(ang) * offs[o], p[1] + Math.cos(ang) * offs[o], ang]);
+        }
+        g.lineCap = "butt"; g.lineJoin = "round";
+        // Its shadow on the wall behind, soft at the edge.
+        [[1.9, 0.1, 0.95], [1.4, 0.16, 0.8], [1, 0.26, 0.66]].forEach(function (s) {
+          g.strokeStyle = "rgba(0,0,0," + s[1] + ")"; g.lineWidth = ww * s[0]; g.beginPath();
+          for (var j = 0; j < pts.length; j++) g[j ? "lineTo" : "moveTo"](pts[j][0] + ww * s[2] * 0.7, pts[j][1] + ww * s[2]);
+          g.stroke();
+        });
+        g.strokeStyle = "#030404"; g.lineWidth = ww + 1.6; g.beginPath();
+        for (i = 0; i < pts.length; i++) g[i ? "lineTo" : "moveTo"](pts[i][0], pts[i][1]);
+        g.stroke();
+        var total = length * 1.15, start2 = R * 0.15;
+        // Next to its plug a cable has two or three ferrules; past them the
+        // braid, or armour the whole way, with a light in some of the joints.
+        var parts = 2 + (hash(k, 14) < 0.4 ? 1 : 0), each = ww * (1.05 + hash(k, 15) * 0.5), at2 = start2;
+        if (cb.braid) {
+          lay(g, skins.rope, pts, start2 + parts * each, total, ww, ww * 2.7);
+          for (i = 0; i < parts; i++, at2 += each) {
+            lay(g, skins.ferrule, pts, at2, at2 + each - ww * 0.14, ww * (i ? 1.03 : 1.1), ww * 4);
+          }
+        } else {
+          lay(g, skins.sleeve, pts, start2, total, ww, ww * 1.9);
+          if (cb.lit) seams(g, pts, ww, k * 7 + o, start2);
+        }
+      }
+    }
+    function seams(g, pts, ww, seed, from) {
+      var gone = 0, next = from + ww * 0.95, n = 0;
+      for (var b = 1; b < pts.length; b++) {
+        var d = Math.hypot(pts[b][0] - pts[b - 1][0], pts[b][1] - pts[b - 1][1]) || 1;
+        for (gone += d; gone >= next; next += ww * 1.9, n++) {
+          if (hash(n, seed) > 0.42) continue;
+          g.save(); g.translate(pts[b][0], pts[b][1]); g.rotate(pts[b][2]);
+          g.lineCap = "round"; g.strokeStyle = "rgba(60,240,180,0.25)"; g.lineWidth = Math.max(2, ww * 0.3);
+          g.beginPath(); g.moveTo(-ww * 0.34, 0); g.lineTo(ww * 0.34, 0); g.stroke();
+          g.strokeStyle = "rgba(170,255,225,0.95)"; g.lineWidth = Math.max(0.8, ww * 0.075); g.stroke(); g.restore();
+        }
+      }
+    }
+    // Where each cable plugs in: a knurled steel plug with a light in it.
+    function placeCollar(k, length) {
+      var cb = cables[k], w = Math.max(4, R * cb.w) * (cb.twin ? 2.1 : 1);
+      var t0 = R * (0.135 + hash(k, 11) * 0.05) / length, p = along(k, t0, length), q = along(k, t0 + 0.01, length);
+      var ang = Math.atan2(q[1] - p[1], q[0] - p[0]), cw = w * (cb.twin ? 1.2 : 1.55), cl = Math.max(w * (cb.twin ? 0.98 : 1.5), 6);
       collars[k] = { t: t0, x: p[0], y: p[1], ang: ang, w: cw, l: cl, a: Math.atan2(p[1] - cy, p[0] - cx) };
+      return w;
+    }
+    function drawCollar(g, k, length) {
+      var w = placeCollar(k, length), cb = cables[k], p = [collars[k].x, collars[k].y], ang = collars[k].ang, cw = collars[k].w, cl = collars[k].l;
       g.save(); g.translate(p[0], p[1]); g.rotate(ang);
-      var metal = g.createLinearGradient(-cl / 2, -cw / 2, cl / 2, cw / 2);
-      metal.addColorStop(0, "#676e75"); metal.addColorStop(0.4, "#222426"); metal.addColorStop(0.6, "#464b50"); metal.addColorStop(1, "#0d0e0e");
-      roundRect(g, -cl / 2, -cw / 2, cl, cw, w * 0.22);
-      g.fillStyle = metal; g.fill();
-      g.strokeStyle = "rgba(159,255,208,0.45)"; g.lineWidth = 1; g.stroke();
-      g.strokeStyle = "#0a0b0c"; g.lineWidth = Math.max(1, w * 0.12);
-      for (var i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(i * cl * 0.24, -cw / 2 + 2); g.lineTo(i * cl * 0.24, cw / 2 - 2); g.stroke(); }
-      if (hash(k, 12) < 0.7) {
-        g.drawImage(glow(GREEN), cl * 0.05 - w * 0.4, cw * 0.15 - w * 0.4, w * 0.8, w * 0.8);
+            g.fillStyle = "rgba(0,0,0,0.55)"; roundRect(g, -cl / 2 + cw * 0.08, -cw / 2 + cw * 0.2, cl, cw, w * 0.2); g.fill();
+      g.save(); roundRect(g, -cl / 2, -cw / 2, cl, cw, w * 0.17); g.clip();
+      g.scale(1, Math.cos(ang) - 0.25 * Math.sin(ang) < 0 ? -1 : 1);
+      g.drawImage(skins.plug, -cl / 2, -cw / 2, cl, cw); g.restore();
+      roundRect(g, -cl / 2, -cw / 2, cl, cw, w * 0.17); g.strokeStyle = "rgba(0,0,0,0.7)"; g.lineWidth = 0.9; g.stroke();
+      if (hash(k, 12) < 0.72) {
+        g.fillStyle = "rgba(120,255,205,0.8)"; g.fillRect(-cl * 0.19, -cw * 0.24, Math.max(0.8, cl * 0.035), cw * 0.34);
+        g.drawImage(glow(MINT), -cl * 0.02 - w * 0.36, cw * 0.12 - w * 0.36, w * 0.72, w * 0.72);
       }
       g.restore();
     }
 
+    // The machine, worked out pixel by pixel in the profile's units: a wide
+    // brushed bezel, silver at the top, scuffed on the left, copper on the
+    // right where the rack's light falls; a recessed channel with clips; the
+    // turned rings the glass sits in; and the dark well.
+    function light(a) {            // how bright the bezel is at angle a, and how warm
+      var d = Math.atan2(Math.sin(a), Math.cos(a));
+      var l = 0.21 + 0.66 * bump(d, -1.6, 0.42) + 0.6 * bump(d, -2.28, 0.3) + 0.32 * bump(d, 0.0, 0.42) + 0.27 * bump(d, 1.5, 0.36)
+            + 0.2 * bump(d, 2.75, 0.2) - 0.07 * bump(d, 2.15, 0.24) - 0.05 * bump(d, 0.85, 0.24) + 0.07 * bump(d, 3.1, 0.3) + 0.07 * bump(d, -3.1, 0.3);
+      return [l, 0.92 * bump(d, 0.05, 0.6) + 0.34 * bump(d, -0.78, 0.3)];
+    }
+    function drawHalo(g) {
+      var halo = g.createRadialGradient(cx, cy, R * 0.94, cx, cy, R * 1.9);
+      halo.addColorStop(0, "rgba(44,214,176,0.66)"); halo.addColorStop(0.08, "rgba(30,160,130,0.32)"); halo.addColorStop(0.28, "rgba(22,112,92,0.15)"); halo.addColorStop(1, "rgba(20,90,80,0)");
+      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.9, 0, TAU); g.fill();
+    }
     function drawHousing(g) {
-      // A green glow round the housing, the housing in dark metal, the stems
-      // the boxes stand on, and the well the orb sits in with a faint grid.
-      var halo = g.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 1.4);
-      halo.addColorStop(0, "rgba(47,209,138,0.13)"); halo.addColorStop(1, "rgba(47,209,138,0)");
-      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, R * 1.4, 0, TAU); g.fill();
-      var body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.2, cx, cy, R * 1.02);
-      body.addColorStop(0, "#1a1e20"); body.addColorStop(0.85, "#0d0f10"); body.addColorStop(1, "#070808");
-      g.fillStyle = body; g.beginPath(); g.arc(cx, cy, R * 1.0, 0, TAU); g.fill();
-      g.lineWidth = Math.max(1, R * 0.012); g.strokeStyle = "#3c4043"; g.stroke();
-      g.lineWidth = 1; g.strokeStyle = "rgba(159,255,208,0.14)";
-      g.beginPath(); g.arc(cx, cy, R * 1.035, 0, TAU); g.stroke();
-      g.fillStyle = "#030404"; g.beginPath(); g.arc(cx, cy, R * 0.775, 0, TAU); g.fill();
-      var well = g.createRadialGradient(cx, cy - R * 0.1, 0, cx, cy, R * 0.82);
-      well.addColorStop(0, "rgba(47,209,138,0.05)"); well.addColorStop(0.75, "rgba(47,209,138,0)"); well.addColorStop(1, "rgba(47,209,138,0)");
-      g.fillStyle = well; g.fill();
-      g.strokeStyle = "#25292c"; g.lineWidth = 1; g.stroke();
-      if (R >= 60) {
-        var step = R * 0.045;
-        g.fillStyle = "rgba(159,255,208,0.08)";
-        g.beginPath();
-        for (var x = -R * 0.78; x <= R * 0.78; x += step) {
-          for (var y = -R * 0.78; y <= R * 0.78; y += step) {
-            if (x * x + y * y > R * R * 0.6) continue;
-            g.moveTo(cx + x + 0.6, cy + y); g.arc(cx + x, cy + y, 0.6, 0, TAU);
+      var drop = g.createRadialGradient(cx + R * 0.03, cy + R * 0.06, R * 0.92, cx + R * 0.03, cy + R * 0.06, R * 1.13);
+      drop.addColorStop(0, "rgba(0,0,0,0.9)"); drop.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = drop; g.beginPath(); g.arc(cx, cy, R * 1.2, 0, TAU); g.fill();
+      // Two hairlines of light round the outside.
+      g.lineWidth = 0.8; g.strokeStyle = "rgba(90,255,200,0.4)"; g.beginPath(); g.arc(cx, cy, 131 * U, 0, TAU); g.stroke();
+      g.strokeStyle = "rgba(90,255,200,0.18)"; g.beginPath(); g.arc(cx, cy, 134.5 * U, 2.1, 5.4); g.stroke();
+      var px = U * dpr, size5 = Math.ceil(256 * px), mid = size5 / 2, fine = R >= 60;
+      var metal2 = shade(size5, size5, function (x, y) {
+        var dx = (x + 0.5 - mid) / px, dy = (y + 0.5 - mid) / px, r = Math.hypot(dx, dy);
+        if (r > 127.6) return null;
+        var a = Math.atan2(dy, dx), lw = light(a), l = lw[0], warm = lw[1], alpha = 255 * smooth(127.6, 127, r), i, f;
+        if (r > 102.5) {
+          // Brushing runs round it; a scuff takes the shine off in patches.
+          if (fine) l *= 0.84 + 0.2 * noise(r * 3.1, a * 9) + 0.14 * noise(r * 9, a * 26) ;
+          var scuff = fine ? rough(dx * 0.23 + 9, dy * 0.23 + 5) : 0, where = 0.6 * bump(a, -2.4, 0.34) + 0.34 * bump(a, 0.06, 0.16) + 0.16 * bump(a, -0.75, 0.2);
+          var eaten = smooth(0.7 - where * 0.34, 0.84 - where * 0.26, scuff);
+          if (eaten > 0) l *= 1 - eaten * (0.2 + 0.42 * noise(dx * 2.3, dy * 2.3));
+          // Its edges are turned over, so they catch the light from the upper left, or lose it.
+          var toward = -(dx * 0.5 + dy * 0.86) / r;
+          l += toward * (0.75 * smooth(124.2, 126.6, r) - 0.55 * bump(r, 103.6, 0.9)) + 0.12 * bump(r, 123.9, 0.4);
+          l *= 1 - 0.55 * bump(r, 105.4, 0.45) - 0.35 * bump(r, 122.9, 0.35);
+          if (r > 126.6) l *= 0.5;
+          l = Math.max(0.03, l);
+          return steel(l * 1.06, warm, alpha);
+        }
+        if (r > 95.4) {
+          // The channel: grey, in the bezel's shadow, a clip every so often.
+          l = (0.1 + l * 0.42) * (0.55 + 0.45 * smooth(102.5, 99, r)) * (fine ? 0.85 + 0.3 * noise(r * 5, a * 30) : 1);
+          f = a / TAU * 22; f = Math.abs(f - Math.round(f)) * TAU / 22 * r;
+          if (f < 1.9 && r > 96.6 && r < 101.4) l = f > 1.3 || r < 97.2 ? 0.5 : bump(r, 99, 0.7) * bump(f, 0, 0.6) * 0.5;
+          var dash = a / TAU * 44 + 0.5; dash = Math.abs(dash - Math.round(dash)) * TAU / 44 * r;
+          if (dash < 0.9 && Math.abs(r - 99) < 0.32) return [120, 255, 205];
+          if (r > 101.9 && Math.abs(Math.atan2(Math.sin(a + 3.1), Math.cos(a + 3.1))) < 1.25) return [128, 92, 66];
+          l = Math.max(0.015, l); return steel(l * 0.86, warm * 0.7);
+        }
+        if (r > 88) {
+          // Turned glass: ring upon ring, each with its own bright side.
+          var teal = 0.05;
+          for (i = 0; i < 7; i++) {
+            f = 94.9 - i * 1.02;
+            teal += (0.3 + 0.55 * hash(i, 61)) * bump(r, f, 0.13 + 0.1 * hash(i, 62)) * (0.14 + 1.35 * bump(Math.atan2(Math.sin(a - 1.6 + i * 0.12), Math.cos(a - 1.6 + i * 0.12)), 0, 0.95)
+                    + 0.75 * bump(Math.atan2(Math.sin(a + 1.75 - i * 0.1), Math.cos(a + 1.75 - i * 0.1)), 0, 0.7));
           }
+          var copper = 0.6 * bump(r, 92.6, 0.5) * bump(a, -0.35, 0.5);
+          var white = Math.pow(Math.min(1, teal), 2.2); teal *= 0.62;
+          return [6 + teal * 96 + white * 150 + copper * 200, 13 + teal * 214 + white * 78 + copper * 130, 15 + teal * 206 + white * 84 + copper * 84];
         }
-        g.fill();
-      }
-      // Where each dot of the orb rests, faint, under the ones that move.
-      g.fillStyle = "rgba(49,53,56,0.35)";
-      g.beginPath();
-      for (var j = 0; j < orb.length; j++) {
-        for (var q = 0; q < orb[j].rest.length; q += 2) {
-          var gx = cx + orb[j].rest[q] * U, gy = cy + orb[j].rest[q + 1] * U;
-          g.moveTo(gx + Math.max(0.5, U * 0.5), gy); g.arc(gx, gy, Math.max(0.5, U * 0.5), 0, TAU);
-        }
-      }
-      g.fill();
+        l = smooth(90, 20, r); return [3 + l * 7, 10 + l * 27, 12 + l * 27];
+      });
+      g.drawImage(metal2, cx - 128 * U, cy - 128 * U, size5 / dpr, size5 / dpr);
     }
 
-    // The segmented band, a picture drawn once and turned each frame.
-    function drawBand() {
-      var s = R * 2, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d");
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(R, R);
-      var segs = 24, r1 = 100.5 * U, r2 = 107.5 * U, gap = 1.5 / 104;
-      var metal = g.createLinearGradient(-r2, -r2, r2, r2);
-      metal.addColorStop(0, "#676e75"); metal.addColorStop(0.4, "#2b2e30"); metal.addColorStop(0.6, "#464b50"); metal.addColorStop(1, "#17191a");
-      g.fillStyle = "#111213"; g.beginPath(); g.arc(0, 0, r2 + U, 0, TAU); g.arc(0, 0, r1 - U, TAU, 0, true); g.fill();
-      for (var i = 0; i < segs; i++) {
-        var a0 = i / segs * TAU + gap, a1 = (i + 1) / segs * TAU - gap;
-        g.beginPath(); g.arc(0, 0, r2, a0, a1); g.arc(0, 0, r1, a1, a0, true); g.closePath();
-        g.fillStyle = metal; g.fill();
-      }
-      g.strokeStyle = "rgba(125,255,192,0.7)"; g.lineWidth = Math.max(1, 1.2 * U);
-      for (var t = 0; t < 48; t++) {
-        g.beginPath(); g.arc(0, 0, 104 * U, t / 48 * TAU, t / 48 * TAU + 2 / 104); g.stroke();
-      }
-      return c2;
-    }
-    // The fine scale round the well, turning the other way.
-    function drawScale() {
-      var s = R * 1.7, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d");
+    // The fins round the orb: thin steel blades, a picture turned slowly.
+    function drawFins() {
+      var s = 186 * U, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d"), count = R < 60 ? 60 : 108;
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(s / 2, s / 2);
-      var ticks = R < 60 ? 60 : 180;
-      for (var t = 0; t < ticks; t++) {
-        var a = t / ticks * TAU, long = t % 6 === 0, ra = 88 * U, rb = (long ? 94 : 91) * U;
-        g.strokeStyle = "rgba(159,255,208,0.45)"; g.lineWidth = Math.max(0.6, 0.7 * U);
-        g.beginPath(); g.moveTo(Math.cos(a) * ra, Math.sin(a) * ra); g.lineTo(Math.cos(a) * rb, Math.sin(a) * rb); g.stroke();
+      for (var i = 0; i < count; i++) {
+        var w = 1.3 * U, r1 = 77 * U, long = 12.5 * U;
+        g.save(); g.rotate(i / count * TAU);
+        g.fillStyle = "rgba(0,0,0,0.6)"; roundRect(g, r1 + 0.4 * U, -w / 2 + 0.9 * U, long, w, w / 2); g.fill();
+        var m = g.createLinearGradient(0, -w / 2, 0, w / 2);
+        m.addColorStop(0, "#93a5a6"); m.addColorStop(0.35, "#566667"); m.addColorStop(1, "#151d1e");
+        g.fillStyle = m; g.globalAlpha = 0.72 + 0.28 * hash(i, 71); roundRect(g, r1, -w / 2, long, w, w / 2); g.fill();
+        g.restore();
       }
       return c2;
     }
-    // One box, drawn once, stamped on the rim eight times.
+    // Inside the orb: sheaves of fine threads that leave its middle together
+    // and spread, up, down and to the sides.
+    function drawFibres(set) {
+      var s = 200 * O, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d"), small = R < 110;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(s / 2, s / 2); g.globalCompositeOperation = "lighter";
+      for (var n = 0; n < (small ? 14 : 34); n++) {
+        var a = hash(n, 80 + set) * TAU, spread = 0.1 + 0.3 * hash(n, 81 + set), bend = (hash(n, 82 + set) - 0.5) * 1.5, full = 48 + 40 * hash(n, 83 + set);
+        var warm = Math.cos(a - 0.1) > 0.35 && hash(n, 84 + set) < 0.5;
+        for (var i = 0; i < (small ? 7 : 26); i++) {
+          var off = (hash(i, n * 3 + set) - 0.5) * 2, b = a + off * spread, r = full * (0.72 + 0.32 * hash(i, n * 3 + 1 + set)) * O;
+          g.strokeStyle = warm ? "rgba(255,150,84," + (0.05 + 0.15 * hash(i, n)) + ")" : "rgba(104,226,204," + (0.03 + 0.12 * hash(i, n)) + ")";
+          g.lineWidth = Math.max(0.3, 0.34 * O);
+          var in2 = (9 + 17 * hash(i, n * 3 + 2 + set)) * O, ia = a + off * 0.75;
+          g.beginPath(); g.moveTo(Math.cos(ia) * in2, Math.sin(ia) * in2);
+          g.quadraticCurveTo(Math.cos(a + bend) * r * 0.42, Math.sin(a + bend) * r * 0.42, Math.cos(b) * r, Math.sin(b) * r); g.stroke();
+        }
+      }
+      return c2;
+    }
+    // Dust, in the round (v1.56): points on and in a sphere that turns, and
+    // turns toward the pointer; the near side bright and big, the far side dim.
+    function makeDust() {
+      var n = R < 110 ? 260 : 1500, out = [];
+      for (var i = 0; i < n; i++) {
+        var z = hash(i, 91) * 2 - 1, a = hash(i, 92) * TAU, s = Math.sqrt(1 - z * z), r = (hash(i, 93) < 0.74 ? 0.97 + 0.04 * hash(i, 94) : 0.25 + 0.7 * hash(i, 94)) * 88;
+        out.push([Math.cos(a) * s * r, z * r, Math.sin(a) * s * r, 0.3 + 0.9 * Math.pow(hash(i, 95), 4), hash(i, 97) < 0.07 ? 1 : 0]);
+      }
+      return out;
+    }
+    function drawDust() {
+      yaw += (((pointer ? (pointer[0] - cx) / R : 0) * 0.9) - yaw) * 0.06; pitch += (((pointer ? (pointer[1] - cy) / R : 0) * 0.5) - pitch) * 0.06;
+      var spin = clock * 0.11 + yaw, c1 = Math.cos(spin), s1 = Math.sin(spin), c2 = Math.cos(0.32 + pitch), s2 = Math.sin(0.32 + pitch), sets = [[], [], [], []];
+      for (var i = 0; i < dust.length; i++) {
+        var d = dust[i], x = d[0] * c1 + d[2] * s1, z = d[2] * c1 - d[0] * s1, y = d[1] * c2 - z * s2; z = z * c2 + d[1] * s2;
+        var near = 1 + z / 520, k = d[4] ? 3 : z < -20 ? 0 : z < 45 ? 1 : 2;
+        sets[k].push(cx + x * near * O, cy + y * near * O, Math.max(0.3, d[3] * (0.6 + 0.5 * (z + 88) / 176) * O));
+      }
+      ["rgba(70,190,165,0.4)", "rgba(120,240,210,0.7)", "rgba(224,255,246,0.95)", "rgba(255,166,92,0.8)"].forEach(function (c, n) {
+        ctx.fillStyle = c; ctx.beginPath(); var p = sets[n];
+        for (var i = 0; i < p.length; i += 3) {
+          if (p[i + 2] > 0.75) { ctx.moveTo(p[i] + p[i + 2], p[i + 1]); ctx.arc(p[i], p[i + 1], p[i + 2], 0, TAU); }
+          else ctx.rect(p[i] - p[i + 2], p[i + 1] - p[i + 2], p[i + 2] * 2, p[i + 2] * 2);
+        }
+        ctx.fill();
+      });
+    }
+    // Copper streaks: short bundles of sparks in the lower right and upper
+    // right, a picture that flickers.
+    function drawFlares() {
+      var s = 200 * O, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d");
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(s / 2, s / 2); g.globalCompositeOperation = "lighter"; g.lineCap = "round";
+      [[-0.75, 54, -1.1], [-0.55, 66, -0.9], [0.95, 66, -0.8], [1.2, 74, 1.2], [1.75, 72, 1.05], [0.75, 74, -0.7], [3.02, 62, 0.03], [2.0, 66, -1.2], [0.1, 62, 0.4]].forEach(function (f, n) {
+        for (var i = 0; i < 20; i++) {
+          var x = (Math.cos(f[0]) * f[1] + (hash(i, n + 201) - 0.5) * 13) * O, y = (Math.sin(f[0]) * f[1] + (hash(i, n + 202) - 0.5) * 12) * O;
+          var long = (4 + 17 * hash(i, n + 203)) * O, a = f[2] + (hash(i, n + 204) - 0.5) * 0.4;
+          g.strokeStyle = "rgba(255," + (130 + 60 * hash(i, n + 205) | 0) + ",70," + (0.1 + 0.42 * hash(i, n + 206)) + ")"; g.lineWidth = Math.max(0.35, (0.25 + 0.5 * hash(i, n + 207)) * O);
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * long, y + Math.sin(a) * long); g.stroke();
+        }
+      });
+      return c2;
+    }
+    // The dome, over the orb: a window reflected up on the left with a hard
+    // edge at its frame, the warm rack beside it, a lamp low down, and the
+    // glass turning teal and bright toward its rim.
+    function drawGlass() {
+      var px = U * dpr, s = Math.ceil(190 * px), mid = s / 2;
+      return shade(s, s, function (x, y) {
+        var dx = (x + 0.5 - mid) / px, dy = (y + 0.5 - mid) / px, r = Math.hypot(dx, dy);
+        if (r > 92) return null;
+        var a = Math.atan2(dy, dx), R0 = 0, G0 = 0, B0 = 0, A0 = 0;
+        function over(cr, cg, cb, al) { al = Math.max(0, Math.min(1, al)); R0 = R0 * (1 - al) + cr * al; G0 = G0 * (1 - al) + cg * al; B0 = B0 * (1 - al) + cb * al; A0 = A0 + al * (1 - A0); }
+        var rim = smooth(66, 91.5, r);
+        over(96, 224, 208, 0.13 * rim * rim + 0.3 * bump(r, 90.8, 0.45) + 0.16 * bump(r, 86.8, 0.45) * (0.5 + 0.5 * Math.cos(a - 1.7)));
+        // The window: a crescent, thick at the top, cut off by its frame.
+        var pane = smooth(78, 88, Math.hypot(dx - 3, dy - 27)) * smooth(90, 87.5, r) * smooth(-2.92, -2.6, a);
+        if (a < 0) {
+          over(188, 220, 228, 0.7 * pane * smooth(-1.17, -1.2, a) * (0.3 + 0.7 * smooth(64, 88, r)) * (0.72 + 0.28 * noise(dx * 0.05, dy * 0.05)) * (Math.abs(a + 2.02) < 0.016 ? 0.35 : 1));
+          var rack = smooth(78, 90, Math.hypot(dx + 17, dy - 17)) * smooth(90, 87, r) * smooth(-1.12, -1.08, a) * smooth(-0.3, -0.42, a);
+          over(214, 150 - 26 * noise(dx * 0.05, dy * 0.05), 96, 0.62 * rack * (0.35 + 0.65 * smooth(70, 90, r)) * (0.8 + 0.3 * noise(dx * 0.07 + 3, dy * 0.07)) * (Math.abs(a + 0.62) < 0.012 ? 0.5 : 1));
+        }
+        over(255, 214, 176, 0.62 * bump(a, -0.2, 0.09) * smooth(80, 83, r) * smooth(90, 88, r));
+        // The lamp: a small bent pane, and the light it throws along the rim.
+        var lx = dx + 6 + (dy - 79) * 0.1, ly = dy - 79.5 + dx * 0.05;
+        over(176, 240, 226, 0.66 * smooth(9.6, 8.8, Math.abs(lx)) * smooth(4.6, 3.9, Math.abs(ly)));
+        over(150, 255, 230, 0.4 * bump(r, 88.6, 1.1) * bump(a, 1.5, 0.75));
+        return [R0 / (A0 || 1) * (A0 ? 1 : 0), G0 / (A0 || 1) * (A0 ? 1 : 0), B0 / (A0 || 1) * (A0 ? 1 : 0), A0 * 255];
+      });
+    }
+    // One mount: a rounded steel block with a square socket and a screw deep
+    // in it, stamped round the rim.
     function drawBox() {
-      var bs = Math.max(6, R * 0.1), s = bs * 1.4, c2 = layer(s * dpr, s * dpr), g = c2.getContext("2d");
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.translate(s / 2, s / 2);
-      var metal = g.createLinearGradient(-bs / 2, -bs / 2, bs / 2, bs / 2);
-      metal.addColorStop(0, "#676e75"); metal.addColorStop(0.4, "#222426"); metal.addColorStop(0.6, "#464b50"); metal.addColorStop(1, "#0d0e0e");
-      roundRect(g, -bs / 2, -bs / 2, bs, bs, bs * 0.2);
-      g.fillStyle = metal; g.fill();
-      g.strokeStyle = "rgba(159,255,208,0.5)"; g.lineWidth = 1; g.stroke();
-      roundRect(g, -bs * 0.27, -bs * 0.27, bs * 0.54, bs * 0.54, bs * 0.1);
-      g.fillStyle = "#060607"; g.fill();
-      return c2;
+      var bs = Math.max(7, 15 * U), s = Math.ceil(bs * 1.6 * dpr), half = bs / 2 * dpr, mid = s / 2;
+      return shade(s, s, function (x, y) {
+        var dx = (x + 0.5 - mid) / half, dy = (y + 0.5 - mid) / half, q = Math.pow(Math.pow(Math.abs(dx), 5) + Math.pow(Math.abs(dy), 5), 0.2);
+        var sx = dx - 0.1, sy = dy - 0.2, sh = Math.pow(Math.pow(Math.abs(sx), 5) + Math.pow(Math.abs(sy), 5), 0.2);
+        if (q > 1) return [0, 0, 0, 190 * smooth(1.3, 0.95, sh)];
+        var up = -(dx * 0.55 + dy * 0.83) / Math.max(0.2, Math.hypot(dx, dy)), l = 0.46 - 0.12 * dy - 0.1 * dx + 0.1 * noise(x * 0.5, y * 0.09);
+        l = l * 0.92 + up * 0.26 * smooth(0.8, 0.95, q) - up * 0.24 * bump(q, 0.6, 0.05);
+        if (q < 0.56) {
+          var r = Math.hypot(dx, dy); l = 0.045 + 0.05 * smooth(0.56, 0.45, q);
+          l += 0.3 * bump(r, 0.38, 0.035) * (0.5 + up * 0.5) + 0.14 * bump(r, 0.24, 0.03) * (0.5 - up * 0.5);
+        }
+        return steel(Math.max(0.01, l), 0, 255 * smooth(1, 0.97, q));
+      });
+    }
+
+    // In the air of the room (v1.56): threads, specks, small marks and
+    // readouts, over the rendered picture of it. What the readouts say is true
+    // of every Shadowfax, and nothing about this one: nobody has signed in yet.
+    function drawWorld(g) {
+      var i, x, y, post = Math.min(W * 0.95, cx + R * 1.72), wide = W > 1150;
+      g.lineWidth = 0.8;
+      for (var net = 0; net < 6; net++) {
+        var nx = [0.27, 0.46, 0.08, 0.42, 0.88, 0.62][net] * W, ny = [0.62, 0.1, 0.92, 0.88, 0.86, 0.06][net] * H, web = [];
+        for (i = 0; i < 9; i++) web.push([nx + (hash(i, 110 + net) - 0.5) * W * 0.2, ny + (hash(i, 115 + net) - 0.5) * H * 0.34]);
+        g.strokeStyle = "rgba(80,230,180,0.15)"; g.beginPath();
+        for (i = 0; i < 9; i++) for (var j = i + 1; j < 9; j++) if (hash(i * 9 + j, 120 + net) < 0.36) { g.moveTo(web[i][0], web[i][1]); g.lineTo(web[j][0], web[j][1]); }
+        g.stroke();
+        for (i = 0; i < 9; i++) g.drawImage(glow(MINT), web[i][0] - 3, web[i][1] - 3, 6, 6);
+      }
+      var ink = "rgba(132,240,214,";
+      function text(s, tx, ty, size6, al, align) {
+        g.font = "500 " + size6.toFixed(1) + 'px "JetBrains Mono", ui-monospace, Consolas, monospace';
+        g.textAlign = align || "left"; g.textBaseline = "alphabetic"; g.fillStyle = ink + al + ")"; g.fillText(s, tx, ty);
+      }
+      // Specks and marks in the air.
+      for (i = 0; i < 260; i++) {
+        x = W * hash(i, 301); y = H * hash(i, 302);
+        if (x > post - 8) continue;
+        g.fillStyle = ink + (0.12 + 0.6 * Math.pow(hash(i, 303), 2)) + ")"; var d = 0.8 + 1.7 * Math.pow(hash(i, 304), 3); g.fillRect(x, y, d, d);
+        if (hash(i, 305) > 0.9) g.drawImage(glow(MINT), x - 4, y - 4, 9, 9);
+      }
+      for (i = 0; i < 64; i++) {
+        var ma = hash(i, 311) * TAU, md = R * (1.4 + hash(i, 312) * 1.9), z = 7 + hash(i, 313) * 6;
+        x = cx + Math.cos(ma) * md; y = cy + Math.sin(ma) * md;
+        if (x < W * 0.3 || x > post - 26 || y < 12 || y > H - 26) continue;
+        mark(g, x, y, z, i, ink + (0.35 + 0.5 * hash(i, 314)) + ")");
+        if (i % 3 === 0) bits.push({ kind: "mark", x: x + z * 1.7, y: y, n: i, size: 1.3 + hash(i, 143) });
+      }
+      // The readouts, each with a thread back to the machine.
+      var fs = Math.max(6.2, R * 0.029), room = post - (cx + R * 1.1);
+      if (wide && room > R * 0.42) {
+        var pw = Math.min(R * 0.4, room * 0.74), px2 = post - pw - 14;
+        panel(px2, cy - R * 1.13, pw, R * 0.25, "SIGNAL", 0); panel(px2 + pw * 0.05, cy - R * 0.1, pw * 0.95, R * 0.3, "PULSE", 1); panel(px2, cy + R * 0.62, pw, R * 0.32, "ORDER", 2);
+      }
+      if (cx - R * 1.78 > W * 0.44) {
+        x = cx - R * 1.72; y = cy - R * 1.02; bracket(x, y, R * 0.42, R * 0.24);
+        ["LEDGER  SHA-256", "RULES   FIXED", "MODELS  EXPLAIN", "EVENTS  CHAINED", "MIT LICENSE"].forEach(function (s, n) { text(s, x + 6, y + fs * 1.7 + n * fs * 1.36, fs, 0.85); });
+      }
+      function bracket(bx, by, w, h) {
+        g.strokeStyle = ink + "0.6)"; g.lineWidth = 1; g.beginPath();
+        [[bx, by, 1, 1], [bx + w, by, -1, 1], [bx, by + h, 1, -1], [bx + w, by + h, -1, -1]].forEach(function (q) { g.moveTo(q[0] + q[2] * 8, q[1]); g.lineTo(q[0], q[1]); g.lineTo(q[0], q[1] + q[3] * h * 0.4); });
+        g.stroke();
+      }
+      function panel(bx, by, w, h, name, kind) {
+        g.strokeStyle = ink + "0.3)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(bx, by + h); g.lineTo(bx - R * 0.14, by + h + (kind === 2 ? -h : R * 0.14)); g.stroke();
+        g.fillStyle = "rgba(4,26,23,0.78)"; g.fillRect(bx, by, w, h);
+        g.strokeStyle = ink + "0.32)"; g.strokeRect(bx + 0.5, by + 0.5, w, h); bracket(bx, by, w, h);
+        text(name, bx + 6, by + fs * 1.45, fs, 0.9);
+        for (var n = 0; n < 3; n++) { g.fillStyle = ink + "0.5)"; g.fillRect(bx + w - 8 - n * 5, by + fs * 0.8, 2.4, 2.4); }
+        g.fillStyle = ink + "0.25)"; g.fillRect(bx + 5, by + fs * 2, w - 10, 0.8);
+        if (kind === 0) {
+          for (n = 0; n < 4; n++) bits.push({ kind: "bar", x: bx + 7, y: by + h * (0.36 + n * 0.14), w: w * 0.5, h: Math.max(2, h * 0.075), n: n + 3 });
+          g.strokeStyle = ink + "0.4)"; g.strokeRect(bx + w * 0.68, by + h * 0.34, w * 0.24, h * 0.5);
+          bits.push({ kind: "level", x: bx + w * 0.75, y: by + h * 0.4, w: w * 0.1, h: h * 0.38, n: 4 });
+          text("CABLE 01-22", bx + 7, by + h - 4, fs * 0.8, 0.6);
+        } else if (kind === 1) {
+          bits.push({ kind: "dial", x: bx + w * 0.58, y: by + h * 0.6, r: h * 0.26 });
+          for (n = 0; n < 12; n++) { g.fillStyle = ink + (0.12 + 0.6 * hash(n, 131)) + ")"; g.fillRect(bx + 6, by + h * 0.3 + n * h * 0.055, w * (0.06 + 0.08 * hash(n, 132)), Math.max(1, h * 0.03)); }
+          for (n = 0; n < 40; n++) { var ta = 2.4 + 4.6 * n / 39, tr = h * 0.33; g.strokeStyle = ink + (n % 5 ? "0.3)" : "0.75)"); g.beginPath(); g.moveTo(bx + w * 0.58 + Math.cos(ta) * tr, by + h * 0.6 + Math.sin(ta) * tr); g.lineTo(bx + w * 0.58 + Math.cos(ta) * tr * 1.08, by + h * 0.6 + Math.sin(ta) * tr * 1.08); g.stroke(); }
+        } else {
+          bits.push({ kind: "wave", x: bx + 6, y: by + h * 0.24, w: w - 12, h: h * 0.26, n: 7 });
+          ["DENY FIRST", "THEN ALLOW", "THEN ALERT"].forEach(function (s, m) {
+            text(s, bx + 7, by + h * (0.64 + m * 0.135), fs * 0.82, 0.75);
+            bits.push({ kind: "bar", x: bx + w * 0.55, y: by + h * (0.605 + m * 0.135), w: w * 0.36, h: Math.max(1.6, h * 0.035), n: 20 + m });
+          });
+        }
+      }
+    }
+    // A small mark: a boxed sign, a cluster, a bracketed square.
+    function mark(g, x, y, z, n, colour) {
+      var kind = n % 5, i; g.strokeStyle = colour; g.fillStyle = colour; g.lineWidth = 0.9;
+      if (kind === 0) { g.strokeRect(x, y, z, z); g.beginPath(); g.moveTo(x + z / 2, y); g.lineTo(x + z / 2, y + z); g.moveTo(x, y + z * 0.4); g.lineTo(x + z, y + z * 0.4); g.stroke(); }
+      else if (kind === 1) { for (i = 0; i < 20; i++) if (hash(i, n + 320) < 0.55) g.fillRect(x + (i % 5) * z * 0.24, y + Math.floor(i / 5) * z * 0.27, z * 0.17, z * 0.19); }
+      else if (kind === 2) { g.setLineDash([2, 1.6]); g.strokeRect(x, y, z * 1.5, z * 1.1); g.setLineDash([]); }
+      else if (kind === 3) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + z, y + z); g.moveTo(x + z, y); g.lineTo(x, y + z); g.stroke(); [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].forEach(function (q) { g.fillRect(x + q[0] * z - 1.2, y + q[1] * z - 1.2, 2.4, 2.4); }); }
+      else { for (i = 0; i < 4; i++) { g.strokeRect(x + (i % 2) * z * 0.72, y + (i >> 1) * z * 0.72, z * 0.42, z * 0.42); } }
+    }
+    // The readouts' own small movements.
+    function drawBits() {
+      for (var i = 0; i < bits.length; i++) {
+        var b = bits[i], j;
+        if (b.kind === "dial") {
+          marks.push([b.x - b.r - 3, b.y - b.r - 3, b.r * 2 + 6, b.r * 2 + 6]);
+          var turn = 0.62 + 0.22 * Math.sin(clock * 0.7);
+          ctx.lineCap = "butt"; ctx.lineWidth = Math.max(1.5, b.r * 0.16);
+          ctx.strokeStyle = "rgba(90,255,200,0.16)"; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 2.4, 2.4 + 4.6); ctx.stroke();
+          ctx.strokeStyle = "rgba(110,255,205,0.85)"; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 2.4, 2.4 + 4.6 * turn); ctx.stroke();
+          ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(2.4 + 4.6 * turn) * b.r * 0.66, b.y + Math.sin(2.4 + 4.6 * turn) * b.r * 0.66); ctx.stroke();
+        } else if (b.kind === "bar") {
+          marks.push([b.x - 1, b.y - 1, b.w + 2, b.h + 2]);
+          var full = 0.35 + 0.3 * hash(b.n, 151) + 0.28 * Math.sin(clock * (0.5 + hash(b.n, 152)) + b.n);
+          ctx.fillStyle = "rgba(90,255,200,0.14)"; ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = "rgba(110,255,205,0.75)"; ctx.fillRect(b.x, b.y, b.w * Math.max(0.05, Math.min(1, full)), b.h);
+        } else if (b.kind === "level") {
+          marks.push([b.x - 1, b.y - 1, b.w + 2, b.h + 2]);
+          var up2 = 0.5 + 0.35 * Math.sin(clock * 0.8) + 0.1 * Math.sin(clock * 2.3);
+          ctx.fillStyle = "rgba(90,255,200,0.12)"; ctx.fillRect(b.x, b.y, b.w, b.h);
+          ctx.fillStyle = "rgba(110,255,205,0.7)"; ctx.fillRect(b.x, b.y + b.h * (1 - up2), b.w, b.h * up2);
+        } else if (b.kind === "wave") {
+          marks.push([b.x - 1, b.y - 2, b.w + 2, b.h + 4]);
+          ctx.strokeStyle = "rgba(120,255,210,0.8)"; ctx.lineWidth = 1; ctx.beginPath();
+          for (j = 0; j <= 30; j++) ctx[j ? "lineTo" : "moveTo"](b.x + b.w * j / 30, b.y + b.h * (0.5 + 0.42 * (noise(j * 0.45 + clock * 1.6, 5) - 0.5) * 2));
+          ctx.stroke();
+        } else {
+          // It changes shape now and then, and blinks as it does.
+          var beat = clock * 0.35 + hash(b.n, 153) * 9, shape = Math.floor(beat), a = Math.min(1, (beat - shape) * 8) * (0.35 + 0.4 * hash(b.n, 154));
+          marks.push([b.x - 1, b.y - 1, b.size * 12 + 2, b.size * 5 + 2]);
+          ctx.fillStyle = css([110, 255, 205], a);
+          for (j = 0; j < 40; j++) if (j % 5 !== 4 && hash(j + shape * 41, b.n) < 0.42) ctx.fillRect(b.x + (j % 10) * b.size * 1.2, b.y + Math.floor(j / 10) * b.size * 1.2, b.size, b.size);
+        }
+      }
     }
 
     // Words round the rim, each letter turned to the circle.
     function drawLabels(g) {
       if (!labels.length || R < 90) return;
-      var size2 = Math.max(9, R * 0.045), r = R * 1.16;
-      g.font = "500 " + size2.toFixed(1) + 'px "JetBrains Mono", ui-monospace, Consolas, monospace';
-      g.fillStyle = "rgba(159,255,208,0.7)"; g.textAlign = "center"; g.textBaseline = "middle";
-      var spots = [-1.05, 2.55, 0.95, -2.3];
-      for (var l = 0; l < labels.length && l < spots.length; l++) {
-        var text = labels[l], per = size2 * 1.05 / r, a = spots[l] - per * (text.length - 1) / 2;
-        for (var i = 0; i < text.length; i++, a += per) {
-          g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a + Math.PI / 2);
-          g.fillText(text[i], 0, 0); g.restore();
+      // Engraved in the bezel: the cut dark, its lower lip catching light.
+      // A word to each gap between the mounts: the first label over the top
+      // and to the right, the second from the lower left along the bottom.
+      var size2 = 11.4 * U, r = 114.2 * U;
+      g.font = "400 " + size2.toFixed(1) + 'px "JetBrains Mono", ui-monospace, Consolas, monospace';
+      g.textAlign = "center"; g.textBaseline = "middle";
+      var words = [];
+      labels.slice(0, 2).forEach(function (label, l) {
+        label.split(" ").slice(0, 2).forEach(function (word, n) { words.push([word, l ? (n ? 0.25 : 0.375) : (n ? -0.125 : -0.25), l ? -1 : 1]); });
+      });
+      for (var l = 0; l < words.length && !real(); l++) {
+        var text = words[l][0], dir = words[l][2], per = Math.min(size2 * 0.9 / r, 0.58 / text.length);
+        var a = words[l][1] * TAU - dir * per * (text.length - 1) / 2;
+        for (var i = 0; i < text.length; i++, a += dir * per) {
+          g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a + dir * Math.PI / 2);
+          g.fillStyle = "rgba(225,248,248,0.42)"; g.fillText(text[i], 0.4 * U, 0.55 * U);
+          g.fillStyle = "rgba(0,8,10,0.4)"; g.fillText(text[i], -0.3 * U, -0.4 * U);
+          g.fillStyle = "rgba(34,46,48,0.86)"; g.fillText(text[i], 0, 0); g.restore();
         }
       }
     }
@@ -401,7 +746,7 @@
         }
         // Where it lands on the orb: just inside its edge, on its own side.
         var col = collars[s.k];
-        s.ex = cx + Math.cos(col.a) * 69 * U; s.ey = cy + Math.sin(col.a) * 69 * U;
+        s.ex = cx + Math.cos(col.a) * 69 * O; s.ey = cy + Math.sin(col.a) * 69 * O;
         s.glow = s.colour || MINT; s.hot = s.colour ? mix(rgb(s.colour), [255, 255, 255], 0.45) : [242, 255, 248];
       }
     }
@@ -410,19 +755,22 @@
       for (var i = 0; i < signals.length; i++) {
         var s = signals[i];
         if (s.p >= LANDS) continue;
-        var end = collars[s.k].t, t = 1 + (end - 1) * s.p / LANDS, tail = 62 * U / length;
+        var end = collars[s.k].t, from2 = outside(length), t = from2 + (end - from2) * s.p / LANDS, tail = 62 * U / length;
         var line = [], n, lo = [1e9, 1e9], hi = [-1e9, -1e9];
         for (n = 0; n <= 10; n++) {
-          var q = along(s.k, Math.min(1.05, t + tail * n / 10), length); line.push(q);
+          var q = along(s.k, Math.min(from2 + 0.05, t + tail * n / 10), length); line.push(q);
           lo = [Math.min(lo[0], q[0]), Math.min(lo[1], q[1])]; hi = [Math.max(hi[0], q[0]), Math.max(hi[1], q[1])];
         }
-        ctx.lineCap = "butt";
-        for (n = 0; n < 10; n++) {
-          var left = 1 - n / 10;
-          ctx.strokeStyle = css(mix(rgb(s.glow), s.hot, left * left), 0.95 * left * left);
-          ctx.lineWidth = Math.max(0.8, 4.4 * U * left);
-          ctx.beginPath(); ctx.moveTo(line[n][0], line[n][1]); ctx.lineTo(line[n + 1][0], line[n + 1][1]); ctx.stroke();
+        // One shape that narrows and fades, so the tail has no steps in it.
+        var far = line[10], fade = ctx.createLinearGradient(line[0][0], line[0][1], far[0] + 0.01, far[1]), sides = [];
+        for (n = 0; n <= 4; n++) { var left = 1 - n / 4; fade.addColorStop(n / 4, css(mix(rgb(s.glow), s.hot, left * left), 0.95 * left * left)); }
+        for (n = 0; n <= 10; n++) {
+          var before = line[Math.max(0, n - 1)], after = line[Math.min(10, n + 1)], dx = after[0] - before[0], dy = after[1] - before[1], dl = Math.hypot(dx, dy) || 1, half = 2.2 * U * (1 - n / 10);
+          sides.push([line[n][0] - dy / dl * half, line[n][1] + dx / dl * half]); sides.unshift([line[n][0] + dy / dl * half, line[n][1] - dx / dl * half]);
         }
+        ctx.fillStyle = fade; ctx.beginPath();
+        for (n = 0; n < sides.length; n++) ctx[n ? "lineTo" : "moveTo"](sides[n][0], sides[n][1]);
+        ctx.fill();
         marks.push([lo[0] - 6 * U - 3, lo[1] - 6 * U - 3, hi[0] - lo[0] + 12 * U + 6, hi[1] - lo[1] + 12 * U + 6]);
         stamp(s.glow, line[0][0], line[0][1], Math.max(4, 8 * U), 0.9);
         ctx.fillStyle = css(s.hot, 1);
@@ -431,13 +779,27 @@
     }
     // It lands: the plug lights and jolts, light runs both ways round the rim,
     // the band and the scale light there, and the nearest box with them.
+    function shine(x, y, rx, ry, turn, glow, hot, a) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.scale(rx, ry); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = a;
+      var g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, css(hot, 0.95)); g.addColorStop(0.16, css(mix(glow, hot, 0.45), 0.7)); g.addColorStop(0.42, css(glow, 0.3)); g.addColorStop(1, css(glow, 0));
+      ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+    }
+    function glowArc(r, a0, a1, wide, glow, hot, a) {
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1);
+      [[1, 0.07], [0.66, 0.1], [0.38, 0.17], [0.2, 0.3]].forEach(function (q) { ctx.strokeStyle = css(glow, q[1] * a); ctx.lineWidth = wide * q[0]; ctx.stroke(); });
+      ctx.strokeStyle = css(hot, 0.85 * a); ctx.lineWidth = Math.max(0.8, wide * 0.07); ctx.stroke(); ctx.restore();
+    }
     function drawLandings() {
       for (var i = 0; i < signals.length; i++) {
         var s = signals[i], p = s.p;
         if (p < LANDS || p > SETTLED) continue;
         var col = collars[s.k], glowing = rgb(s.glow), a = col.a;
         var lit = at(p, [0.56, 0, 0.57, 1, 0.61, 0.7, 0.72, 0]);
-        if (lit > 0) {
+        if (lit > 0 && real()) {
+          shine(col.x, col.y, col.l * 1.9, col.w * 1.5, col.ang, glowing, s.hot, lit * 0.9);
+          shine(col.x - Math.cos(a) * col.l * 0.75, col.y - Math.sin(a) * col.l * 0.75, col.w * 0.7, col.w * 1.5, a, glowing, s.hot, lit);
+        } else if (lit > 0) {
           ctx.save(); ctx.translate(col.x, col.y); ctx.rotate(col.ang);
           ctx.translate(at(p, [0.56, 0, 0.57, -3, 0.61, 1, 0.72, 0]) * U, 0); ctx.globalAlpha = lit;
           roundRect(ctx, -col.l * 0.62, -col.w * 0.62, col.l * 1.24, col.w * 1.24, 3 * U);
@@ -450,29 +812,32 @@
         }
         var run = at(p, [0.56, 0.01, 0.575, 0.12, 0.62, 0.34, 0.69, 0.42]);
         var runs = at(p, [0.56, 0, 0.575, 1, 0.62, 0.7, 0.69, 0]);
-        if (runs > 0) {
+        if (runs > 0 && real()) glowArc(128.6 * U, a - run, a + run, 17 * U, glowing, s.hot, runs);
+        else if (runs > 0) {
           ctx.lineCap = "round";
-          ctx.beginPath(); ctx.arc(cx, cy, 126 * U, a - run, a + run);
+          ctx.beginPath(); ctx.arc(cx, cy, (real() ? 128.6 : 126) * U, a - run, a + run);
           ctx.strokeStyle = css(glowing, 0.3 * runs); ctx.lineWidth = Math.max(2, 6 * U); ctx.stroke();
           ctx.strokeStyle = css(s.hot, runs); ctx.lineWidth = Math.max(0.9, 1.4 * U); ctx.stroke();
         }
         var ring = at(p, [0.575, 0, 0.62, 1, 0.69, 0]);
         if (ring > 0) {
-          ctx.lineCap = "butt"; ctx.strokeStyle = css(mix(glowing, s.hot, 0.3), 0.6 * ring); ctx.lineWidth = 7 * U;
-          for (var b = -1; b <= 1; b++) {
-            ctx.beginPath(); ctx.arc(cx, cy, 104 * U, a + b * 0.096 - 0.034, a + b * 0.096 + 0.034); ctx.stroke();
+          if (real()) glowArc(94 * U, a - 0.16, a + 0.16, 15 * U, glowing, s.hot, ring);
+          ctx.lineCap = "butt"; ctx.strokeStyle = css(mix(glowing, s.hot, 0.3), 0.75 * ring); ctx.lineWidth = 4.5 * U;
+          if (!real()) for (var b = -1; b <= 1; b++) {
+            ctx.beginPath(); ctx.arc(cx, cy, (real() ? 101.3 : 97.5) * U, a + b * 0.096 - 0.04, a + b * 0.096 + 0.04); ctx.stroke();
           }
-          ctx.strokeStyle = css(s.hot, ring); ctx.lineWidth = Math.max(0.8, U);
+          ctx.strokeStyle = css(s.hot, ring); ctx.lineWidth = Math.max(0.9, 1.6 * U);
           ctx.beginPath();
-          for (var m = -5; m <= 5; m++) {
-            var am = a + m * 0.035;
-            ctx.moveTo(cx + Math.cos(am) * 88 * U, cy + Math.sin(am) * 88 * U);
-            ctx.lineTo(cx + Math.cos(am) * 94 * U, cy + Math.sin(am) * 94 * U);
+          for (var m = -6; m <= 6; m++) {
+            var am = a + m * TAU / 120;
+            ctx.moveTo(cx + Math.cos(am) * (real() ? 79 : 80) * U, cy + Math.sin(am) * (real() ? 79 : 80) * U);
+            ctx.lineTo(cx + Math.cos(am) * (real() ? 90 : 91) * U, cy + Math.sin(am) * (real() ? 90 : 91) * U);
           }
           ctx.stroke();
           var near = nodes[((Math.round(a / TAU * 8 - 0.5) % 8) + 8) % 8].a;
+          if (real()) { shine(cx + Math.cos(near) * 125.2 * U, cy + Math.sin(near) * 125.2 * U, 17 * U, 17 * U, near, glowing, s.hot, ring); drawSpark(s, a); continue; }
           ctx.save(); ctx.translate(cx, cy); ctx.rotate(near); ctx.globalAlpha = ring;
-          roundRect(ctx, 118 * U, -10 * U, 18 * U, 20 * U, 3 * U);
+          roundRect(ctx, (real() ? 116.2 : 113) * U, -9 * U, 18 * U, 18 * U, 3 * U);
           ctx.fillStyle = css(glowing, 0.3); ctx.fill();
           ctx.strokeStyle = css(s.hot, 1); ctx.lineWidth = Math.max(0.8, U); ctx.stroke();
           ctx.restore(); ctx.globalAlpha = 1;
@@ -488,7 +853,7 @@
       var got = at(s.p, [0.561, 0.02, 0.605, 1]), shape = Math.floor(s.p * 80), nx = -Math.sin(a), ny = Math.cos(a);
       ctx.beginPath();
       for (var i = 0; i <= 10; i++) {
-        var f = i / 10 * got, r = (100 - 31 * f) * U, off = i ? (hash(i, shape) - 0.5) * 9 * U : 0;
+        var f = i / 10 * got, r = 96 * U - (96 * U - 69 * O) * f, off = i ? (hash(i, shape) - 0.5) * 9 * U : 0;
         var x = cx + Math.cos(a) * r + nx * off, y = cy + Math.sin(a) * r + ny * off;
         if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
       }
@@ -496,44 +861,44 @@
       ctx.strokeStyle = css(rgb(s.glow), 0.35 * seen2); ctx.lineWidth = Math.max(1.6, 3 * U); ctx.stroke();
       ctx.strokeStyle = css(s.hot, 0.75 * seen2); ctx.lineWidth = Math.max(0.7, 0.7 * U); ctx.stroke();
     }
+    function picture(p, size4, angle, alpha) {
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle); ctx.globalAlpha = alpha;
+      ctx.drawImage(p, -size4 / 2, -size4 / 2, size4, size4); ctx.restore();
+    }
     function drawTurning() {
-      if (band) {
-        var s = R * 2;
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(-clock * TAU / 90);
-        ctx.drawImage(band, -s / 2, -s / 2, s, s); ctx.restore();
-      }
-      if (scale) {
-        var s2 = R * 1.7;
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(clock * TAU / 180);
-        ctx.drawImage(scale, -s2 / 2, -s2 / 2, s2, s2); ctx.restore();
-      }
+      if (fins && !real()) picture(fins, 186 * U, clock * TAU / 260, 1);
+      ctx.globalCompositeOperation = R < 110 ? "source-over" : "lighter";
+      stamp("#2aa892", cx, cy, 112 * O, 0.13 + 0.03 * Math.sin(clock * 0.9));
+      // The sheaves sway more than they turn, so they keep their shape.
+      picture(fibres[0], 200 * O, 0.16 * Math.sin(clock * 0.21), 0.9 + 0.1 * Math.sin(clock * 0.8));
+      picture(fibres[1], 200 * O, -0.2 * Math.sin(clock * 0.17 + 1), 0.8 - 0.2 * Math.sin(clock * 0.8));
+      drawDust();
+      picture(flares, 200 * O, 0.05 * Math.sin(clock * 0.5), 0.55 + 0.25 * Math.sin(clock * 2.1) + 0.2 * Math.sin(clock * 5.3));
+      ctx.globalCompositeOperation = "source-over";
     }
     function drawNodes(dt) {
-      var bs = Math.max(6, R * 0.1), s = bs * 1.4;
+      var bs = Math.max(7, 15 * U), s = bs * 1.6, rim = real() ? 125.2 : 122;
       for (var i = 0; i < nodes.length; i++) {
-        var nd = nodes[i], x = cx + Math.cos(nd.a) * R, y = cy + Math.sin(nd.a) * R;
+        var nd = nodes[i], x = cx + Math.cos(nd.a) * rim * U, y = cy + Math.sin(nd.a) * rim * U;
         nd.alert = Math.max(0, nd.alert - dt / 5000);
-        ctx.strokeStyle = "rgba(111,118,125,0.6)"; ctx.lineWidth = Math.max(1, 2 * U); ctx.lineCap = "butt";
-        ctx.beginPath(); ctx.moveTo(cx + Math.cos(nd.a) * 96 * U, cy + Math.sin(nd.a) * 96 * U);
-        ctx.lineTo(cx + Math.cos(nd.a) * 119 * U, cy + Math.sin(nd.a) * 119 * U); ctx.stroke();
-        ctx.save(); ctx.translate(x, y); ctx.rotate(nd.a);
-        ctx.drawImage(box, -s / 2, -s / 2, s, s); ctx.restore();
+        if (!real()) { ctx.save(); ctx.translate(x, y); ctx.rotate(nd.a);
+        ctx.drawImage(box, -s / 2, -s / 2, s, s); ctx.restore(); }
         var on = nd.alert > 0 ? nd.colour : GREEN;
         var level = nd.alert > 0 ? 1 : 0.45 + 0.4 * Math.sin(clock * 1.7 + nd.phase);
-        stamp(on, x, y, bs * (nd.alert > 0 ? 0.55 : 0.32), level);
+        stamp(on, x, y, bs * (nd.alert > 0 ? 0.6 : 0.2), level);
       }
     }
     // A bright arc running round outside the band, once in nine seconds.
     function drawRunner() {
-      var head = clock * TAU / 9, len = 1.5, r = 116 * U;
+      var head = clock * TAU / 9, len = 1.3, r = (real() ? 110.5 : 106.5) * U;
       ctx.lineCap = "butt";
       for (var i = 0; i < 14; i++) {
         ctx.strokeStyle = css(rgb(MINT), 0.06 + 0.8 * Math.pow(i / 14, 2.4));
-        ctx.lineWidth = Math.max(1, 1.6 * U);
+        ctx.lineWidth = Math.max(1, 2 * U);
         ctx.beginPath(); ctx.arc(cx, cy, r, head - len + len * i / 14, head - len + len * (i + 1) / 14 + 0.004); ctx.stroke();
       }
       var hx = cx + Math.cos(head) * r, hy = cy + Math.sin(head) * r;
-      stamp(MINT, hx, hy, Math.max(4, 7 * U), 0.7);
+      stamp(MINT, hx, hy, Math.max(4, 9 * U), 0.8);
       ctx.fillStyle = "#f0fff7"; ctx.beginPath(); ctx.arc(hx, hy, Math.max(1, 2 * U), 0, TAU); ctx.fill();
     }
 
@@ -546,12 +911,12 @@
         var from = key * row.n * 2, to = ((key + 1) % KEYS) * row.n * 2, pts = [];
         for (var k = 0; k < row.n; k++) {
           var x = row.keys[from + k * 2], y = row.keys[from + k * 2 + 1];
-          x = cx + (x + (row.keys[to + k * 2] - x) * part) * U;
-          y = cy + (y + (row.keys[to + k * 2 + 1] - y) * part) * U;
+          x = cx + (x + (row.keys[to + k * 2] - x) * part) * O;
+          y = cy + (y + (row.keys[to + k * 2 + 1] - y) * part) * 1.1 * O;
           for (var h = 0; h < hits.length; h++) {
-            var d = Math.hypot(x - hits[h].ex, y - hits[h].ey) / U;
+            var d = Math.hypot(x - hits[h].ex, y - hits[h].ey) / O;
             if (d > 34) continue;
-            var shake = (1 - d / 34) * at(hits[h].p, [SPARKS, 0, 0.617, 1, 0.635, 1, 0.68, 0.45, SETTLED, 0]) * 4.5 * U;
+            var shake = (1 - d / 34) * at(hits[h].p, [SPARKS, 0, 0.617, 1, 0.635, 1, 0.68, 0.45, SETTLED, 0]) * 4.5 * O;
             x += Math.sin(clock * 31 + hash(k, j) * TAU) * shake * 0.5; y += Math.sin(clock * 37 + hash(j, k + 40) * TAU) * shake;
           }
           if (pointer) {
@@ -567,8 +932,11 @@
     function drawOrb() {
       var now = orbRows(), rows = now.rows;
       ctx.save();
-      ctx.beginPath(); ctx.arc(cx, cy, 97 * U, 0, TAU); ctx.clip();
-      ctx.lineJoin = "round"; ctx.lineCap = "butt";
+      ctx.beginPath(); ctx.arc(cx, cy, 97 * O, 0, TAU); ctx.clip();
+      ctx.lineJoin = "round"; ctx.lineCap = "butt"; // Light adds up on the big one; on a small one, or while an alert's
+      // colour runs through, it would only wash out to white.
+      ctx.globalCompositeOperation = R < 110 || waves.length ? "source-over" : "lighter";
+      drawEdge();
       for (var j = 0; j < rows.length; j++) {
         var pts = rows[j], f = j / (ROWS - 1), colour = orb[j].colour, i;
         // A wave from pulse(): it runs down through the rows in its colour.
@@ -579,18 +947,79 @@
         }
         // As bright as the profile's: most in the upper middle, less below.
         var bright = 1 - Math.min(1, Math.abs(j - 7) / (j < 7 ? 14 : 10));
-        ctx.strokeStyle = css(colour, 0.21 + 0.16 * bright + 0.3 * boost); ctx.lineWidth = Math.max(0.7, 0.7 * U);
+        // Threads down to the row below, so the surface hangs together.
+        if (j + 1 < rows.length && R >= 60) {
+          var below = rows[j + 1];
+          ctx.strokeStyle = css(colour, 0.13 + 0.1 * boost); ctx.lineWidth = Math.max(0.5, 0.45 * O); ctx.beginPath();
+          for (i = 0; i < pts.length; i++) {
+            if (hash(i, j + 170) < 0.3) continue;
+            var to = below[Math.min(below.length - 1, Math.max(0, Math.round((i + 0.5) / pts.length * below.length - 0.5 + (hash(i, j + 160) - 0.5) * 2)))];
+            ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(to[0], to[1]);
+          }
+          ctx.stroke();
+        }
         ctx.beginPath();
         for (i = 0; i < pts.length; i++) { if (i) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]); }
-        ctx.stroke();
+        // A soft glow under each row, then the row itself.
+        ctx.strokeStyle = css(mix(colour, [60, 255, 190], 0.5), 0.13 + 0.1 * boost); ctx.lineWidth = Math.max(1.6, 4 * O); ctx.stroke();
+        ctx.strokeStyle = css(colour, 0.42 + 0.25 * bright + 0.3 * boost); ctx.lineWidth = Math.max(0.7, 0.62 * O); ctx.stroke();
         ctx.fillStyle = css(colour, 0.64 + 0.35 * bright + 0.2 * boost);
-        var rr = Math.max(0.6, (0.69 + 0.15 * bright) * U) * (1 + boost * 0.6);
+        var rr = Math.max(0.6, (0.82 + 0.22 * bright) * O) * (1 + boost * 0.6);
         ctx.beginPath();
         for (i = 0; i < pts.length; i++) { ctx.moveTo(pts[i][0] + rr, pts[i][1]); ctx.arc(pts[i][0], pts[i][1], rr, 0, TAU); }
         ctx.fill();
       }
+      drawHot(rows);
       for (var h = 0; h < now.hits.length; h++) drawHit(now.hits[h], rows);
-      ctx.restore();
+      drawEmbers(rows);
+      ctx.globalCompositeOperation = "source-over"; ctx.restore();
+      if (glass && !real()) picture(glass, 190 * U, 0, 1);
+      else if (!opts.world) picture(art.dome, 1.6 * R, 0, 1);
+    }
+    // The orb's edge: points strung round it, never quite still.
+    function drawEdge() {
+      if (R < 40) return;
+      for (var pass = 0; pass < 2; pass++) {
+        var n = 130, pts = [], i;
+        for (i = 0; i <= n; i++) {
+          var a = (i % n) / n * TAU + pass * 0.02, r = (89.5 - pass * 3.4 + (noise((i % n) * 0.9 + pass * 50, clock * 0.9) - 0.5) * 7) * O;
+          pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 1.0]);
+        }
+        ctx.beginPath();
+        for (i = 0; i <= n; i++) if (hash(i, 220 + pass) < 0.86) ctx.lineTo(pts[i][0], pts[i][1]); else ctx.moveTo(pts[i][0], pts[i][1]);
+        ctx.strokeStyle = "rgba(60,240,190," + (pass ? 0.07 : 0.12) + ")"; ctx.lineWidth = 5 * O; ctx.stroke();
+        ctx.strokeStyle = "rgba(130,255,220," + (pass ? 0.22 : 0.45) + ")"; ctx.lineWidth = Math.max(0.6, 0.6 * O); ctx.stroke();
+        ctx.fillStyle = "rgba(225,255,246,0.9)"; ctx.beginPath();
+        for (i = 0; i < n; i++) { var q = (0.35 + 0.8 * Math.pow(hash(i, 222 + pass), 3)) * O; ctx.moveTo(pts[i][0] + q, pts[i][1]); ctx.arc(pts[i][0], pts[i][1], q, 0, TAU); }
+        ctx.fill();
+      }
+    }
+    // One place on the orb always runs hot: the rows there crackle, white in a
+    // green glow, and it wanders slowly round the upper half.
+    function drawHot(rows) {
+      if (R < 110) return;
+      var a = -2.45 + 0.75 * Math.sin(clock * 0.13), hx = cx + Math.cos(a) * 62 * O, hy = cy + Math.sin(a) * 58 * O, tick = Math.floor(clock * 9), beat = 0.75 + 0.25 * Math.sin(clock * 3.1);
+      stamp("#35d8b4", hx, hy, 46 * O, 0.62 * beat);
+      for (var j = 0; j < rows.length; j++) {
+        for (var i = 1; i < rows[j].length; i++) {
+          var p = rows[j][i - 1], q = rows[j][i], d = Math.hypot((p[0] + q[0]) / 2 - hx, (p[1] + q[1]) / 2 - hy) / O;
+          if (d > 38) continue;
+          var force = Math.min(1, 1.35 * (1 - d / 38)) * beat, off = (hash(i, j + tick * 3) - 0.5) * 11 * force * O, mx = (p[0] + q[0]) / 2 + off, my = (p[1] + q[1]) / 2 - off;
+          ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(mx, my); ctx.lineTo(q[0], q[1]);
+          if (hash(i, j + 230) < 0.35 && rows[j + 1]) { var z = rows[j + 1][Math.min(rows[j + 1].length - 1, i)]; ctx.moveTo(mx, my); ctx.lineTo(z[0], z[1]); }
+          ctx.strokeStyle = "rgba(70,255,200," + (0.36 * force).toFixed(3) + ")"; ctx.lineWidth = 5.5 * O; ctx.stroke();
+          ctx.strokeStyle = "rgba(225,255,246," + (0.95 * force).toFixed(3) + ")"; ctx.lineWidth = Math.max(0.8, (0.6 + 0.9 * force) * O); ctx.stroke();
+        }
+      }
+    }
+    // Embers: amber points that flare on the lower rows and go out.
+    function drawEmbers(rows) {
+      if (R < 60) return;
+      for (var i = 0; i < 16; i++) {
+        var beat = clock * (0.35 + 0.4 * hash(i, 181)) + hash(i, 182) * 7, turn = Math.floor(beat), f = beat - turn;
+        var row = rows[9 + Math.floor(hash(i, turn + 183) * 10)], p = row[Math.floor(hash(i, turn + 184) * row.length)];
+        stamp("#ff9a4a", p[0], p[1], (2 + 4 * hash(i, 185)) * O, 0.85 * Math.sin(Math.PI * f));
+      }
     }
     // Where a signal landed: the rows there burn white in a green glow, from
     // the middle out and back, and an echo runs on across the whole orb.
@@ -603,7 +1032,7 @@
       for (var j = 0; j < rows.length; j++) {
         for (var i = 1; i < rows[j].length; i++) {
           var a = rows[j][i - 1], b = rows[j][i], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-          var d = Math.hypot(mx - s.ex, my - s.ey) / U;
+          var d = Math.hypot(mx - s.ex, my - s.ey) / O;
           if (d < wide) near.push([a, b, 1 - d / 36]);
           else if (Math.abs(d - echo) < 9 && hash(i, j) < 0.7) ring.push([a, b]);
         }
@@ -612,8 +1041,8 @@
       for (var pass = 0; pass < 2 && burn > 0; pass++) {
         for (var n = 0; n < near.length; n++) {
           var seg = near[n], force = seg[2] * burn;
-          ctx.strokeStyle = pass ? css(s.hot, 0.8 * force) : css(glowing, 0.26 * force);
-          ctx.lineWidth = pass ? Math.max(0.9, (0.8 + seg[2]) * U) : Math.max(2.4, (3 + 4 * seg[2]) * U);
+          ctx.strokeStyle = pass ? css(s.hot, 0.8 * force) : css(glowing, 0.34 * force);
+          ctx.lineWidth = pass ? Math.max(0.9, (0.9 + 1.2 * seg[2]) * O) : Math.max(2.4, (4 + 5 * seg[2]) * O);
           ctx.beginPath(); ctx.moveTo(seg[0][0], seg[0][1]); ctx.lineTo(seg[1][0], seg[1][1]); ctx.stroke();
         }
       }
@@ -621,7 +1050,7 @@
         // Drawn a little above its row, as if it ran over the top of it.
         ctx.strokeStyle = css(mix(glowing, s.hot, 0.5), faint); ctx.lineWidth = Math.max(0.8, U);
         ctx.beginPath();
-        for (var r = 0; r < ring.length; r++) { ctx.moveTo(ring[r][0][0], ring[r][0][1] - 2.5 * U); ctx.lineTo(ring[r][1][0], ring[r][1][1] - 2.5 * U); }
+        for (var r = 0; r < ring.length; r++) { ctx.moveTo(ring[r][0][0], ring[r][0][1] - 2.5 * O); ctx.lineTo(ring[r][1][0], ring[r][1][1] - 2.5 * O); }
         ctx.stroke();
       }
       var bloom = at(s.p, [0.68, 0, 0.7, 0.5, 0.73, 0]);
@@ -642,7 +1071,7 @@
       raf = root.requestAnimationFrame(frame);
       // Nothing to draw off screen or in a hidden window, and never more
       // than `fps` times a second.
-      if (!shown || !box || (typeof document !== "undefined" && document.hidden)) { last = now; return; }
+      if (!shown || (held && drawn) || !box || (typeof document !== "undefined" && document.hidden)) { last = now; return; }
       if (drawn && now - drawn < 1000 / fps - 2) return;
       drawn = now;
       var dt = last ? Math.min(100, now - last) : 16;
@@ -666,6 +1095,7 @@
       }
       marks = [[cx - R * 1.4, cy - R * 1.4, R * 2.8, R * 2.8]];
       drawComets(cableLength());
+      drawBits();
       drawTurning();
       drawRunner();
       drawNodes(dt);
@@ -673,6 +1103,7 @@
       drawOrb();
       drawPings(dt);
       dirty = marks;
+      if (opts.onFrame) opts.onFrame(clock);
     }
 
     var listeners = [];
@@ -680,12 +1111,12 @@
     if (opts.interactive) {
       canvas.style.cursor = "crosshair";
       on(canvas, "pointermove", function (e) {
-        var bx = canvas.getBoundingClientRect(), x = e.clientX - bx.left, y = e.clientY - bx.top;
+        var bx = home(), x = e.clientX - bx.left, y = e.clientY - bx.top;
         pointer = Math.hypot(x - cx, y - cy) < R * 0.8 ? [x, y] : null;
       });
       on(canvas, "pointerleave", function () { pointer = null; });
       on(canvas, "click", function (e) {
-        var bx = canvas.getBoundingClientRect();
+        var bx = home();
         if (Math.hypot(e.clientX - bx.left - cx, e.clientY - bx.top - cy) > R * 1.05) return;
         pings.push({ t: 0, colour: rgb(MINT) });
         // In along the cable nearest the click, so it lands where you pointed.
@@ -700,6 +1131,10 @@
     }
 
     size();
+    // The two pictures, when they've come, take the drawn machine's place.
+    if (opts.art && !opts.world) ["ring", "dome"].forEach(function (name) {
+      var im = new Image(); im.onload = function () { art[name] = im; if (alive && real()) size(); }; im.src = opts.art[name];
+    });
     on(root, "resize", size);
     // The anchor can move without the window changing (fonts loading, the
     // card changing height): measure again when it does.
@@ -716,7 +1151,7 @@
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
       if (watcher) watcher.disconnect();
       if (seen) seen.disconnect();
-      still = band = scale = box = null; glows = {};
+      still = fins = glass = box = flares = skins = null; fibres = []; dust = []; glows = {};
     }
     // A real alert: a signal comes in along a cable, a box on the rim lights,
     // and a wave runs down through the orb, all in the severity's colour.
@@ -729,6 +1164,8 @@
       var nd = nodes[(Math.random() * nodes.length) | 0];
       nd.alert = 1; nd.colour = colour;
     };
+    // Hold it still (the sign-in's MOTION switch), and let it go again.
+    stop.hold = function (on2) { held = !!on2; };
     return stop;
   }
 

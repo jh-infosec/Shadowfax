@@ -49,6 +49,12 @@ MALICIOUS: dict[tuple[str, str], tuple[frozenset[str], str]] = {
         "a release carrying the MemTensor worm (September 2026): importing it runs the worm's program")),
     ("npm", "@memtensor/memos-cloud-openclaw-plugin"): (frozenset({"0.1.21", "0.1.23", "0.1.25"}), (
         "a release carrying the MemTensor worm (September 2026): it runs a program from a hidden .sckit folder")),
+    ("pypi", "asyn-scan"): (frozenset({"1.4.0", "1.4.1", "1.4.2", "1.4.3"}), (
+        "a port scanner with a backdoor (JFrog, December 2026): it loads a pickle off the internet, takes orders "
+        "from a Telegram bot and steals cloud, SSH, git and package keys")),
+    ("gem", "strutil-core"): (frozenset({"1.0.1"}), (
+        "a gem carrying a worm (Socket, December 2026): installing it reads 51 credential stores, Claude Code's and "
+        "Codex's among them, and plants agent settings in every repository it can reach")),
 }
 
 # A scope that looks like a vendor's and isn't: -> the real one.
@@ -59,6 +65,7 @@ LOOKALIKE_SCOPES: dict[str, str] = {
 _PY_INSTALL = re.compile(r"\b(?:pip3?|uv\s+pip|python3?\s+-m\s+pip)\s+install\b|\bpipx\s+(?:run|install)\b|"
                          r"\buvx\b|\buv\s+(?:tool\s+(?:run|install)|add)\b|\bpoetry\s+add\b|\bpdm\s+add\b", re.I)
 _JS_INSTALL = re.compile(r"\b(?:npx|bunx|pnpx)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|exec|dlx|x)\b", re.I)
+_GEM_INSTALL = re.compile(r"\b(?:gem\s+install|bundle\s+add)\b", re.I)
 MANIFESTS = re.compile(r"(?:^|[/\\])(?:requirements[^/\\]*\.txt|pyproject\.toml|package\.json|Pipfile|"
                        r"\.mcp\.json|mcp\.json|claude_desktop_config\.json|mcp_config\.json)$", re.I)
 
@@ -66,6 +73,8 @@ MANIFESTS = re.compile(r"(?:^|[/\\])(?:requirements[^/\\]*\.txt|pyproject\.toml|
 def _versions(text: str, name: str, ecosystem: str) -> list[str | None]:
     sep = r"(?:@|:\s*\"[~^=]?)" if ecosystem == "npm" else r"(?:\s*===?\s*|\s*=\s*\"?=?=?|@)"
     out: list[str | None] = []
+    if ecosystem == "gem":
+        return [m.group(1) for m in re.finditer(r"(?<![\w-])" + re.escape(name) + r"(?:\s+(?:-v|--version)[\s=]+['\"]?|:|['\"],\s*['\"])([\w.]+)", text, re.I)]
     pattern = re.escape(name) if ecosystem == "npm" else re.sub(r"\\?[-_.]", "[-_.]", name)
     for m in re.finditer(r"(?<![\w@/.-])" + pattern + rf"(?:\"?{sep}([\w.+-]+))?(?![\w/-])", text, re.I):
         out.append(m.group(1))
@@ -82,9 +91,10 @@ def findings(text: str, installing: bool | None = None) -> list[Finding]:
     text = text or ""
     py = _PY_INSTALL.search(text) if installing is None else True
     js = _JS_INSTALL.search(text) if installing is None else True
+    gem = _GEM_INSTALL.search(text) if installing is None else True
     out: list[Finding] = []
     for (eco, name), (bad, what) in MALICIOUS.items():
-        if not (py if eco == "pypi" else js):
+        if not {"pypi": py, "npm": js, "gem": gem}[eco]:
             continue
         for version in _versions(text, name, eco):
             if version and version.lower() in bad:

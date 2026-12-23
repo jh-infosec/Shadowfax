@@ -27,6 +27,7 @@ import fnmatch
 import os
 import re
 
+import tactics_scan
 import windows_scan
 
 LIMIT = 20_000          # characters of a command or a script looked at
@@ -214,6 +215,9 @@ def views(command: str) -> list[tuple[str, str]]:
             out.append(("", said))
             out += [("text handed to Invoke-Expression", m.group(2)) for m in list(re.finditer(
                 r"\b(?:iex|Invoke-Expression)\s*\(?\s*(['\"])((?:(?!\1).){3,4000})\1", said, re.I))[:4]]
+    printed = tactics_scan.plain(t)            # v1.55: tac, rev, perl... said as cat
+    if printed:
+        out.append(("", printed))
     if _RUNS_TEXT.search(t):
         for plain in decoded(t)[:6]:
             out.append(("base64", plain))

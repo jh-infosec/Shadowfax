@@ -22,6 +22,8 @@ from __future__ import annotations
 import asyncio
 import time
 import json
+import unicodedata
+import math
 import os
 import secrets
 import signal
@@ -34,8 +36,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
@@ -75,7 +79,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.54.0"
+VERSION = "1.56.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -140,6 +144,8 @@ RESERVED_EVENT_TYPES = {
     # v0.46: the receiving half of a hand-off, written by Shadowfax when an
     # agent reports handing work over (agent_handoff).
     handoff.RECEIVED: "an agent_handoff from the agent handing the work over",
+    # v1.55: who changed the policy, and what it stopped looking for.
+    "policy_changed": "nothing -- Shadowfax records these itself",
     # v1.4: written by Shadowfax when an agent that turned its hooks off has
     # sent nothing since.
     "reporting_stopped": "nothing -- Shadowfax records these itself",
@@ -175,8 +181,19 @@ RESERVED_ACTORS = frozenset({SELF_ACTOR_ID, INGEST_ACTOR_ID, forward.FORWARD_ACT
                              cases.CASE_ACTOR_ID, detectors.INTEL_ACTOR_ID})
 
 
+def _same_to_the_eye(name: str) -> str:
+    """A name with what a reader can't see, or can't tell apart, taken out."""
+    plain = unicodedata.normalize("NFKC", str(name or "")).casefold()
+    return "".join(c for c in plain if unicodedata.category(c) not in ("Cf", "Cc", "Zs", "Zl", "Zp"))
+
+
+_OWN_NAMES = frozenset(RESERVED_ACTORS | {"shadowfax"})
+
+
 def _refuse_reserved_actor(actor_id: str) -> None:
-    if actor_id in RESERVED_ACTORS:
+    # v1.55: nor a name that only looks like one: `Shadowfax-Auth`, a space
+    # after it, a letter from another alphabet's full-width set.
+    if actor_id in RESERVED_ACTORS or _same_to_the_eye(actor_id) in _OWN_NAMES:
         raise HTTPException(400, f"'{actor_id}' is one of Shadowfax's own actors; only "
                                  f"Shadowfax writes its timeline")
 
@@ -555,6 +572,22 @@ app = FastAPI(
     version=VERSION,
     lifespan=lifespan,
 )
+
+
+def _finite(value: Any) -> Any:
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: _finite(v) for k, v in value.items()}
+    return [_finite(v) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+@app.exception_handler(RequestValidationError)
+async def _refused(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """The usual 422, which quotes what was sent. A number too big for JSON
+    (1e999) in the quote made it a 500 instead (v1.55)."""
+    return JSONResponse(_finite({"detail": jsonable_encoder(exc.errors())}), status_code=422)
+
 
 # v0.48.1: added first, so it sits inside the size limit: text that can't be
 # stored is cleaned from a body that has already been allowed in.
@@ -2041,14 +2074,43 @@ def get_policy(identity: dict = Depends(require_role("viewer"))):
         return db.get_policy(conn) or DEFAULT_POLICY
 
 
+def _switched_off(old: Any, new: Any, where: str = "") -> list[str]:
+    """The parts of a policy that looked for something and no longer do:
+    gone, emptied, or `enabled` turned off."""
+    out = []
+    for key, was in old.items():
+        now, name = new.get(key) if isinstance(new, dict) else None, f"{where}{key}"
+        if key == "enabled":
+            if was is True and now is not True:
+                out.append(where.rstrip(".") or name)
+        elif was not in (None, "", [], {}, 0, False) and now in (None, "", [], {}):
+            out.append(name)
+        elif isinstance(was, dict) and isinstance(now, dict) and where.count(".") < 2:
+            out += _switched_off(was, now, name + ".")
+    return sorted(set(out))
+
+
 @app.put("/policy")
-def update_policy(policy: dict[str, Any], identity: dict = Depends(require_role("analyst"))):
+def update_policy(policy: dict[str, Any], request: Request, identity: dict = Depends(require_role("analyst"))):
     # Refused before it is stored, not after: a malformed permission profile
     # does not fail loudly when it runs, it quietly grants more than it says.
     problems = permissions.validate(policy) + memory.validate(policy) + secret_scan.validate(policy)
+    if not set(policy) & set(DEFAULT_POLICY):
+        # v1.55: `{}` was accepted, and switched most detectors off.
+        problems.append("it has none of the policy's sections, so saving it would switch the detectors off; "
+                        "send the whole policy (GET /policy) with your change in it")
     if problems:
         raise HTTPException(400, {"message": "policy refused", "problems": problems})
     with db.get_conn() as conn:
+        # v1.55: who changed it, and what it no longer looks for, goes in the
+        # ledger. Without that, a stolen session could blind Shadowfax and
+        # leave nothing behind.
+        before = db.get_policy(conn)
+        if before != policy:
+            _record_auth_event(conn, "policy_changed", identity.get("username") or "?",
+                               request.client.host if request.client else "?", datetime.now(timezone.utc).replace(tzinfo=None),
+                               changed=sorted(k for k in set(before) | set(policy) if before.get(k) != policy.get(k))[:60],
+                               switched_off=_switched_off(before, policy)[:60])
         db.set_policy(conn, policy)
         _rescan_all(conn)
         conn.commit()

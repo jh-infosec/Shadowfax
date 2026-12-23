@@ -21,6 +21,10 @@ dist/
 .env
 .env.local
 
+# The sign-in's 3D scene: working files of scene/render.py
+scene/out/
+scene/tex/
+
 # Editor
 .vscode/
 .idea/

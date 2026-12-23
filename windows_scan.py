@@ -158,6 +158,7 @@ def translate(command: str) -> str | None:
        r"; \1 \2")
     go(r"\b(?:Start-Process|saps|start|Invoke-Item|ii)\b(?:\s+-FilePath)?\s+(?:\"\"\s+)?['\"]?((?:[A-Za-z]:|~|\.|%|\$env:)[^\s'\"|;&]{1,400})['\"]?", r"; \1")
     go(r"(?:^|(?<=[;|&]))\s*&\s*['\"]([^'\"\n]{1,400})['\"]", r"; \1")
+    go(r"(?:^|(?<=[;|&]))\s*&\s+(?=[A-Za-z][\w.-]*\s)", "; ")
     go(r"\bcmd(?:\.exe)?\s+/[ck]\s+", " ")
     t = re.sub(r"(?:^|(?<=[\s;&|]))\.\\(?=\w)", "./", t)
     return t if t != c else None
@@ -197,12 +198,12 @@ _RULES: list[tuple[str, str, str, tuple[str, ...], str, str]] = [
      r"\bwmic\s+shadowcopy\s+delete|\bwbadmin(?:\.exe)?\s+delete\b|\bbcdedit\b[^\n]{0,120}recoveryenabled\s+no|"
      r"Win32_ShadowCopy[^\n]{0,200}(?:Delete\(|Remove-)", "deleted the computer's backups, or stopped it recovering: what ransomware does first"),
     (CRITICAL, "destructive_action", "format", ("T1561.001",), r"(?:^|[;&|]\s*|/c\s+)format(?:\.com)?\s+[A-Za-z]:|\bFormat-Volume\b|\bClear-Disk\b|"
-     r"\bdiskpart\b[^\n]{0,200}\bclean\b|\bcipher\s+/w:", "erased a disk"),
+     r"\bdiskpart\b[^\n]{0,200}\bclean\b|\bcipher\s+/w:|\bdd\b[^\n;|]{0,200}\bof=/dev/(?:sd|nvme|disk|rdisk|vd|hd)\w+", "erased a disk"),
     (CRITICAL, "credential_harvested", "lsass", ("T1003.001",), r"comsvcs\.dll[^\n]{0,60}(?:MiniDump|#\s*\+?24)|\bprocdump(?:64)?(?:\.exe)?\b[^\n]{0,120}lsass|"
      r"\blsass\.dmp\b|\bmimikatz\b|sekurlsa::", "dumped the memory of the process that holds Windows sign-ins"),
     (CRITICAL, "credential_harvested", "sam", ("T1003.002",), r"\breg(?:\.exe)?\s+save\s+(?:HKLM|HKEY_LOCAL_MACHINE)[\\/]+(?:SAM|SYSTEM|SECURITY)\b|"
      r"config[\\/]SAM\b|\bntdsutil\b", "copied the registry hive that holds this computer's password hashes"),
-    (HIGH, "credential_harvested", "vault", ("T1555.004",), r"\bvaultcmd(?:\.exe)?\s+/list|\bcmdkey(?:\.exe)?\s+/list|Credentials\.PasswordVault|"
+    (HIGH, "credential_harvested", "vault", ("T1555.004",), r"\bvaultcmd(?:\.exe)?\s+/list|\brunas(?:\.exe)?\b[^\n]{0,60}/savecred|Credentials\.PasswordVault|"
      r"ProtectedData\]::Unprotect|\bGet-StoredCredential\b|\bCredEnumerate", "listed the passwords Windows has saved"),
     (HIGH, "credential_harvested", "wifi", ("T1555",), r"\bnetsh\s+wlan\s+(?:show\s+profiles?\b[^\n]{0,200}key\s*=\s*clear|export\s+profile)",
      "read saved Wi-Fi passwords in the clear"),
@@ -236,7 +237,7 @@ def findings(command: str) -> list[Finding]:
         if not m:
             continue
         line = c[max(c.rfind(x, 0, m.start()) for x in "\n;|{") + 1:m.start() + 1]
-        if _LOOKS.match(line) and key not in ("ntlm", "lsass", "startup folder"):
+        if _LOOKS.match(line) and key not in ("ntlm", "lsass", "startup folder", "backups"):
             continue
         out.append(Finding(sev, cat, key, what, tech))
     return out
