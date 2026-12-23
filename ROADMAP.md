@@ -603,6 +603,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] Sora as the dashboard's typeface (`v1.51.0`), picked from ten.
 - [x] Field test round 8 (`v1.52.0`): disguised commands, attacks over
       several calls, and three ways to blind Shadowfax closed.
+- [x] Field test round 9 (`v1.53.0`): Windows attacks, MCP file and shell
+      tools, and ways to slip past Shadowfax itself.
+- [x] The orb moves as it does on the GitHub profile (`v1.54.0`).
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

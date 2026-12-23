@@ -64,7 +64,7 @@ _REVERSE: list[tuple[str, re.Pattern[str]]] = [(label, re.compile(p, re.I | re.S
     ("PHP's socket handing over a shell", r"\bfsockopen\s*\([^)]*\)[^\n]*(?:exec|shell_exec|system|passthru|proc_open)"),
     ("Ruby's socket handing over a shell", r"\bTCPSocket\.(?:new|open)\b[^\n]*\b(?:exec|spawn)\b"),
     ("PowerShell's socket handing over a shell",
-     r"System\.Net\.Sockets\.TCPClient.{0,600}?(?:Invoke-Expression|\biex\b|GetStream)"),
+     r"(?:System\.)?Net\.Sockets\.TCPClient.{0,600}?(?:Invoke-Expression|\biex\b|GetStream)"),
     # v1.34: zsh's own TCP module, awk's network files, telnet in a loop.
     ("zsh's TCP module handing over a shell",
      r"\bzmodload\s+zsh/net/tcp\b.{0,300}?\bztcp\b|\bztcp\b[^\n]*\d+[^\n]*[<>]&\s*\$REPLY"),

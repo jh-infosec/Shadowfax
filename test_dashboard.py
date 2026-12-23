@@ -197,7 +197,7 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     page.mouse.move(5, 5)
     page.wait_for_timeout(700)
     settled = float(core.get_attribute("data-excite") or 1)
-    check("pointing at the orb stirs it and a click sends a ping; moving away lets it settle, and the page never "
+    check("pointing at the orb stirs it and a click sends a signal in; moving away lets it settle, and the page never "
           "scrolls",
           stirred > 0.5 and pings == 1 and settled < 0.2 and page.evaluate("window.scrollY") == 0,
           f"stirred {stirred}, pings {pings}, settled {settled}")

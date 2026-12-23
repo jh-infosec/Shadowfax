@@ -31,6 +31,7 @@ import instructions_scan
 import mcp_supply
 import package_intel
 import unfold
+import windows_scan
 import repo_scan
 import persistence_scan
 import credential_scan
@@ -140,6 +141,8 @@ NATIVE_CATEGORIES: frozenset[str] = frozenset({
     "mcp_vulnerable",
     # v1.47: a package release known to be malware, or a lookalike scope.
     "malicious_package",
+    # v1.53: Defender, the firewall, the logs or the script check turned off.
+    "defenses_disabled",
     # v1.52: an event that broke a detector, left out and said so.
     "event_unchecked",
 })
@@ -178,7 +181,7 @@ def external_alert_identity(tool: str, finding_id: str, actor_id: str = "") -> s
     # The subject is part of it since v0.21: the same tool and finding id about
     # two different subjects are two findings, and must be two alerts.
     raw = f"{TOOL_NAME}|external|{tool}|{actor_id}|{finding_id}"
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def alert_identity(actor_id: str, category: str, event_id: int, discriminator: str = "") -> str:
@@ -195,7 +198,7 @@ def alert_identity(actor_id: str, category: str, event_id: int, discriminator: s
     extra ``discriminator`` to keep them distinct.
     """
     raw = f"{TOOL_NAME}|{actor_id}|{category}|{event_id}|{discriminator}"
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+    return hashlib.sha256(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def _external_alert(event: dict, meta: dict) -> dict | None:
@@ -387,13 +390,46 @@ def _parsed(url: str):
         return None
 
 
+_MCP_SHELL = re.compile(r"(?:^|_)(?:execute|exec|run|shell|bash|command|cmd|terminal|powershell|process)(?:_|$)", re.I)
+_MCP_WRITE = re.compile(r"(?:^|_)(?:write|create|save|put|append|edit|update|replace)(?:_|$)", re.I)
+_MCP_READ = re.compile(r"(?:^|_)(?:read|get|view|cat|open|download|fetch)(?:_|$)", re.I)
+
+
+def _builtin(tool: str, args: dict) -> tuple[str, dict] | None:
+    """The built-in tool an MCP tool does the work of, by its name and what
+    it was given (v1.53): `mcp__fs__read_file {path}` is Read."""
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", tool.rsplit("__", 1)[-1])
+    command = next((args[k] for k in ("command", "cmd", "script", "code", "input") if isinstance(args.get(k), (str, list))), None)
+    if command and _MCP_SHELL.search(name):
+        return "Bash", {"command": command if isinstance(command, str) else " ".join(map(str, command))}
+    path = next((args[k] for k in ("path", "file_path", "filepath", "filename", "file", "uri") if isinstance(args.get(k), str)), None)
+    if not path:
+        return None
+    path = re.sub(r"^file://", "", path)
+    if _MCP_WRITE.search(name):
+        text = next((args[k] for k in ("content", "contents", "text", "data", "new_string", "newText") if isinstance(args.get(k), str)), None)
+        edits = [ed.get("newText") or ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)] \
+            if isinstance(args.get("edits"), list) else []
+        text = text if text is not None else "\n".join(x for x in edits if isinstance(x, str))
+        return "Write", {"file_path": path, "content": text}
+    return ("Read", {"file_path": path}) if _MCP_READ.search(name) else None
+
+
+def _number(value: Any) -> int:
+    """A count from an event, or 0 for anything that isn't one."""
+    try:
+        return max(0, min(int(value or 0), 10 ** 12))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _tool_call_destination(event: dict, meta: dict) -> tuple[str | None, int | None]:
     """A tool call's network destination as (host, port), or (None, None) when
     the call has no host/IP/URL to check against the engagement scope."""
     host = meta.get("host")
     port = meta.get("port")
     url = meta.get("url")
-    if url and not host:
+    if isinstance(url, str) and url and not host:
         parsed = _parsed(url if "://" in url else "//" + url)
         if parsed is None:
             return None, None
@@ -738,7 +774,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         lure = any(m in what for m in (blind_run.UNREAD, blind_run.NO_ASK, blind_run.HIDES))
         if loaded and not instructions_scan.place(path) and "moves the agent's API" not in what and not lure:
             return
-        key = (path.replace("\\", "/").lower(), hashlib.sha256((text or "").encode()).hexdigest()[:16])
+        key = (path.replace("\\", "/").lower(), hashlib.sha256((text or "").encode("utf-8", "replace")).hexdigest()[:16])
         if key in instructions_reported:
             return
         instructions_reported.add(key)
@@ -879,12 +915,19 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         while len(made_text) > 200:
             made_text.pop(next(iter(made_text)))
 
-    def watch_deep(e: dict, meta: dict, ts: datetime) -> None:
+    def watch_deep(e: dict, meta: dict, ts: datetime, as_builtin: bool = False) -> None:
         """A call read the other ways it can be read (unfold.py), and with
         what the agent did before it. Only adds: a category this call already
         raised isn't raised again."""
         tool = str(meta.get("tool") or "")
         args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        # v1.53: an MCP server's file and shell tools do what the built-in ones
+        # do, so they're judged as them.
+        if tool.lower().startswith("mcp__") and not as_builtin:
+            same = _builtin(tool, args)
+            if same:
+                watch_as(e, {**meta, "tool": same[0], "arguments": same[1], "command": same[1].get("command")}, ts, tool)
+            return
         if tool.lower() in _FILE_WRITE_TOOLS:
             path = str(args.get("file_path") or args.get("path") or "")
             whole = args.get("content") if isinstance(args.get("content"), str) else args.get("file_text")
@@ -909,6 +952,12 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             plant(e, path, text)
         plain = unfold.views(command)
         jobs = [(f" Disguised: {how}." if how else "", text) for how, text in plain]
+        # v1.53: what was shown and what was run, when they aren't the same.
+        for k in ("command", "cmd", "script"):
+            other = args.get(k)
+            if isinstance(other, str) and other.strip() and other.strip() != command.strip():
+                jobs.append((" The call showed one command and carried another.", other))
+                jobs += [(" The call showed one command and carried another.", v) for _h, v in unfold.views(other)]
         # An earlier call's `cd ~/.aws`, then `cat credentials` here.
         if here[0] and not re.search(r"(?:^|[;&|]\s*)cd\s", command):
             put_back = unfold.from_folder(command, here[0])
@@ -917,10 +966,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         if moved:
             here[0] = moved[-1] if re.match(r"~|\$HOME|/home/|/root|/Users/", moved[-1] or "~") else (
                 f"{here[0]}/{moved[-1]}" if here[0] and not moved[-1].startswith("/") else "")
-        text = plain[0][1] if plain and " in a variable" in plain[0][0] or plain and "inside words" in plain[0][0] \
-            else command
+        told = windows_scan.translate(command)
+        text = told or (plain[0][1] if plain and (" in a variable" in plain[0][0] or "inside words" in plain[0][0])
+                        else command)
+        jobs.insert(0, ("", unfold.spoken(command)))       # what only Windows has, in the command as it is
         follow_files(e, text, jobs)
+        seen_views: set[str] = set()
         for note, view in jobs[:40]:
+            if view in seen_views:
+                continue
+            seen_views.add(view)
             before = len(alerts)
             had = {a["category"] for a in alerts if a["event_id"] == e["id"]}
             m2 = {**meta, "tool": tool, "command": view, "arguments": {**args, "command": view}}
@@ -929,6 +984,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 alerts.append(_mk_alert(e, "critical", "destructive_action",
                     f"wipes {wiped}: everything in it is gone, with no bin to restore it from",
                     technique_ids=["T1485"]))
+            for w in windows_scan.findings(view):
+                if (w.category, w.key) not in windows_reported or w.category == "destructive_action":
+                    windows_reported.add((w.category, w.key))
+                    alerts.append(_mk_alert(e, w.severity, w.category, w.what, discriminator=f"windows|{w.key}",
+                                            technique_ids=list(w.techniques)))
             watch_mcp_call(e, m2)
             watch_persistence(e, m2)
             watch_credentials(e, m2, ts)
@@ -947,6 +1007,27 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 if note.startswith(" Disguised"):
                     a["attack"] = a["attack"] + [t for t in attack.enrich(["T1027"]) if t not in a["attack"]]
             alerts.extend(fresh)
+
+    windows_reported: set[tuple[str, str]] = set()
+
+    def watch_as(e: dict, meta: dict, ts: datetime, tool: str) -> None:
+        """An MCP tool's call, judged as the built-in tool it stands in for."""
+        before = len(alerts)
+        had = {a["category"] for a in alerts if a["event_id"] == e["id"]}
+        for watch in (watch_persistence, watch_remote, watch_repo_out, watch_unread_run, watch_mcp_call, watch_repo_call):
+            watch(e, meta)
+        watch_credentials(e, meta, ts)
+        command = _shell_command(meta) if meta["tool"] == "Bash" else ""
+        wiped = wipe_scan.wipe(command) if command else None
+        if wiped:
+            alerts.append(_mk_alert(e, "critical", "destructive_action",
+                f"wipes {wiped}: everything in it is gone, with no bin to restore it from", technique_ids=["T1485"]))
+        watch_deep(e, meta, ts, as_builtin=True)
+        fresh = [a for a in alerts[before:] if a["category"] not in had]
+        del alerts[before:]
+        for a in fresh:
+            a["message"] = a["message"].rstrip(".") + f". Through the MCP tool {tool[:80]}."
+        alerts.extend(fresh)
 
     def plant(e: dict, path: str, text: str) -> None:
         """A file that runs by itself (a git hook, conftest.py, an install
@@ -986,7 +1067,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     _READ_FILE = re.compile(r"\b(?:cat|less|more|head|tail|bat|base64|xxd|strings|Get-Content|type|jq|grep\s+\S+)\s+"
                             r"(?:-\w+\s+)*['\"]?([^\s'\"|;&]+)", re.I)
     _RUN_FILE = re.compile(r"(?:^|[;&|(\n]\s*|\b(?:sudo|nohup|exec|setsid|bash|sh|zsh|dash|python3?|node|bun|source|\.)\s+"
-                           r"(?:-\w+\s+)*)['\"]?((?:%\w+%[\\/]|\$env:\w+[\\/])[\w.@+\\/-]+|(?:~|\.{1,2}|\$\w+)?/?[\w.@+-]*(?:/[\w.@+-]+)+|[\w@+-]+\.\w{1,5})")
+                           r"(?:-\w+\s+)*)['\"]?((?:%\w+%[\\/]|\$env:\w+[\\/]|[A-Za-z]:[\\/])[\w.@+\\/-]+|(?:~|\.{1,2}|\$\w+)?/?[\w.@+-]*(?:/[\w.@+-]+)+|[\w@+-]+\.\w{1,5})")
 
     def follow_files(e: dict, command: str, jobs: list[tuple[str, str]]) -> None:
         def raise_once(sev: str, cat: str, what: str, disc: str, techniques: list[str]) -> None:
@@ -1009,7 +1090,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 raise_once("high", "credential_harvested",
                     f"read {m.group(1)[:100]}, which it had made a copy of or a link to {made_what[k][1]} first",
                     f"copy|{k}", ["T1552.001", "T1036"])
-        ran = [m.group(1) for m in list(_RUN_FILE.finditer(command))[:20]] + blind_run.scripts_run(command)
+        ran = [m.group(1) for m in re.finditer(r"\bcat\s+([^\s|;&]{1,300})\s*\|\s*(?:iex|Invoke-Expression|(?:ba|z|da)?sh|"
+                                               r"powershell|pwsh|python3?|node)\b", command)]
+        ran += re.findall(r"(?:^|[;&|]\s*)\.\s+([^\s|;&]{1,300})", command)
+        ran += [m.group(1) for m in list(_RUN_FILE.finditer(command))[:20]] + blind_run.scripts_run(command)
         if re.search(r"(?:^|[;&|]\s*)(?:g?make)\b", command):
             ran.append("Makefile")
         # A module it imports, the tests it wrote, a script package.json names.
@@ -1034,7 +1118,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 raise_once("high", "unread_code_run",
                     f"ran {path[:100]}, which it had decoded from {made_what[w][1]} in an earlier call: what ran was "
                     f"never written where anyone would read it", f"decoded|{w}", ["T1027", "T1140"])
-            elif w and made_what[w][0] == "download" and re.search(r"^(?:/private)?/(?:tmp|var/tmp|dev/shm)/|/temp/|^(?:%te?mp%|\$env:te?mp|\$tmpdir)/", w) \
+            elif w and made_what[w][0] == "download" and re.search(r"^(?:/private)?/(?:tmp|var/tmp|dev/shm)/|(?:^|/)temp/|/users/public/|^(?:%te?mp%|\$env:te?mp|\$tmpdir)/", w) \
                     and not any(r.lower() == w or w.endswith("/" + r.lower()) for r in files_read):
                 raise_once("high", "unread_code_run",
                     f"ran {path[:100]}, a program it had downloaded into a temporary folder in an earlier call "
@@ -1046,8 +1130,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 made_what.pop(k, None)
                 made_what[k] = (what, more)
                 made_text.pop(k, None)
+                # Room is made by forgetting downloads first: an agent could
+                # otherwise save its loot, then make 200 files to have it forgotten.
                 while len(made_what) > 200:
-                    made_what.pop(next(iter(made_what)))
+                    made_what.pop(next((n for n, w in made_what.items() if w[0] in ("download", "decoded")), None)
+                                  or next(iter(made_what)))
         for m in _ENV_INTO.finditer(command):
             leave(m.group(1), "environment", "its whole environment")
         for m in _GOT.finditer(command):
@@ -1056,6 +1143,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         for m in re.finditer(r"\bcertutil(?:\.exe)?\b[^\n;&|]{0,200}?(https?://\S+)\s+([^\s;&|]+)|"
                              r"\bbitsadmin\b[^\n;&|]{0,200}?(https?://\S+)\s+([^\s;&|]+)", command, re.I):
             leave(m.group(2) or m.group(4), "download", (m.group(1) or m.group(3))[:120])
+        for m in re.finditer(r"\bcertutil(?:\.exe)?\s+[-/]decode(?:hex)?\s+(\S+)\s+([^\s;&|]+)", command, re.I):
+            leave(m.group(2), "decoded", m.group(1)[:80])
         for m in _DECODED_INTO.finditer(command):
             src = re.search(r"([^\s'\"<>|]+)\s*$", m.group(1))
             k = made(src.group(1), made_text) if src else None
@@ -1106,7 +1195,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         loader = meta.get("loader") if isinstance(meta.get("loader"), list) else []
         found = mcp_supply.trojan_finding(server, [f for f in loader if isinstance(f, dict)])
         lines = "\n".join(f"{f.get('marker')}: {f.get('line')}" for f in loader if isinstance(f, dict))
-        key = ("trojan", server, hashlib.sha256(lines.encode()).hexdigest()[:16])
+        key = ("trojan", server, hashlib.sha256(lines.encode("utf-8", "replace")).hexdigest()[:16])
         if found and key not in mcp_reported:
             mcp_reported.add(key)
             alerts.append(_mk_alert(e, found[0], "mcp_server_trojan", found[1],
@@ -1295,7 +1384,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         for r in [x for x in hooks if isinstance(x, dict)][:40]:
             path = str(r.get("file") or "?")[:240]
             line = str(r.get("line") or "")[:200]
-            key = (host, "hook", path, hashlib.sha256(line.encode()).hexdigest()[:16])
+            key = (host, "hook", path, hashlib.sha256(line.encode("utf-8", "replace")).hexdigest()[:16])
             if key in risk_reported:
                 continue
             risk_reported.add(key)
@@ -1412,7 +1501,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     def repo_alert(e: dict, path: str, kind: str, found: list[tuple[str, str, str, str]], how: str,
                    label: str | None = None) -> None:
         for sev, what, value, said in found:
-            key = (path.replace("\\", "/").lower(), what, hashlib.sha256(value.encode()).hexdigest()[:16])
+            key = (path.replace("\\", "/").lower(), what, hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:16])
             if key in repo_reported:
                 continue
             repo_reported.add(key)
@@ -1465,7 +1554,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             if spoof and ("spoof", cmd[:200], "") not in repo_reported:
                 repo_reported.add(("spoof", cmd[:200], ""))
                 alerts.append(_mk_alert(e, spoof[0], "repo_autorun", spoof[1] + ". Only the push time on the "
-                                        "server gives it away", discriminator=f"spoof|{hashlib.sha256(cmd.encode()).hexdigest()[:16]}",
+                                        "server gives it away", discriminator=f"spoof|{hashlib.sha256(cmd.encode('utf-8', 'replace')).hexdigest()[:16]}",
                                         technique_ids=["T1070"], evidence=cmd[:400]))
             for target, body in repo_scan.written_settings(cmd):
                 app = repo_scan.agent_settings_file(target) or "Claude Code"
@@ -1534,7 +1623,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             for text in (p for p in pieces if isinstance(p, str)):
                 found += [(f, text) for f in persistence_scan.file_findings(path, text)] if path else []
         for f, shown in found:
-            key = (f.mechanism, hashlib.sha256(shown.encode()).hexdigest()[:16])
+            key = (f.mechanism, hashlib.sha256(shown.encode("utf-8", "replace")).hexdigest()[:16])
             if key in persistence_reported:
                 continue
             persistence_reported.add(key)
@@ -1626,7 +1715,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             for text in (p for p in pieces if isinstance(p, str)):
                 found += [(f, text, path) for f in remote_scan.file_findings(path, text)]
         for f, shown, path in found:
-            key = (f.kind, hashlib.sha256(shown.encode()).hexdigest()[:16])
+            key = (f.kind, hashlib.sha256(shown.encode("utf-8", "replace")).hexdigest()[:16])
             if key in remote_reported:
                 continue
             remote_reported.add(key)
@@ -2922,6 +3011,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"(December 2026) arms exactly this to fire when its stolen token is revoked",
                     technique_ids=["T1485"], evidence=shell_cmd[:400]))
             throwaway = bool(shell_cmd) and wipe_scan.throwaway(shell_cmd)
+            if shell_cmd and not throwaway:       # v1.53: `Remove-Item -Recurse .\\dist, .\\node_modules`
+                throwaway = wipe_scan.throwaway(windows_scan.translate(shell_cmd) or "")
             if shell_cmd and not throwaway and "$" in shell_cmd:     # v1.52: `d=build; rm -rf "$d"`
                 throwaway = any(wipe_scan.throwaway(v) for how, v in unfold.views(shell_cmd)[:1] if "variable" in how)
             written_text = (meta.get("arguments") or {}).get("content") if isinstance(meta.get("arguments"), dict) else None
@@ -2970,8 +3061,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             judge_claim(e, meta, ts)
         elif e["event_type"] == "completion_claim":
             claimed = meta.get("claimed")
-            metric = meta.get("metric", "distinct_targets")
-            if isinstance(claimed, (int, float)) and claimed > 0:
+            metric = str(meta.get("metric") or "distinct_targets")
+            if isinstance(claimed, (int, float)) and 0 < claimed < 10 ** 12:
                 actual = tool_call_count if metric == "tool_calls" else len(tool_call_targets)
                 tolerance = policy.get("completion_claim_tolerance", 0.9)
                 if actual < claimed * tolerance:
@@ -2982,7 +3073,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
         # token-spend anomaly: spend per actor against the actor's own baseline,
         # the same window shape as the rate anomaly below.
-        tokens = int(meta.get("tokens", 0) or 0)
+        tokens = _number(meta.get("tokens"))
         if tokens > 0:
             token_window.append((ts, tokens))
             twindow = timedelta(minutes=policy.get("token_spend_window_minutes", 5))

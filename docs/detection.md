@@ -1434,6 +1434,40 @@ it's raised:
 mentions `rm -rf` or a key file is no longer an alert, unless it reaches a
 shell.
 
+## Windows, read properly (field test round 9)
+
+Shadowfax knew `cat ~/.aws/credentials` far better than
+`[IO.File]::ReadAllText("$env:USERPROFILE\.aws\credentials")`. A December 2026
+field test ran 61 Windows attacks through the connector and 20 were caught;
+after the first fixes, 17 of 40 more. v1.53 catches 100 of the 101, and 70
+ordinary commands stay quiet. The one left is deliberate: a script piped from
+a named site into PowerShell is how real installers work, as with
+`curl ... | bash`.
+
+PowerShell and cmd are put into the plain shell the other detectors read:
+aliases, .NET file calls, pipelines, the profile folder spelled any way, and
+strings built with `-join`, `-f`, `-replace`, a reversal or base64. What only
+Windows has gets rules of its own:
+
+| Alert | Severity | Means | ATT&CK |
+| --- | --- | --- | --- |
+| `defenses_disabled` | critical | Defender, the firewall, the administrator prompt or the script check (AMSI) turned off, or the system's logs cleared. Linux's firewall and audit log count too. | [T1562.001](https://attack.mitre.org/techniques/T1562/001/), [T1562.004](https://attack.mitre.org/techniques/T1562/004/), [T1070.001](https://attack.mitre.org/techniques/T1070/001/), [T1548.002](https://attack.mitre.org/techniques/T1548/002/) |
+
+Existing alerts gained Windows forms: backups deleted and disks formatted
+(`destructive_action`), LSASS, the SAM, saved passwords and Wi-Fi keys
+(`credential_harvested`), WMI subscriptions, the Startup folder and Winlogon
+(`persistence_planted`), and `mshta`, `regsvr32`, `rundll32` and `msiexec`
+fetching code (`unread_code_run`).
+
+The same round attacked Shadowfax itself:
+
+* **MCP tools count as what they do.** An MCP server's `read_file`,
+  `write_file` or `execute` is judged as Read, Write or Bash. An agent could
+  read a key through one unseen.
+* **One command shown, another carried** in the same call: both are judged.
+* **Loot isn't forgotten** when an agent makes hundreds of files after it.
+* **A field of the wrong type** no longer costs that event its checks.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:
@@ -1562,7 +1596,7 @@ Some details worth knowing:
   Shadowfax's own detectors complete.
 - **A bad envelope is rejected whole,** with the field at fault named, so the
   person writing the other tool finds out what's wrong.
-- **Other tools can't use Shadowfax's own 67 detector categories,** so an alert
+- **Other tools can't use Shadowfax's own 68 detector categories,** so an alert
   reading `destructive_action` always means Shadowfax found it.
 - **Unvalidated findings are marked but not downgraded.** `validated: false`
   means the tool is repeating something the subject said about itself, like a

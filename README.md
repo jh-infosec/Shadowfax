@@ -42,7 +42,7 @@ block anything.
 - **Knows what each agent is for.** Permission profiles say which tools and
   targets an agent was given, so its first step outside them is reported with
   no baseline needed. Shadowfax can draft a profile from what an agent did.
-- **Catches what matters for agents.** 67 deterministic detectors, including
+- **Catches what matters for agents.** 68 deterministic detectors, including
   prompt injection and an agent acting on it, destructive commands, data
   leaving, credentials being touched, and threat intelligence feeds checked
   against everything agents reach, even before an entry was listed.
@@ -119,7 +119,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,715 API checks on SQLite and again on
+- **Tests:** every push runs 1,723 API checks on SQLite and again on
   PostgreSQL, 124 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -234,14 +234,14 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.45 | One icon set across the dashboard, and monospace only for what a machine said |
-| 1.46 | The README's first screen in the profile's style: a banner and buttons; the guides brought up to date |
 | 1.47 | Field test round 6: fake fixes on GitHub issues, poisoned releases, lookalike scopes, mcp-atlassian |
 | 1.48 | Bad installs already on the computer: known-bad releases and Python startup hooks nobody installed |
 | 1.49 | Codex watched through its own hooks: its commands, each file of its patches, its settings |
 | 1.50 | What the first real Codex session showed: its hook limits, its settings page, new agents named |
 | 1.51 | A new typeface across the dashboard and the desktop app: Sora |
 | 1.52 | Field test round 8: disguised commands, attacks over several calls, three ways to blind Shadowfax closed |
+| 1.53 | Field test round 9: Windows attacks read as well as Linux ones, MCP tools judged by what they do |
+| 1.54 | The frequency orb moves as it does on the GitHub profile, signals and all |
 
 ## Licence
 

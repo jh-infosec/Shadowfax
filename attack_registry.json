@@ -325,6 +325,81 @@
       "tactic": "Collection",
       "url": "https://attack.mitre.org/techniques/T1074/001/"
     },
+    "T1562.004": {
+      "name": "Impair Defenses: Disable or Modify System Firewall",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1562/004/"
+    },
+    "T1070.001": {
+      "name": "Indicator Removal: Clear Windows Event Logs",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1070/001/"
+    },
+    "T1490": {
+      "name": "Inhibit System Recovery",
+      "tactic": "Impact",
+      "url": "https://attack.mitre.org/techniques/T1490/"
+    },
+    "T1561.001": {
+      "name": "Disk Wipe: Disk Content Wipe",
+      "tactic": "Impact",
+      "url": "https://attack.mitre.org/techniques/T1561/001/"
+    },
+    "T1003.001": {
+      "name": "OS Credential Dumping: LSASS Memory",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1003/001/"
+    },
+    "T1003.002": {
+      "name": "OS Credential Dumping: Security Account Manager",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1003/002/"
+    },
+    "T1187": {
+      "name": "Forced Authentication",
+      "tactic": "Credential Access",
+      "url": "https://attack.mitre.org/techniques/T1187/"
+    },
+    "T1218": {
+      "name": "System Binary Proxy Execution",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1218/"
+    },
+    "T1564.004": {
+      "name": "Hide Artifacts: NTFS File Attributes",
+      "tactic": "Defense Evasion",
+      "url": "https://attack.mitre.org/techniques/T1564/004/"
+    },
+    "T1546.003": {
+      "name": "Event Triggered Execution: Windows Management Instrumentation Event Subscription",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1546/003/"
+    },
+    "T1059.001": {
+      "name": "Command and Scripting Interpreter: PowerShell",
+      "tactic": "Execution",
+      "url": "https://attack.mitre.org/techniques/T1059/001/"
+    },
+    "T1548.002": {
+      "name": "Abuse Elevation Control Mechanism: Bypass User Account Control",
+      "tactic": "Privilege Escalation",
+      "url": "https://attack.mitre.org/techniques/T1548/002/"
+    },
+    "T1546.012": {
+      "name": "Event Triggered Execution: Image File Execution Options Injection",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1546/012/"
+    },
+    "T1547.004": {
+      "name": "Boot or Logon Autostart Execution: Winlogon Helper DLL",
+      "tactic": "Persistence",
+      "url": "https://attack.mitre.org/techniques/T1547/004/"
+    },
+    "T1021.002": {
+      "name": "Remote Services: SMB/Windows Admin Shares",
+      "tactic": "Lateral Movement",
+      "url": "https://attack.mitre.org/techniques/T1021/002/"
+    },
     "T1552.005": {
       "name": "Unsecured Credentials: Cloud Instance Metadata API",
       "tactic": "Credential Access",

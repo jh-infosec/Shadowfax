@@ -67,7 +67,9 @@ BUTTONS = [
 
 
 def _font(name: str) -> str:
-    return base64.b64encode((FONTS / name).read_bytes()).decode()
+    # JetBrains Mono is still the dashboard's own, so it lives with it.
+    found = next(p for p in (FONTS / name, ROOT / "frontend" / "src" / "fonts" / name) if p.exists())
+    return base64.b64encode(found.read_bytes()).decode()
 
 
 def button(label: str, title: str, filled: bool, colour: str) -> str:

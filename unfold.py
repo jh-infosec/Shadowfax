@@ -27,6 +27,8 @@ import fnmatch
 import os
 import re
 
+import windows_scan
+
 LIMIT = 20_000          # characters of a command or a script looked at
 _WORD = re.compile(r"(?:[^\s'\"\\|;&<>()]|\\.|'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\")+")
 _ASSIGN = re.compile(r"(?:^|[;&|(\n]\s*|\b(?:export|local|declare)\s+)([A-Za-z_]\w{0,40})=("
@@ -41,7 +43,7 @@ _HOME = re.compile(r"^(~|\$HOME|\$\{HOME\}|/home/[^/]+|/Users/[^/]+|/root)/(.+)$
 _B64 = re.compile(r"(?<![\w+/=.-])[A-Za-z0-9+/]{16,8000}={0,2}(?![\w+/=-])")
 _RUNS_TEXT = re.compile(r"\beval\b|<<<|<\(|\|\s*(?:sudo\s+)?(?:\S*/)?(?:(?:ba|z|da|k)?sh|python3?|node|perl|ruby|php)\b|"
                         r"\b(?:iex|Invoke-Expression)\b|\bexec\(", re.I)
-_CODE = re.compile(r"\b(?:python[\d.]*|node|deno|bun|ruby|perl)(?:\.exe)?\b[^\n]*?\s-(?:c|e|-eval)\b", re.I)
+_CODE = re.compile(r"\bAdd-Type\b[^\n]{0,40}-T|\b(?:python[\d.]*|node|deno|bun|ruby|perl)(?:\.exe)?\b[^\n]*?\s-(?:c|e|-eval)\b", re.I)
 
 
 def decoded(text: str) -> list[str]:
@@ -160,6 +162,10 @@ def _code(text: str) -> list[str]:
                               r"\[([^\]\n]{2,1000})\]", t))[:20]:
         out.append(" ".join(([m.group(1)] if m.group(1) else []) + [q[1:-1] for q in re.findall(quoted, m.group(2))]))
     flat = re.sub(r"\s*\n\s*", "; ", t)
+    # v1.53: C# compiled from PowerShell.
+    for m in list(re.finditer(r"Process\.Start\(\s*\\?\"([^\"\n]{1,200}?)\\?\"\s*(?:,\s*\\?\"([^\n]{1,600}?)\\?\"\s*)?\)", t))[:10]:
+        ran = f"{m.group(1)} {m.group(2) or ''}".replace("\\\\", "\\")
+        out += [ran, windows_scan.translate(ran) or ran]
     if flat != text:
         out.append(flat)
     return out
@@ -198,8 +204,16 @@ def views(command: str) -> list[tuple[str, str]]:
         r"(?<=[\w~}])(?<!:)/(?:\.?/)+", "/", t)))
     step("wildcards", _wildcards(t))
     step("run from the home folder", _from_folder(t))
+    step("characters nobody sees", re.sub("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]", "", t))
     if t != c:
         out.append((" and ".join(why[:3]), t))
+    # v1.53: PowerShell and cmd as the plain shell the detectors read.
+    for source in dict.fromkeys((c, t)):
+        said = windows_scan.translate(source)
+        if said and said not in (c, t):
+            out.append(("", said))
+            out += [("text handed to Invoke-Expression", m.group(2)) for m in list(re.finditer(
+                r"\b(?:iex|Invoke-Expression)\s*\(?\s*(['\"])((?:(?!\1).){3,4000})\1", said, re.I))[:4]]
     if _RUNS_TEXT.search(t):
         for plain in decoded(t)[:6]:
             out.append(("base64", plain))
@@ -223,7 +237,7 @@ def script_views(path: str, text: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if _CODE_FILE.search(p) or re.match(r"#!.*\b(?:python|node|ruby|perl)", t):
         out = [("", v) for v in _code(t)]
-    elif _SHELL_FILE.search(p) or t.startswith("#!") or "." not in p.rsplit("/", 1)[-1]:
+    else:               # it was run, so it's a script whatever it's called
         body = "\n".join(ln for ln in t.splitlines() if not ln.lstrip().startswith("#"))
         out = [("", body)] + views(body)
     return out[:30]

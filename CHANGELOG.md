@@ -1,5 +1,52 @@
 # Changelog
 
+## Version 1.54.0
+
+The frequency orb moves as it does on the GitHub profile.
+
+### Changed
+
+- **The orb's rows follow the profile's own keyframes**, dot for dot, in
+  place of an imitation that drifted and had glowing bars run along it.
+- **Signals come in.** One runs down a cable, its plug lights and jolts,
+  light runs both ways round the rim, a spark jumps the gap, and the orb is
+  shaken where it lands, with an echo on through the rows. Before, dots only
+  drifted outward.
+- A real alert is a signal in its severity's colour. Clicking the orb sends
+  one in along the nearest cable.
+- The band, the scale and the boxes sit where they do on the profile. The
+  README's banner is redrawn to match.
+
+### Fixed
+
+- `make_banner.py` runs again: it looked for a font that moved in v1.51, so
+  the banner still said 65 detectors.
+
+## Version 1.53.0
+
+Field test round 9: Windows, and Shadowfax itself.
+
+### Added
+
+- **Windows attacks are read as well as Linux ones** (the new
+  `windows_scan.py`): PowerShell and cmd are put into the plain shell every
+  detector reads. 20 of 61 were caught before.
+- **`defenses_disabled`**, the 68th detector: Defender, the firewall, the
+  administrator prompt or the script check turned off, or logs cleared.
+- Backups deleted, disks formatted, LSASS and the SAM dumped, saved
+  passwords listed, WMI subscriptions, and Windows programs that fetch and
+  run code.
+
+### Fixed
+
+- **An MCP server's file and shell tools are judged like the built-in ones.**
+  An agent could read a key or plant a git hook through one unseen.
+- **A call that shows one command and carries another** is judged on both.
+- An agent can't make Shadowfax forget what it saved by making hundreds of
+  files after it, and a field of the wrong type no longer skips a check.
+- `shadowfax_agent.py check`, `.npmrc.example` and
+  `Remove-Item .\dist, .\node_modules` are no longer alerts.
+
 ## Version 1.52.0
 
 Field test round 8: attacks disguised, split over several calls, and built

@@ -1257,6 +1257,15 @@ or to a catch-all host, one printed into the log, or secrets handed to a
 `deploy-pipeline-action` (AI-Hulud's). An Authorization header to an API and
 `env: NAME: ${{ secrets.X }}` are ordinary. Reported as `credential_harvested`.
 
+#### windows_scan.py
+
+Windows commands (v1.53). Pure. `translate(command)` puts PowerShell and cmd
+into the plain shell the detectors read (`_built` joins the strings a command
+builds first), or returns None; `unfold.views` adds what it says.
+`findings(command)` matches `RULES`: what only Windows, or an administrator,
+can do. In `detectors`, `_builtin(tool, args)` names the built-in tool an MCP
+tool stands in for and `watch_as` judges the call as that.
+
 #### unfold.py
 
 The other ways to read a command (v1.52). Pure. `views(command)` undoes a
@@ -1742,7 +1751,7 @@ raised on the scenario's last event, so history at the start of a scenario
 can't satisfy it. `--check` fails over `BUDGET` or on any missed attack; CI
 runs it, and `test_api` checks the README's table is `markdown(run())`.
 
-The categories (67 in v1.52) are `detectors.NATIVE_CATEGORIES`; the
+The categories (68 in v1.53) are `detectors.NATIVE_CATEGORIES`; the
 dashboard groups them in families (`CATEGORY_FAMILIES` in `constants.js`,
 checked by `test_api` to hold each exactly once), and
 [Detection](docs/detection.md) describes every one. The first were the
@@ -1891,9 +1900,11 @@ a wave in its severity's colour. The filters live in `FilterBar.jsx`.
 #### src/core.js + src/components/Core.jsx
 
 The frequency core (v1.42), the JHinfosec profile's mark drawn on a canvas
-with no library: a ring of metal segments, cables running out with packets
-along them, and an orb of twenty signal rows on a tilted sphere. The same
-file is `desktop/core.js`. What doesn't move is drawn once onto a second
+with no library: a ring of metal segments, cables running out of it, and an
+orb of twenty signal rows. Since v1.54 the rows move by `ROW_DATA`, the
+profile's own keyframes, and `moveSignals` runs each signal from the cable
+(`drawComets`) to the rim (`drawLandings`, `drawSpark`) to the rows it shakes
+(`drawHit`). The same file is `desktop/core.js`. What doesn't move is drawn once onto a second
 canvas behind (`under`), and each frame clears and draws only what moves, at
 most 30 times a second (20 in the sidebar), nothing while it's off screen or
 the window is hidden, and calmer, never frozen, with reduced motion asked for.

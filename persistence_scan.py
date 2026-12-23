@@ -65,6 +65,7 @@ _FETCH_RUN = re.compile(
     r"(?:(?:ba|z|da)?sh|cmd(?:\.exe)?|python3?|node|perl|iex|Invoke-Expression)\b"
     r"|\bbase64\s+(?:-d|--decode)\b[^\n]{0,80}\|\s*(?:ba|z)?sh\b|/dev/tcp/"
     r"|\bcertutil(?:\.exe)?\b[^\n]{0,40}-urlcache\b|\bbitsadmin(?:\.exe)?\b[^\n]{0,40}/transfer\b"
+    r"|\b(?:iex|Invoke-Expression)\b[\s(]{0,6}(?:irm|iwr|curl|Invoke-RestMethod|Invoke-WebRequest|New-Object\s+(?:System\.)?Net\.WebClient)\b"
     r"|\bmshta(?:\.exe)?\s+https?://|\bpowershell(?:\.exe)?\b[^\n]{0,60}\s-(?:e|enc|encodedcommand)\s+\S{16,}",
     re.I)
 _TEMP = re.compile(r"(?:^|[\s\"'=/\\])(?:/tmp/|/var/tmp/|/dev/shm/|%temp%\\|\$env:temp\\|"

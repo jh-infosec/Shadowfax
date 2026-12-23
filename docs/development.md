@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,715 checks against the API, with every resumed scan checked against
+That runs 1,723 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -157,7 +157,8 @@ needs running if you change how it's drawn.
 
 The frequency core (on the sign-in screen, while the console connects, in
 the sidebar and behind the desktop app's connect window) is `core.js`, a
-plain script with no library and no data, drawn fresh each frame. The same
+plain script with no library, drawn fresh each frame. Its rows of dots move
+by `ROW_DATA`, the keyframes of the GitHub profile's own drawing. The same
 file lives in `frontend/src/` and `desktop/`, and the tests check the two
 match, so change one and copy it over. What doesn't move is drawn once onto a second
 canvas behind it, and each frame draws only what moves, at most 30 times a

@@ -212,6 +212,8 @@ def command_findings(command: str) -> list[Finding]:
     """What a shell command an agent ran reads or prints."""
     out: list[Finding] = []
     seen: set[str] = set()
+    # v1.53: `.npmrc.example` holds nothing.
+    command = re.sub(r"[^\s'\"|;&]{1,300}\.(?:example|sample|template|dist)\b", "example", command or "")
     text = _norm(command)
     shown = _norm(_visible(command))
     if (_PROC.search(text) and re.search(r"\b(?:cat|strings|dd|xxd|grep|python3?|read|tr|od|head)\b|<", text)) \

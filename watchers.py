@@ -419,6 +419,9 @@ _MCP_ADD = re.compile(r"\bclaude\s+mcp\s+(?:add|add-json|add-from-claude-desktop
 _CONFIG_SET = re.compile(r"\bclaude\s+config\s+(?:set|add)\b", re.I)
 
 
+_OWN_COMMANDS = re.compile(r"shadowfax_agent\.py['\"]?\s+(?:check|discover|flush|hook|mcp-proxy|mcp-check|--help|-h)\b", re.I)
+
+
 def shell_changes(command: str) -> list[Finding]:
     found: list[Finding] = []
     cmd = command or ""
@@ -431,6 +434,8 @@ def shell_changes(command: str) -> list[Finding]:
         else:
             what = text_changes("", cmd, SETTINGS)
             found += what or [Finding(HIGH, f"changed {_short(sorted(set(paths)), 2)} from the shell")]
+    elif paths and _OWN_COMMANDS.search(cmd) and all(p.lower().endswith("shadowfax_agent.py") for p in paths):
+        pass                    # v1.53: the connector run for what it's for
     elif paths and any(kind_of(p) == SHADOWFAX or ".shadowfax" in p.lower() for p in paths):
         found.append(Finding(HIGH, "read Shadowfax's connector settings, which hold its API key"))
     if _NO_APPROVALS.search(cmd):
