@@ -14,6 +14,9 @@ const { LocalServer } = require("../local-server");
 const { checkServer } = require("../server-check");
 
 const PORT = 8156;
+// As on a computer with nothing set up: CI gives its own servers a password
+// this way, and then there is none for the app to make.
+for (const name of Object.keys(process.env)) if (name.startsWith("SHADOWFAX_")) delete process.env[name];
 let passed = 0;
 function check(label, ok) {
   console.log(`[${ok ? "PASS" : "FAIL"}] ${label}`);
