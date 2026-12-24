@@ -1,20 +1,23 @@
 """
 Draw Shadowfax Desktop's icons (v0.38; ShadowSnip's frame since v1.31; the
-JHinfosec frequency core since v1.42).
+JHinfosec frequency core since v1.42; the rendered steel ring and glass
+since v1.58).
 
     python desktop/make_icons.py
 
-The frequency core, as an SVG rendered by the same
-headless browser the screenshots use, so the icons are regenerated rather than
-hand-edited. Writes desktop/build/icon.png (512 px; electron-builder makes the
+The app icon is the machine from the sign-in: the ring and the glass are the
+pictures scene/render.py made, with the core's signal lines between them. The
+tray icon stays a simple drawing, since steel turns to mud at 16 pixels. The
+same headless browser the screenshots use draws them all, so the icons are
+regenerated rather than hand-edited. Writes desktop/build/icon.png (512 px; electron-builder makes the
 Windows .ico from it), tray.png and badge.png.
 """
 
+import base64
+import math
 from pathlib import Path
 
 OUT = Path(__file__).parent / "build"
-
-import math
 
 # v1.42: the frequency core from the JHinfosec profile: a dark ring with green
 # ticks round an orb made of signal lines, pale at the top and green below,
@@ -81,12 +84,31 @@ ICON_SVG = """
 </svg>
 """
 
-# v1.31: a viewfinder's corner brackets around the mark, the frame of
-# ShadowSnip's, so the two apps read as one family (green since v1.42).
-FRAME = "".join(
-    f'<path d="M{x} {y + dy} V{y} H{x + dx}" fill="none" stroke="#7dffc0" stroke-width="12" '
-    f'stroke-linecap="round" stroke-linejoin="round"/>'
-    for x, y, dx, dy in ((40, 40, 64, 64), (472, 40, -64, 64), (40, 472, 64, -64), (472, 472, -64, -64)))
+# v1.58: the app icon. The ring's rim is at 45% of its picture's width and the
+# glass covers its middle, as on the sign-in (Login.jsx).
+SCENE = OUT.parents[1] / "frontend" / "src" / "scene"
+
+
+def picture(name: str) -> str:
+    return "data:image/webp;base64," + base64.b64encode((SCENE / name).read_bytes()).decode()
+
+
+def machine() -> str:
+    r = 219    # the ring's radius in the 512 square
+    ring, dome = 2.24 * r, 1.6 * r
+    return f"""
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="well"><stop offset="0" stop-color="#0b3a31"/><stop offset="0.7" stop-color="#04120f"/><stop offset="1" stop-color="#020404"/></radialGradient>
+    <filter id="lit" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <circle cx="256" cy="256" r="{0.8 * r}" fill="url(#well)"/>
+  <image href="{picture("ring.webp")}" x="{256 - ring / 2}" y="{256 - ring / 2}" width="{ring}" height="{ring}"/>
+  <g filter="url(#lit)" transform="translate(256 256) scale({0.62 * r / 150}) translate(-256 -256)">{orb(8, 7, 0)}</g>
+  <image href="{picture("dome.webp")}" x="{256 - dome / 2}" y="{256 - dome / 2}" width="{dome}" height="{dome}"/>
+</svg>"""
+
 
 BADGE_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
@@ -100,9 +122,7 @@ def main() -> None:
 
     OUT.mkdir(parents=True, exist_ok=True)
     shapes = {
-        "icon.png": (512, ICON_SVG.format(
-            size=512, ring=6, frame=FRAME, ticks=ticks(8), orb=orb(9, 4, 5),
-            background='<rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>')),
+        "icon.png": (512, machine()),
         # The tray icon has no tile behind it and thicker lines, so it reads at
         # 16 to 32 pixels on a light or a dark taskbar.
         "tray.png": (32, ICON_SVG.format(
@@ -115,7 +135,8 @@ def main() -> None:
         for name, (size, svg) in shapes.items():
             page = browser.new_page(viewport={"width": size, "height": size})
             page.set_content(f'<html><body style="margin:0;background:transparent">{svg}</body></html>')
-            page.locator("svg").screenshot(path=str(OUT / name), omit_background=True)
+            page.wait_for_timeout(300)
+            page.locator("svg").first.screenshot(path=str(OUT / name), omit_background=True)
             page.close()
         browser.close()
     print("wrote " + ", ".join(str(OUT / n) for n in shapes))

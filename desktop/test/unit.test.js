@@ -150,3 +150,36 @@ test("the server check knows Shadowfax from something else", async () => {
     for (const s of [shadowfax, apiOnly, other, slow]) s.srv.closeAllConnections?.(), s.srv.close();
   }
 });
+
+test("the app finds the data someone already has (v1.58)", () => {
+  const { findDatabase, dataFolder } = require("../local-server");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sfx-data-"));
+  const make = (name, head = "SQLite format 3\u0000 and the rest") => {
+    const f = path.join(dir, name);
+    fs.writeFileSync(f, head);
+    return f;
+  };
+  const usual = path.join(dir, "shadowfax.db");
+  assert.equal(findDatabase({ env: {}, folder: dir }), usual, "nothing yet: the usual place");
+  const old = make("old.db");
+  // Windows PowerShell can leave a byte order mark and a line end.
+  fs.writeFileSync(path.join(dir, "database.txt"), `\ufeff${old}\r\n`);
+  assert.equal(findDatabase({ env: {}, folder: dir }), old, "the one the start script used");
+  const chosen = make("chosen.db");
+  assert.equal(findDatabase({ env: {}, folder: dir, chosen }), chosen, "the one chosen in the app");
+  assert.equal(findDatabase({ env: { SHADOWFAX_DB: "/x/y.db" }, folder: dir, chosen }), "/x/y.db");
+  assert.equal(findDatabase({ env: {}, folder: dir, chosen: make("notes.db", "just text") }), old, "not a database");
+  fs.rmSync(old);
+  assert.equal(findDatabase({ env: {}, folder: dir }), usual, "it was deleted");
+  fs.writeFileSync(path.join(dir, "database.txt"), "relative.db");
+  assert.equal(findDatabase({ env: {}, folder: dir }), usual, "only a full path");
+  assert.equal(dataFolder({ LOCALAPPDATA: "/l" }, "win32", "/h"), path.join("/l", "Shadowfax"));
+});
+
+test("the settings for the app's own server are checked (v1.58)", () => {
+  assert.equal(sanitise({ port: 80 }).port, 8000);
+  assert.equal(sanitise({ port: "9000" }).port, 8000);
+  assert.equal(sanitise({ port: 9000 }).port, 9000);
+  assert.equal(sanitise({ database: "relative.db" }).database, null);
+  assert.equal(sanitise({ database: path.resolve("a.db") }).database, path.resolve("a.db"));
+});

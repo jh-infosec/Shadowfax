@@ -23,6 +23,14 @@ about them. This page will say when that changes.
 - The installer's product name is always `Shadowfax`, and its version is the
   release's version, which CI checks matches the tag.
 
+## What's inside
+
+The desktop app, and since 1.58 the Shadowfax server from the same commit, with
+what it needs to run: Python, from the
+[python-build-standalone](https://github.com/astral-sh/python-build-standalone)
+builds, and the packages in `requirements.lock`. Each is checked against a
+SHA-256 kept in this repository before it goes in (`desktop/make-server.js`).
+
 ## Team roles
 
 Shadowfax is a one-person project, so one person holds every role.
@@ -38,8 +46,8 @@ they're merged.
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-In practice: the desktop app connects only to the Shadowfax server whose
-address you type in. It keeps a list of servers you've used on your own
+In practice: the desktop app connects only to the Shadowfax server it runs on
+your own computer, or to one whose address you type in. It keeps a list of servers you've used on your own
 computer and never stores a password. It has no telemetry, no update checks
 and no analytics.
 

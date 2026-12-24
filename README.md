@@ -119,8 +119,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,739 API checks on SQLite and again on
-  PostgreSQL, 126 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,746 API checks on SQLite and again on
+  PostgreSQL, 134 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -147,10 +147,9 @@ docker logs shadowfax        # shows the admin password generated on first start
 python demo.py --password <that password>     # replay the scripted attack
 ```
 
-**On Windows without Docker:** download `Shadowfax-Server-<version>.zip` from
-the [releases page](https://github.com/jh-infosec/Shadowfax/releases), unzip
-it and double-click `start-shadowfax.bat`. It needs Python 3.10 or newer and
-nothing else.
+**On Windows, without Docker or Python:** download `Shadowfax-Desktop-<version>-win-x64.exe`
+from the [releases page](https://github.com/jh-infosec/Shadowfax/releases) and
+open it. Everything is inside, and it shows you your password the first time.
 
 **Watch your own Claude Code and Codex:**
 
@@ -234,7 +233,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.50 | What the first real Codex session showed: its hook limits, its settings page, new agents named |
 | 1.51 | A new typeface across the dashboard and the desktop app: Sora |
 | 1.52 | Field test round 8: disguised commands, attacks over several calls, three ways to blind Shadowfax closed |
 | 1.53 | Field test round 9: Windows attacks read as well as Linux ones, MCP tools judged by what they do |
@@ -242,6 +240,7 @@ recent versions:
 | 1.55 | The sign-in as a machine, field test round 10, an alert when the policy is weakened |
 | 1.56 | The sign-in rendered in 3D: worn steel, real glass, cables that screw in, the name in light |
 | 1.57 | The whole app in rendered 3D, a Content Security Policy, one broken feed no longer stops the rest |
+| 1.58 | One installer with everything in it, Forgot password, Start with Windows, a warning before unsaved changes are lost |
 
 ## Licence
 

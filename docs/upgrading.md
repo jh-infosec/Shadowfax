@@ -65,8 +65,13 @@ Then restart the server.
 
 ## The desktop app
 
-Install the new installer over the old one. Your server address and settings
-are kept.
+Install the new installer over the old one. Your server address, settings and
+data are kept.
+
+From 1.58 the app has the server inside it, so upgrading the app upgrades both.
+If you've been running `start-shadowfax.bat`, run it once at 1.58 so it can
+leave a note of where your data is, then close its window and open the app. From
+then on the app is all you need.
 
 ## The connector on each agent's machine
 

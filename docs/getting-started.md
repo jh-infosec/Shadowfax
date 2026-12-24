@@ -251,9 +251,10 @@ point the CLI at a different server.
 
 ## Desktop app
 
-Shadowfax also comes as a desktop app for Windows and Linux. It opens your
-Shadowfax server's dashboard in a window of its own and adds what a browser tab
-can't:
+The easiest way to run Shadowfax on your own computer. Since 1.58 the desktop
+app for Windows and Linux has the whole server inside it: install it, open it,
+and Shadowfax is running. There's nothing else to install and no command window
+to keep open. It also does what a browser tab can't:
 
 - **A notification for every new critical or high alert,** even with the window
   minimised. Click one and that agent opens in the dashboard. A burst of alerts
@@ -264,18 +265,39 @@ can't:
 - **It remembers your servers,** so next time it opens straight onto the last
   one.
 
-It doesn't carry its own copy of the dashboard. It shows the one your server
-serves, so the two can never be different versions, and it works with Shadowfax
-in Docker on the same computer or on a server somewhere else.
+It works just as well with Shadowfax in Docker or on a server somewhere else:
+choose **File > Switch server** and type its address. The window always shows the
+dashboard that server serves, so the two can never be different versions.
 
-![The desktop app's connect window, with a recently used server](screenshots/desktop-connect.png)
+![The desktop app's window for choosing a server: this computer, or another one](screenshots/desktop-connect.png)
 
 **Installing.** Download `Shadowfax-Desktop-…-win-x64.exe` (or the Linux
 `.AppImage`) from the [Releases](https://github.com/jh-infosec/Shadowfax/releases)
 page and run it. The installer isn't code-signed yet, so Windows SmartScreen may
-say "Windows protected your PC"; click **More info**, then **Run anyway**. When
-the app opens, give it your server's address (`http://localhost:8000` for Docker
-on the same computer) and sign in as usual.
+say "Windows protected your PC"; click **More info**, then **Run anyway**. The
+first time it opens, it makes your account and shows you its password once. Save
+it, press **Continue to sign in**, and you're in.
+
+![The first start: Shadowfax is running, with an account and a password made for you](screenshots/desktop-welcome.png)
+
+**If you ran Shadowfax from a folder before,** the app carries on with the same
+data, as long as `start-shadowfax.bat` from 1.58 or newer has run once: it leaves
+a note of which file it uses. You can also pick it yourself with **File > Choose
+data file**. If Shadowfax is already running on the computer when the app opens,
+the app uses that one and starts nothing.
+
+**Forgot your password?** Click that on the sign-in, or in the File menu. The app
+makes a new one and shows it once. Anyone who can use your Windows account can do
+this, as they could already read the data file, so it raises an alert and is
+written in the ledger. Two-factor stays on unless you say you lost that too.
+
+**Start with Windows** is in the File menu and in the tray icon's menu. Shadowfax
+then starts quietly in the tray, and keeps watching.
+
+**Where things are.** The data is in `%LOCALAPPDATA%\Shadowfax\shadowfax.db`
+unless you already had some elsewhere. What the server prints is in `server.log`,
+beside the app's settings in `%APPDATA%\Shadowfax`. Uninstalling the app leaves
+your data alone.
 
 **How it's locked down.** A desktop app built on a web browser can do a lot more
 damage than a web page if it's careless, so this one is built like a browser that
@@ -286,8 +308,8 @@ can only visit one site:
 - The window only ever shows your server. Any other link opens in your normal
   browser, and only if it's a web link: a link that would start a program
   (`file:`, `ms-msdt:` and the like) goes nowhere.
-- The dashboard can ask the app for three things (show a notification, set the
-  count, open an alert), only from your server's page, and every request is
+- The dashboard can ask the app for a few things (show a notification, set the
+  count, open an alert, and help with a forgotten password), only from your server's page, and every request is
   checked and its text cleaned.
 - HTTPS certificate errors are never overridden, and a plain `http://` address
   on another computer gets a warning before your password crosses the network,
@@ -295,7 +317,11 @@ can only visit one site:
   `SHADOWFAX_DESKTOP_SERVER` when the app starts.
 - The installed app can't be turned into a Node.js interpreter or attached to
   with a debugger (Electron's "fuses"), and every build checks that.
-- Its settings file holds server addresses only. Your sign-in stays in the
+- Its own server listens on this computer only, and runs with its own Python,
+  untouched by any other Python you have. It stops when the app does.
+- A password it makes is shown in its own window, never sent to the dashboard's
+  page, and never written to a file.
+- Its settings file holds server addresses and where your data is. Your sign-in stays in the
   dashboard's own storage, as it would in a browser.
 
 To run or build it from source:
@@ -303,8 +329,9 @@ To run or build it from source:
 ```bash
 cd desktop
 npm ci
+npm run server         # put a server inside it (skip this to only connect to others)
 npm start              # run it
-npm run dist:win       # build the Windows installer (on Windows)
+npm run dist:win       # build the Windows installer, server and all (on Windows)
 ```
 
 ## Configuration

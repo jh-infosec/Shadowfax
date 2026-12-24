@@ -28,3 +28,6 @@ scene/tex/
 # Editor
 .vscode/
 .idea/
+
+# The server packed into the desktop app (desktop/make-server.js)
+desktop/server/

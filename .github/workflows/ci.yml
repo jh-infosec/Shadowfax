@@ -190,6 +190,14 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           queries: security-extended
+          # v1.58: the code that ships. The tests hold made-up secrets and look
+          # for addresses inside sentences on purpose, which is all it found there.
+          config: |
+            paths-ignore:
+              - test_api.py
+              - test_dashboard.py
+              - noise.py
+              - desktop/test
 
       - uses: github/codeql-action/analyze@v4
         with:
@@ -456,6 +464,15 @@ jobs:
         run: xvfb-run -a npm run e2e
         working-directory: desktop
 
+      - name: The server inside the app
+        # v1.58: a first start with nothing installed, a forgotten password, and
+        # no server left behind when the app is closed or killed.
+        run: |
+          node make-server.js linux --dashboard-is-built
+          node test/own-server.js server
+          xvfb-run -a node test/own-server-app.js server
+        working-directory: desktop
+
       - name: Build the Linux package
         run: npm run dist:linux
         working-directory: desktop
@@ -503,6 +520,8 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # v1.58: the installer carries the server and its own Python, so this
+      # also builds the dashboard and downloads both (make-server.js).
       - name: Build the installer
         run: npm run dist:win
 
@@ -518,6 +537,11 @@ jobs:
           $info = (Get-Item $exe).VersionInfo
           Write-Host "installed $($info.ProductName) $($info.ProductVersion)"
           if ($info.ProductName -ne "Shadowfax") { throw "the installed program doesn't say it's Shadowfax" }
+
+      - name: The server inside it starts, serves the dashboard and stops
+        # v1.58. The installed files, on the Windows they're meant for, started
+        # the way the app starts them.
+        run: node test/own-server.js "$RUNNER_TEMP/ShadowfaxInstall/resources/server"
 
       - uses: actions/upload-artifact@v7
         with:

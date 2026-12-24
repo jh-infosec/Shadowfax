@@ -120,6 +120,8 @@ def run(url: str, headed: bool) -> int:
         try:
             _run_checks(page, url, requested)
             _run_injection_check(browser, url)
+            _run_pointer_checks(browser, url)
+            _run_unsaved_checks(browser, url)
             _run_reset_checks(browser, url)
             _run_two_factor_checks(browser, url)
             _run_rotation_checks(browser, url)
@@ -1364,6 +1366,81 @@ def _run_reset_checks(browser, url: str) -> None:
     check("once changed, the dashboard loads with data",
           page.locator(".table-wrap tbody tr").count() > 0
           and page.locator("button", has_text="Change password").count() == 1)
+    context.close()
+
+
+def _run_pointer_checks(browser, url: str) -> None:
+    """v1.58.1: every field and button on the sign-in is what the pointer hits
+    there. Filling a field in, as the other checks do, works even when
+    something lies over it."""
+    covered = []
+    for w, h in ((1424, 841), (1152, 673), (960, 561), (390, 800)):
+        page = browser.new_page(viewport={"width": w, "height": h})
+        page.goto(url, wait_until="networkidle")
+        for what in ("input[autocomplete='username']", "input[autocomplete='current-password']"):
+            page.evaluate("document.activeElement.blur()")
+            box = page.locator(what).bounding_box()
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            if not page.evaluate("s => document.activeElement === document.querySelector(s)", what):
+                covered.append((w, h, what))
+        covered += page.evaluate("""() => [...document.querySelectorAll('.login-card button')].filter((e) => {
+            e.scrollIntoView({ block: "center" });
+            const r = e.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return !hit || !e.contains(hit);
+        }).map((e) => e.textContent)""")
+        if not page.locator(".login-brand .brand-name").evaluate("e => getComputedStyle(e).opacity === '1'"):
+            covered.append((w, h, "the heading can't be seen"))
+        page.close()
+    check("a click on the username, the password or any button of the sign-in lands on it, at four sizes",
+          not covered, str(covered))
+
+
+def _run_unsaved_checks(browser, url: str) -> None:
+    """v1.58: the policy editor doesn't lose what was typed, and the sign-in
+    says how to get back in after forgetting a password."""
+    context = browser.new_context(viewport={"width": 1500, "height": 950})
+    page = context.new_page()
+    page.goto(url, wait_until="networkidle")
+    page.click("text=Forgot your password?")
+    check("the sign-in says how to make a new password, and where",
+          "recover.py" in page.inner_text(".login-way-back"))
+    token = _api(url, "POST", "/auth/login", {"username": USERNAME, "password": PASSWORD})["token"]
+    before = _api(url, "GET", "/policy", None, token)
+    page.evaluate("t => localStorage.setItem('shadowfax_token', t)", token)
+    page.goto(url, wait_until="networkidle")
+    page.wait_for_selector(".table-wrap tbody tr", timeout=15000)
+
+    def open_editor():
+        page.click("text=Edit policy")
+        page.wait_for_selector(".policy-textarea", timeout=10000)
+
+    open_editor()
+    check("nothing is said while nothing has changed", page.locator(".policy-unsaved").count() == 0)
+    page.click(".policy-modal button:has-text('Cancel')")
+    check("and Cancel just closes it", page.locator(".policy-modal").count() == 0)
+    open_editor()
+    page.locator(".policy-textarea").press("End")
+    page.locator(".policy-textarea").type(" ")
+    check("a change shows as unsaved", "Unsaved changes" in page.inner_text(".policy-modal-foot"))
+    asked = []
+    for way in ("cancel", "x", "beside", "sidebar"):
+        if way == "cancel":
+            page.click(".policy-modal button:has-text('Cancel')")
+        elif way == "x":
+            page.click(".policy-modal .drawer-close")
+        elif way == "beside":
+            page.mouse.click(1480, 930)
+        else:
+            page.click("text=Triage digest")
+        asked.append(page.locator("[role=alertdialog]").count() == 1 and page.locator(".policy-textarea").count() == 1)
+        page.click("text=Keep editing")
+    check("Cancel, the X, a click beside it and another panel all ask first", all(asked), str(asked))
+    check("and what was typed is still there", page.locator(".policy-unsaved").count() == 1)
+    page.click(".policy-modal button:has-text('Cancel')")
+    page.click("text=Throw them away")
+    check("throwing them away closes it, with the policy as it was", page.locator(".policy-modal").count() == 0
+          and _api(url, "GET", "/policy", None, token) == before)
     context.close()
 
 

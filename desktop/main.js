@@ -1,9 +1,11 @@
 // Shadowfax Desktop (v0.38): the dashboard in its own window, with desktop
 // notifications for new critical and high alerts and a tray icon.
 //
-// The app doesn't carry its own copy of the dashboard. It opens the one your
-// Shadowfax server serves, so the two can never be different versions, and it
-// works with the server on this computer, in Docker, or anywhere you can reach.
+// v1.58: the installer carries a whole Shadowfax server, and starting the app
+// starts it (local-server.js), so there is nothing else to install or run. The
+// window still shows only what a server serves, so the app and its dashboard
+// can never be different versions, and it works the same with a server in
+// Docker or anywhere else you can reach.
 //
 // It is built like a browser that can only visit one site:
 //
@@ -22,11 +24,12 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const {
-  app, BrowserWindow, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell,
+  app, BrowserWindow, clipboard, Menu, Notification, Tray, dialog, ipcMain, nativeImage, nativeTheme, session, shell,
 } = require("electron");
 const sec = require("./security");
 const { Settings } = require("./settings");
 const { checkServer } = require("./server-check");
+const { LocalServer, findDatabase, isDatabase, portBusy } = require("./local-server");
 
 const TEST = process.env.SHADOWFAX_DESKTOP_TEST === "1";
 if (process.env.SHADOWFAX_DESKTOP_USER_DATA) {
@@ -45,7 +48,7 @@ const BADGE_ICON = path.join(__dirname, "build", "badge.png");
 
 // In test mode, what the app would have shown or opened is recorded here
 // instead, so the end-to-end tests can check it without real pop-ups.
-const record = { notifications: [], external: [], blocked: [], badge: null };
+const record = { notifications: [], external: [], blocked: [], badge: null, copied: null, atLogin: null };
 if (TEST) global.__sfxTest = record;
 
 let settings = null;
@@ -57,6 +60,10 @@ let quitting = false;
 let critical = 0;
 let gate = new sec.NotificationGate();
 let summaryTimer = null;
+let local = null;              // the server inside the app (v1.58)
+let localOrigin = null;        // where it listens, once it has started
+let view = { name: "form" };   // what the connect window shows
+let stopped = false;
 const checked = new Map();     // origin -> time it last passed checkServer
 const live = new Set();        // notifications kept alive until clicked or closed
 
@@ -78,7 +85,7 @@ const BASE_PREFS = {
   safeDialogs: true,
 };
 
-function openConnect(message, warnFor) {
+function openConnect(message, warnFor, quiet) {
   // The connect window opens before the dashboard closes: for a moment with no
   // window at all, the app would count as closed and quit.
   const old = dashboard;
@@ -99,7 +106,7 @@ function openConnect(message, warnFor) {
     if (message) query.set("message", String(message));
     if (warnFor) query.set("warn", String(warnFor));
     win.loadURL(query.toString() ? `${CONNECT_URL}?${query}` : CONNECT_URL);
-    win.once("ready-to-show", () => win.show());
+    win.once("ready-to-show", () => { if (!quiet) win.show(); });
     win.on("closed", () => {
       if (win === connectWin) connectWin = null;
       if (!dashboard && !quitting && !tray) app.quit();
@@ -109,7 +116,8 @@ function openConnect(message, warnFor) {
   return connectWin;
 }
 
-function openDashboard(serverOrigin) {
+function openDashboard(serverOrigin, quiet) {
+  view = { name: "form" };
   origin = serverOrigin;
   gate = new sec.NotificationGate();
   critical = 0;
@@ -121,13 +129,14 @@ function openDashboard(serverOrigin) {
       ...BASE_PREFS,
       preload: path.join(__dirname, "preload.js"),
       // The preload only offers the bridge to this exact origin.
-      additionalArguments: [`--sfx-origin=${serverOrigin}`],
+      additionalArguments: [`--sfx-origin=${serverOrigin}`,
+                            ...(isOwnServer(serverOrigin) ? ["--sfx-local=1"] : [])],
     },
   });
   const win = dashboard;
   win.loadURL(`${serverOrigin}/`);
   win.once("ready-to-show", () => {
-    win.show();
+    if (!quiet) win.show();
     if (connectWin) connectWin.close();
   });
   win.webContents.on("did-fail-load", (_e, code, desc, url, isMain) => {
@@ -169,6 +178,110 @@ function updateTitle() {
   } catch { /* keep the origin */ }
   const suffix = critical ? ` (${critical} critical)` : "";
   dashboard.setTitle(`Shadowfax · ${host}${suffix}`);
+}
+
+// -- the server inside the app (v1.58) ------------------------------------------
+
+const isOwnServer = (o) => Boolean(local && local.running && o && o === localOrigin);
+
+function setView(next) {
+  view = next;
+  if (connectWin) connectWin.webContents.send("connect:view", publicView());
+}
+
+// The connect window is told what to show. A password is in it only while
+// that is what it shows.
+function publicView() {
+  return { ...view, local: Boolean(local && local.available) };
+}
+
+const databaseFile = () => findDatabase({ chosen: settings.data.database });
+
+// The address this computer's own server is opened at. "localhost" stays
+// "localhost" for someone who used that before: a browser keeps the sign-in
+// for each name separately.
+function ownAddress() {
+  const last = sec.normaliseServerUrl(settings.data.lastServer);
+  const port = settings.data.port;
+  return last.local && !last.secure && last.origin === `http://localhost:${port}` ? last.origin : `http://127.0.0.1:${port}`;
+}
+
+async function startLocal(quiet) {
+  const at = ownAddress();
+  setView({ name: "starting" });
+  if (!connectWin) openConnect(null, null, quiet);
+  // One that is already running, from the start script or Docker, is used as
+  // it is. The port is tried first: on Windows a refused connection takes two
+  // seconds to say so, and this way that's waited for once.
+  let found = { ok: false };
+  if (await portBusy(settings.data.port)) found = await checkServer(at);
+  if (quitting) return false;
+  if (found.ok) {
+    openDashboard(at, quiet);
+    return true;
+  }
+  const started = await local.start({ port: settings.data.port, database: databaseFile() });
+  if (quitting) return false;
+  if (started.ok) found = await checkServer(at);
+  if (!started.ok || !found.ok) {
+    setView({ name: "form" });
+    openConnect(started.error || found.error);
+    return false;
+  }
+  localOrigin = at;
+  if (started.first) {
+    setView({ name: "password", why: "first", username: started.first.username, password: started.first.password });
+    openConnect();
+    return true;
+  }
+  openDashboard(at, quiet);
+  return true;
+}
+
+function askForgot() {
+  if (!local.running) {
+    dialog.showMessageBox({
+      type: "info", title: "Forgot password", icon: ICON, message: "This server wasn't started by the app",
+      detail: "To make a new password here, close the window Shadowfax is running in and open this app again. "
+        + "It will start Shadowfax itself, with the same data.\n\nFor a server on another computer, run "
+        + "python recover.py admin on that computer.",
+    });
+    return;
+  }
+  setView({ name: "reset" });
+  openConnect();
+}
+
+async function chooseData() {
+  const picked = await dialog.showOpenDialog({
+    title: "Choose your Shadowfax data file", properties: ["openFile"],
+    filters: [{ name: "Shadowfax data", extensions: ["db"] }],
+  });
+  if (picked.canceled || !picked.filePaths.length) return false;
+  const file = picked.filePaths[0];
+  if (!isDatabase(file)) {
+    dialog.showErrorBox("That isn't a Shadowfax data file", "Choose the file called shadowfax.db.");
+    return false;
+  }
+  settings.data.database = file;
+  settings.save();
+  await local.stop();
+  if ((await checkServer(ownAddress())).ok) {
+    dialog.showMessageBox({ type: "info", title: "Data file", icon: ICON, message: "Saved for next time",
+      detail: "Shadowfax is already running outside this app, with its own data. Close it and open this app again to use the file you chose." });
+    return true;
+  }
+  await startLocal();
+  return true;
+}
+
+const AT_LOGIN = { args: ["--hidden"] };
+const startsAtLogin = () => app.getLoginItemSettings(AT_LOGIN).openAtLogin;
+function setAtLogin(on) {
+  if (TEST) record.atLogin = on;
+  else app.setLoginItemSettings({ ...AT_LOGIN, openAtLogin: on });
+  buildMenu();      // it's in two menus, and both show whether it's on
+  fillTray();
 }
 
 // -- what pages may do ------------------------------------------------------------
@@ -256,6 +369,39 @@ ipcMain.handle("connect:forget", (e, input) => {
   return settings.data.servers.slice();
 });
 
+ipcMain.handle("connect:view", (e) => (fromConnect(e) ? publicView() : { name: "form" }));
+
+ipcMain.handle("connect:start-local", (e) => (fromConnect(e) && local.available ? startLocal() : false));
+
+// A new password for an account on the app's own server. Whoever is at this
+// computer could already do this with recover.py; it raises the same alert.
+ipcMain.handle("connect:reset", async (e, username, removeTwoFactor) => {
+  if (!fromConnect(e) || view.name !== "reset" || !local.running) return { ok: false, error: "not allowed" };
+  const name = String(username || "").trim();
+  if (!name || name.length > 128) return { ok: false, error: "Type the user name you sign in with." };
+  const r = await local.recover({ database: databaseFile(), username: name, removeTwoFactor: Boolean(removeTwoFactor) });
+  if (!r.ok) return { ok: false, error: String(r.error || "") };
+  setView({ name: "password", why: "reset", username: r.username, password: r.password,
+            twoFactor: Boolean(r.two_factor_kept) });
+  return { ok: true };
+});
+
+ipcMain.handle("connect:copy", (e) => {
+  if (!fromConnect(e) || view.name !== "password") return false;
+  if (TEST) record.copied = view.password;
+  else clipboard.writeText(view.password);
+  return true;
+});
+
+ipcMain.handle("connect:continue", (e) => {
+  if (!fromConnect(e)) return false;
+  if ((view.name === "password" || view.name === "reset") && isOwnServer(localOrigin)) openDashboard(localOrigin);
+  else setView({ name: "form" });
+  return true;
+});
+
+ipcMain.handle("connect:choose-data", (e) => (fromConnect(e) ? chooseData() : false));
+
 // -- the dashboard's requests ---------------------------------------------------
 
 ipcMain.on("sfx:notify", (e, payload) => {
@@ -274,6 +420,10 @@ ipcMain.on("sfx:notify", (e, payload) => {
       }
     }, gate.windowMs);
   }
+});
+
+ipcMain.on("sfx:forgot", (e) => {
+  if (fromDashboard(e) && isOwnServer(origin)) askForgot();
 });
 
 ipcMain.on("sfx:badge", (e, count) => {
@@ -314,11 +464,22 @@ function showNotification(n) {
 
 // -- menus and tray ----------------------------------------------------------------
 
+function atLoginItem() {
+  if (process.platform !== "win32" && !TEST) return [];
+  return [{ label: "Start with Windows", type: "checkbox", checked: TEST ? Boolean(record.atLogin) : startsAtLogin(),
+            click: (item) => setAtLogin(item.checked) }];
+}
+
 function buildMenu() {
   const template = [
     ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
     { label: "File", submenu: [
       { label: "Switch server…", accelerator: "CmdOrCtrl+Shift+S", click: () => openConnect() },
+      ...(local.available ? [
+        { label: "Forgot password…", click: () => askForgot() },
+        { label: "Choose data file…", click: () => { chooseData(); } },
+        ...atLoginItem(),
+      ] : []),
       { type: "separator" },
       { label: "Quit", accelerator: "CmdOrCtrl+Q", click: () => { quitting = true; app.quit(); } },
     ] },
@@ -349,13 +510,19 @@ function createTray() {
     return;
   }
   tray.setToolTip("Shadowfax");
+  fillTray();
+  tray.on("click", () => showMain());
+}
+
+function fillTray() {
+  if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: "Open Shadowfax", click: () => showMain() },
     { label: "Switch server…", click: () => { openConnect(); } },
+    ...(local.available ? atLoginItem() : []),
     { type: "separator" },
     { label: "Quit", click: () => { quitting = true; app.quit(); } },
   ]));
-  tray.on("click", () => showMain());
 }
 
 // -- start -----------------------------------------------------------------------
@@ -367,7 +534,14 @@ function startingServer() {
     : { address: settings.data.lastServer, fromCommandLine: false };
 }
 
-app.on("before-quit", () => { quitting = true; });
+app.on("before-quit", (e) => {
+  quitting = true;
+  // The app's own server goes with it, given a moment to finish what it's doing.
+  if (local && local.running && !stopped) {
+    e.preventDefault();
+    local.stop().then(() => { stopped = true; app.quit(); });
+  }
+});
 app.on("activate", () => showMain());
 app.on("window-all-closed", () => {
   if (!tray || quitting) app.quit();
@@ -379,10 +553,28 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = "dark";
   settings = new Settings(app.getPath("userData"));
   settings.load();
+  // Where the server is: beside the packaged app's own files, or, from a
+  // checkout, wherever make-server.js put it. The tests say which to use.
+  local = new LocalServer({
+    dir: TEST ? process.env.SHADOWFAX_DESKTOP_RUNTIME
+      : path.join(app.isPackaged ? process.resourcesPath : __dirname, "server"),
+    logFile: path.join(app.getPath("userData"), "server.log"),
+    onStopped: (why) => { if (!quitting) openConnect(why); },
+  });
   installSessionGuards();
   buildMenu();
   if (!TEST || process.env.SHADOWFAX_DESKTOP_TRAY === "1") createTray();
   const start = startingServer();
+  const quiet = process.argv.includes("--hidden") && Boolean(tray);
+  // v1.58: unless told otherwise, Shadowfax on this computer: used if it's
+  // running, started if it isn't.
+  if (local.available && !start.fromCommandLine
+      && (!start.address || sec.normaliseServerUrl(start.address).local)) {
+    const last = start.address && sec.normaliseServerUrl(start.address).origin;
+    if (last && last !== ownAddress() && (await checkServer(last)).ok) openDashboard(last, quiet);
+    else await startLocal(quiet);
+    return;
+  }
   if (!start.address) {
     openConnect();
     return;
@@ -399,6 +591,6 @@ app.whenReady().then(async () => {
     return;
   }
   const result = await checkServer(n.origin);
-  if (result.ok) openDashboard(n.origin);
+  if (result.ok) openDashboard(n.origin, quiet);
   else openConnect(result.error);
 });

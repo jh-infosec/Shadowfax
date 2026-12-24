@@ -140,3 +140,22 @@ li { gap: 18px; margin-bottom: 16px; } .server { height: 36px; justify-content: 
 .machine { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); }
 li, .row { padding: 0 4px; }
 html, body { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2a5a50 transparent; }
+
+/* v1.58: the views for the server inside the app. */
+[hidden] { display: none !important; }
+.say { margin: 0 0 16px; color: #b9c7c8; }
+.next { margin-top: 14px; }
+.foot { margin-top: 20px; }
+.second { margin-top: 24px; }
+.panel input[readonly] { cursor: text; }
+#pw-go, #own-start, #reset-go { color: #f4fffc; }
+#own-start { flex: 1; }
+.tick { display: flex; align-items: center; gap: 10px; margin: 16px 4px 0; color: #dfe6e2; font-size: 13px; cursor: pointer; }
+.tick input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; border-image: none; box-shadow: none; accent-color: #38c4ac; color-scheme: dark; }
+.text, .text:hover:not(:disabled), .text:active:not(:disabled) { display: inline; height: auto; padding: 0; border: 0; border-image: none; font: inherit; letter-spacing: 0; text-transform: none; color: #7fecd6; text-decoration: underline; text-underline-offset: 3px; }
+/* A signal running along a slot, the same light as in the cables. */
+.bar { position: relative; height: 26px; overflow: hidden; border: 0 solid transparent; border-image: url("scene/kit-slot.webp") 24 / 11px stretch; background: #04080a; border-radius: 7px; }
+.bar i { position: absolute; top: 10px; bottom: 10px; left: 8px; right: 8px; overflow: hidden; }
+.bar i::before { content: ""; position: absolute; inset: 0; width: 38%; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(56, 196, 172, 0.55) 60%, #d8fff4); box-shadow: 0 0 12px rgba(56, 226, 184, 0.8); animation: run 1.5s linear infinite; }
+@keyframes run { from { transform: translateX(-105%); } to { transform: translateX(270%); } }
+@media (prefers-reduced-motion: reduce) { .bar i::before { animation-duration: 6s; } }

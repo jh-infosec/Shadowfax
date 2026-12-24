@@ -1,5 +1,53 @@
 # Changelog
 
+## Version 1.58.1
+
+### Fixed
+
+- **The username box on the sign-in couldn't be clicked.** Since 1.57 the
+  sign-in's own heading lay over it, unseen. The heading is back where it
+  belongs, and the browser tests now click the fields with a real pointer
+  instead of filling them in directly.
+
+## Version 1.58.0
+
+One installer, nothing else to set up.
+
+### Added
+
+- **The desktop app carries the whole server.** Install it, open it, and
+  Shadowfax is running: no Python, no Docker, no command window. It keeps its
+  own Python inside, starts the server when it opens and stops it when you
+  quit, even if the app is ended from Task Manager. The server only listens on
+  this computer.
+- The first start makes an account with a password of its own and shows it once.
+  The app never starts with `admin/admin`.
+- **Forgot password.** On the sign-in and in the app's File menu: the app makes
+  a new password and shows it once. It's `recover.py` underneath, with the same
+  alert and the same record in the ledger. In a browser, the link says what to
+  run and where.
+- **Start with Windows**, in the File menu and the tray, off until you choose it.
+- It finds the data you already have: `start-shadowfax.bat` leaves a note of
+  which data file it uses, and **Choose data file** in the File menu picks
+  another one.
+- The policy editor says when changes aren't saved and asks before closing,
+  whether that's by Cancel, the X, a click beside it, another panel or leaving
+  the page.
+- A new app icon, from the same rendered machine as the sign-in.
+
+### Fixed
+
+- **An MCP server started as `python mcp_something.py` and open to the network
+  was missed.** A mistake in one pattern. The same mistake made it look twice at
+  programs whose name only ends in "smcp".
+- When the AI assistant can't reach its model, analysts see a short reason. The
+  full error, which can name internal addresses, goes to the server's log.
+
+### Changed
+
+- CodeQL scans the code that ships and leaves out the tests, where it reported
+  made-up secrets.
+
 ## Version 1.57.0
 
 The whole app in the sign-in's look, and feeds that can't stop each other.

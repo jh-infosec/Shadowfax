@@ -1718,3 +1718,10 @@ body {
    fits without scrolling. */
 @media (max-height: 695px) { .login-hero .login-lede { display: none; } .login-screen { padding-top: 24px; padding-bottom: 24px; } }
 @media (max-height: 610px) { .login-side { gap: 30px; } .login-title { font-size: 56px; } .login-card { padding-top: 34px; padding-bottom: 30px; } }
+
+/* v1.58: the way back in, on the password's own line so the form stays as tall
+   as it was. */
+.login-word { position: relative; }
+.login-forgot { position: absolute; z-index: 1; right: 2px; top: 0; font-size: 12.5px; }
+.login-way-back { margin: 0 0 10px; color: #b9c7c8; font-size: 12.5px; line-height: 1.5; }
+.login-way-back code { color: #c9fbf0; font-family: var(--mono); font-size: 12px; }

@@ -449,6 +449,24 @@ def _deterministic_narrative(brief: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _what_failed(exc: Exception) -> str:
+    """Why the model didn't answer, in words chosen here. Anyone signed in can
+    read this, and an exception's own text can name internal addresses or quote
+    the provider's reply, so that goes to the server's log instead (v1.58)."""
+    print(f"[assistant] the model call failed: {type(exc).__name__}: {exc}", flush=True)
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code in (401, 403):
+            return "the model provider refused the API key"
+        if exc.code == 429:
+            return "the model provider is limiting requests; try again shortly"
+        return f"the model provider answered {int(exc.code)}"
+    if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+        return "the model took too long to answer"
+    if isinstance(exc, OSError):
+        return "the model provider couldn't be reached"
+    return "the model's answer couldn't be used"
+
+
 def explain(brief: dict[str, Any]) -> dict[str, Any]:
     """Return a narrative for a brief. Never raises: on any model/network error
     it falls back to the deterministic narrative and says so in `source`.
@@ -476,7 +494,7 @@ def explain(brief: dict[str, Any]) -> dict[str, Any]:
             "narrative": _deterministic_narrative(brief),
             "source": "deterministic_fallback",
             "model": None,
-            "error": f"{type(exc).__name__}: {exc}",
+            "error": _what_failed(exc),
             "brief": brief,
         }
 
@@ -530,7 +548,7 @@ def second_opinion(brief: dict[str, Any], facts: dict[str, Any]) -> dict[str, An
     except (urllib.error.URLError, urllib.error.HTTPError, RuntimeError,
             ValueError, TimeoutError, OSError) as exc:
         return {**base, "narrative": so.narrative(facts, pts, det_strength), "strength": det_strength,
-                "source": "deterministic_fallback", "model": None, "error": f"{type(exc).__name__}: {exc}"}
+                "source": "deterministic_fallback", "model": None, "error": _what_failed(exc)}
 
 
 # --- natural-language search (v0.5.2) --------------------------------------

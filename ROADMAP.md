@@ -610,6 +610,9 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The sign-in rendered in 3D, with the name in light (`v1.56.0`).
 - [x] The dashboard and the connect window in the same look, a Content
       Security Policy, and feeds that can't stop each other (`v1.57.0`).
+- [x] One installer with the whole server inside, a way back in after a
+      forgotten password, and Start with Windows (`v1.58.0`).
+- [ ] The dashboard's sign-in kept in a cookie its own scripts can't read.
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

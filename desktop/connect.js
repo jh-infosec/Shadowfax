@@ -99,7 +99,50 @@ $("anyway").addEventListener("click", () => {
 });
 api.onMessage((text) => say(text, "error"));
 
+// v1.58: the server inside the app. main.js says which view to show; a
+// password is on the page only while its view is, and is cleared after.
+const VIEWS = ["form", "starting", "password", "reset"];
+function show(view) {
+  const name = VIEWS.includes(view.name) ? view.name : "form";
+  for (const v of VIEWS) $(`view-${v}`).hidden = v !== name;
+  $("own").hidden = !view.local;
+  $("docker-hint").hidden = Boolean(view.local);
+  $("form-title").textContent = view.local ? "Or another server" : "Connect to your Shadowfax";
+  $("form-title").classList.toggle("second", Boolean(view.local));
+  document.querySelector(".tagline").hidden = name !== "form";
+  if (name !== "form") say("", "");
+  $("pw-user").value = name === "password" ? view.username : "";
+  $("pw-value").value = name === "password" ? view.password : "";
+  $("pw-copy").textContent = "Copy";
+  if (name === "password") {
+    const first = view.why === "first";
+    $("pw-title").textContent = first ? "Welcome to Shadowfax" : "Your new password";
+    $("pw-why").textContent = first ? "Shadowfax is running. This is your account, with a password made just for you."
+      : `You'll choose your own after signing in.${view.twoFactor ? " You still need your two-factor code." : ""}`;
+    $("pw-data").hidden = !first;
+  }
+  if (name === "reset") $("reset-user").focus();
+}
+api.onView(show);
+
+$("own-start").addEventListener("click", () => { say("", ""); api.startLocal(); });
+$("pw-copy").addEventListener("click", async () => {
+  if (await api.copy()) $("pw-copy").textContent = "Copied";
+});
+$("pw-go").addEventListener("click", () => api.proceed());
+$("pw-choose").addEventListener("click", () => api.chooseData());
+$("reset-back").addEventListener("click", () => api.proceed());
+$("reset-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("reset-go").disabled = true;
+  say("Making a new password…", "");
+  const r = await api.reset($("reset-user").value, $("reset-2fa").checked);
+  $("reset-go").disabled = false;
+  if (!r.ok) say(r.error, "error");
+});
+
 (async () => {
+  show(await api.view());
   const params = new URLSearchParams(window.location.search);
   const message = params.get("message");
   if (message) say(message, "error");

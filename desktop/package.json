@@ -1,7 +1,7 @@
 {
   "name": "shadowfax-desktop",
   "productName": "Shadowfax",
-  "version": "1.57.0",
+  "version": "1.58.1",
   "description": "Shadowfax's dashboard as a desktop app, with notifications for new critical alerts.",
   "author": "jh-infosec",
   "license": "MIT",
@@ -11,8 +11,9 @@
     "start": "electron .",
     "test": "node --test test/unit.test.js",
     "e2e": "node test/e2e.js",
-    "dist:win": "electron-builder --win nsis --publish never",
-    "dist:linux": "electron-builder --linux AppImage --publish never"
+    "server": "node make-server.js",
+    "dist:win": "node make-server.js win && electron-builder --win nsis --publish never",
+    "dist:linux": "node make-server.js linux && electron-builder --linux AppImage --publish never"
   },
   "devDependencies": {
     "electron": "45.6.1",
@@ -34,6 +35,7 @@
       "security.js",
       "settings.js",
       "server-check.js",
+      "local-server.js",
       "connect.html",
       "connect.js",
       "connect.css",
@@ -58,6 +60,12 @@
       "build/icon.png",
       "build/tray.png",
       "build/badge.png"
+    ],
+    "extraResources": [
+      {
+        "from": "server",
+        "to": "server"
+      }
     ],
     "asar": true,
     "electronFuses": {

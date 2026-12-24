@@ -159,6 +159,15 @@ if (-not $env:SHADOWFAX_DB -and -not $env:SHADOWFAX_DATABASE_URL) {
     }
 }
 Say "data: $env:SHADOWFAX_DB"
+# The desktop app starts Shadowfax by itself (v1.58). This tells it which data
+# file is yours, so it carries on with the same one.
+if ($env:SHADOWFAX_DB -and $env:LOCALAPPDATA) {
+    try {
+        $noteDir = Join-Path $env:LOCALAPPDATA "Shadowfax"
+        New-Item -ItemType Directory -Force -Path $noteDir | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $noteDir "database.txt"), [System.IO.Path]::GetFullPath($env:SHADOWFAX_DB))
+    } catch { }
+}
 
 # 5. Open the dashboard once the server answers.
 if (-not $NoBrowser) {

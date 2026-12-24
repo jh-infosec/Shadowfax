@@ -54,7 +54,7 @@ function launch(userData, extraEnv = {}) {
     executablePath: electronPath,
     args: [...(process.env.SFX_NO_SANDBOX === "1" ? ["--no-sandbox"] : []), APP_DIR],
     env: { ...process.env, SHADOWFAX_DESKTOP_TEST: "1", SHADOWFAX_DESKTOP_USER_DATA: userData,
-           SHADOWFAX_DESKTOP_SERVER: "", ...extraEnv },
+           SHADOWFAX_DESKTOP_SERVER: "", SHADOWFAX_DESKTOP_RUNTIME: "", ...extraEnv },
   });
 }
 
@@ -246,7 +246,7 @@ async function main() {
 
   const saved = JSON.parse(fs.readFileSync(path.join(userData, "shadowfax-desktop.json"), "utf8"));
   check("the settings file holds addresses only, never a password or token",
-    JSON.stringify(saved) === JSON.stringify({ servers: [URL_], lastServer: URL_, closeToTray: true })
+    JSON.stringify(saved) === JSON.stringify({ servers: [URL_], lastServer: URL_, closeToTray: true, database: null, port: 8000 })
     && !/token|password|sk_/i.test(fs.readFileSync(path.join(userData, "shadowfax-desktop.json"), "utf8")));
 
   console.log("\n== started with a plain-http address for another computer ==");

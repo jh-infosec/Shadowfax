@@ -29,15 +29,22 @@ ledger badge reading verified, the session token never appearing in a URL, and
 the Accounts drawer creating a user whose password really works. They refuse to
 run against an empty instance. Add `--headed` to watch the browser.
 
-The desktop app has three sets of tests of its own: unit tests for its rules,
-end-to-end tests that drive the real app against a running server, and checks
-on the packaged build.
+The desktop app has tests of its own: unit tests for its rules, end-to-end
+tests that drive the real app against a running server, the server it carries
+(on its own, and inside the app), and checks on the packaged build.
 
 ```bash
 cd desktop
 npm test                                   # the rules, no Electron needed
 SHADOWFAX_URL=http://127.0.0.1:8000 npm run e2e
+npm run server                             # builds desktop/server/
+node test/own-server.js server             # that server, started as the app does
+node test/own-server-app.js server         # the app with nothing else installed
 ```
+
+`make-server.js` names the exact Python it puts in the installer, with its
+SHA-256, near the top. Move it to a newer one when Python publishes a security
+fix. The packages are the ones in `requirements.lock`.
 
 The end-to-end tests check things like a `file:` link never reaching the
 system, a page that tries to navigate away staying put, a new critical alert
@@ -74,7 +81,8 @@ it.
 Two more jobs cover the desktop app. **desktop** starts a server from the same
 commit, runs the app's tests against it under a virtual screen, then builds the
 Linux package and checks it. **desktop-windows** builds the Windows installer
-on Windows, installs it silently and checks what landed.
+on Windows, installs it silently, checks what landed, and starts the server
+inside it.
 
 **windows** (v0.49) runs the server and the Claude Code connector the way
 someone on Windows does: `start-shadowfax.ps1` in Windows PowerShell 5.1

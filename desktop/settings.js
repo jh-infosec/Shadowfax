@@ -12,7 +12,9 @@ const path = require("path");
 const { normaliseServerUrl } = require("./security");
 
 const MAX_RECENT = 8;
-const DEFAULTS = { servers: [], lastServer: null, closeToTray: true };
+// v1.58: `database` is a data file chosen in the app, `port` where the app's own
+// server listens. Both are only for that server.
+const DEFAULTS = { servers: [], lastServer: null, closeToTray: true, database: null, port: 8000 };
 
 function sanitise(raw) {
   const out = { ...DEFAULTS };
@@ -27,6 +29,8 @@ function sanitise(raw) {
   const last = normaliseServerUrl(raw.lastServer);
   out.lastServer = last.origin && out.servers.includes(last.origin) ? last.origin : null;
   out.closeToTray = raw.closeToTray !== false;
+  out.database = typeof raw.database === "string" && path.isAbsolute(raw.database) ? raw.database : null;
+  out.port = Number.isInteger(raw.port) && raw.port >= 1024 && raw.port <= 65535 ? raw.port : 8000;
   return out;
 }
 

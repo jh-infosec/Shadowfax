@@ -79,7 +79,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.57.0"
+VERSION = "1.58.1"
 
 
 def _env_positive_int(name: str, default: int) -> int:

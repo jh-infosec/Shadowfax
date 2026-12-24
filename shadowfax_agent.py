@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.57.0"
+VERSION = "1.58.1"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -3360,7 +3360,7 @@ def hijack_signs(home: Path, environ: dict[str, str], platform: str,
 
 _MCP_PROCESS = re.compile(
     r"@modelcontextprotocol/|\bmcp-server[\w-]*|\bserver-(?:filesystem|github|everything|memory|puppeteer|fetch|git)\b"
-    r"|\bfastmcp\b|\bmcp-remote\b|\bsupergateway\b|\bmcp-proxy\b|\bmcpo\b|(?:^|[/\\s])mcp(?:[-_.]\w+)*(?:\.py|\.js)?\b"
+    r"|\bfastmcp\b|\bmcp-remote\b|\bsupergateway\b|\bmcp-proxy\b|\bmcpo\b|(?:^|[/\\\s])mcp(?:\b|_\w)"
     r"|\b(?:-m|run)\s+mcp\b", re.I)
 _LOOPBACK = re.compile(r"^(?:127\.|\[?::1\]?$|localhost$)")
 # (package folder under node_modules, fixed version, what, severity off Windows, on Windows)

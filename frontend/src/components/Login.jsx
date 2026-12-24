@@ -59,6 +59,14 @@ export default function Login({ onAuthenticated }) {
   const [useRecovery, setUseRecovery] = useState(false);
   // v0.44: on a public demo, anyone can look around read-only.
   const [demo, setDemo] = useState(null);
+  // v1.58: in the desktop app, with its own server, the app makes a new
+  // password. Anywhere else this says what to run, and where.
+  const [forgot, setForgot] = useState(false);
+  const askForgot = () => {
+    const app = window.shadowfaxDesktop;
+    if (app && app.forgotPassword) app.forgotPassword();
+    else setForgot(!forgot);
+  };
   const spot = useRef(null);
   const screen = useRef(null);
   // Where the core sits, handed to the styles that lay the pictures round it.
@@ -230,6 +238,10 @@ export default function Login({ onAuthenticated }) {
           />
         </label>
 
+        <div className="login-word">
+        {!demo && (
+          <button type="button" className="link-btn login-forgot" onClick={askForgot} aria-expanded={forgot}>Forgot your password?</button>
+        )}
         <label className="login-label">
           Password
           <input
@@ -240,6 +252,11 @@ export default function Login({ onAuthenticated }) {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        </div>
+        {forgot && (
+          <p className="login-way-back">On the computer Shadowfax runs on, in its folder, run <code>python recover.py admin</code> with
+            your own user name. It shows a new password once.</p>
+        )}
         </>
         )}
 

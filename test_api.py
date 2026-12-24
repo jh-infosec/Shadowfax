@@ -1585,6 +1585,13 @@ else:
     check("every push runs the desktop app end to end and checks its package",
           "npm run e2e" in _dsk and "test/packaged.js" in _dsk
           and "Install it silently" in " ".join(str(st) for st in _ci["jobs"]["desktop-windows"]["steps"]))
+    check("and starts the server inside it, on Linux in the app and on Windows from the installed files (v1.58)",
+          "test/own-server-app.js" in _dsk and "ShadowfaxInstall/resources/server" in " ".join(
+              str(st) for st in _ci["jobs"]["desktop-windows"]["steps"]))
+    _cq158 = _yaml.safe_load(next(st["with"]["config"] for st in _ci["jobs"]["codeql"]["steps"]
+                                  if "init" in str(st.get("uses"))))
+    check("the code scan leaves out only tests",
+          _cq158 == {"paths-ignore": ["test_api.py", "test_dashboard.py", "noise.py", "desktop/test"]})
     _steps = " ".join(str(st) for st in _pub.get("steps", []))
     check("the release tag is checked against the version in the code before pushing",
           _steps.index("does not match the version") < _steps.index("build-push-action"))
@@ -7931,7 +7938,23 @@ try:
     _x110 = client.get(f"/alerts/{_ck110['id']}/second-opinion").json()
     check("and if the model fails, the deterministic case is the answer, and says so",
           _x110["source"] == "deterministic_fallback" and _x110["narrative"] == _b110["narrative"]
-          and "URLError" in _x110["error"])
+          and "couldn't be reached" in _x110["error"])
+
+    # v1.58: what failed is said in words of our own, never the exception's.
+    _said158 = []
+    for _exc158 in (urllib.error.URLError("db-7.corp.internal refused"), TimeoutError("db-7.corp.internal"),
+                    urllib.error.HTTPError("http://db-7.corp.internal/v1", 401, "db-7.corp.internal", {}, None),
+                    urllib.error.HTTPError("http://db-7.corp.internal/v1", 429, "db-7.corp.internal", {}, None),
+                    RuntimeError("db-7.corp.internal")):
+        def _boom158(system, user, exc=_exc158):
+            raise exc
+        assistant._call_model = _boom158
+        for _path158 in ("explain", "second-opinion"):
+            _said158.append(client.get(f"/alerts/{_ck110['id']}/{_path158}").json())
+    check("an analyst is told why the model didn't answer, but not the error's own text, which can name internal "
+          "addresses",
+          len({d["error"] for d in _said158}) == 5 and all(d["source"] == "deterministic_fallback" for d in _said158)
+          and "corp.internal" not in json.dumps([d["error"] for d in _said158]))
 finally:
     assistant._call_model, _key110, assistant.MODEL_OFF = _saved110
     if _key110 is None:
@@ -9131,9 +9154,9 @@ check("the panel has the whole alert: message, agent, target, evidence, every te
                                    "api.explainAlert", "api.secondOpinion")))
 _icons131 = (_root131 / "desktop/make_icons.py").read_text(encoding="utf-8")
 _fav131 = (_root131 / "frontend/public/favicon.svg").read_text(encoding="utf-8")
-check("the mark in ShadowSnip's corner brackets (since v1.42 the frequency core, in green): the desktop icons, the dashboard's "
-      "favicon and brand, the connect window",
-      "FRAME = " in _icons131 and "#38bdf8" not in _icons131 and "#4d8dff" not in _icons131
+check("one mark everywhere, the frequency core: the app's icon in its rendered ring and glass (v1.58), the dashboard's "
+      "favicon and brand in ShadowSnip's corner brackets, the connect window",
+      'picture("ring.webp")' in _icons131 and 'picture("dome.webp")' in _icons131 and "#38bdf8" not in _icons131 and "#4d8dff" not in _icons131
       and "def orb(" in _icons131 and "#7dffc0" in _fav131 and "<polyline" in _fav131 and "M72 152V72h80" in _fav131
       and '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />'
       in (_root131 / "frontend/index.html").read_text(encoding="utf-8")
@@ -9360,6 +9383,25 @@ _dpics157 = set(re.findall(r'scene/([\w-]+\.webp)', _dcss157))
 check("the connect window's pictures are in the installer, all of them and no others, the same as the dashboard's",
       len(_dpics157) == 10 and {f"scene/{f}" for f in _dpics157} == {f for f in _dfiles157 if f.startswith("scene/")}
       and all((_root131 / "desktop/scene" / f).read_bytes() == (_scene156 / f).read_bytes() for f in _dpics157 - {"room.webp"}))
+_mk158 = (_root131 / "desktop/make-server.js").read_text(encoding="utf-8")
+_sv158 = (_root131 / "desktop/serve.py").read_text(encoding="utf-8")
+_ls158 = (_root131 / "desktop/local-server.js").read_text(encoding="utf-8")
+_dp158 = json.loads((_root131 / "desktop/package.json").read_text(encoding="utf-8"))
+check("the installer carries the server (v1.58): a Python and packages checked against hashes kept here, listening "
+      "on this computer only, untouched by any other Python, and built before every package",
+      len(re.findall(r'sha256: "[0-9a-f]{64}"', _mk158)) == 2 and '"--require-hashes"' in _mk158
+      and 'host="127.0.0.1"' in _sv158 and "0.0.0.0" not in _sv158 and '"-I"' in _ls158
+      and {"from": "server", "to": "server"} in _dp158["build"]["extraResources"]
+      and all(_dp158["scripts"][f"dist:{t}"].startswith(f"node make-server.js {t} && ") for t in ("win", "linux"))
+      and "local-server.js" in _dp158["build"]["files"] and "desktop/server/" in (_root131 / ".gitignore").read_text())
+_left158 = re.compile(re.search(r"const skip = /(.+)/;", _mk158).group(1))
+_need158 = {m for f in _root131.glob("*.py") if not _left158.search(f.name)
+            for m in re.findall(r"^\s*(?:import|from) (\w+)", f.read_text(encoding="utf-8"), re.M)}
+check("and nothing the server imports is left out of it",
+      not [m for m in _need158 if (_root131 / f"{m}.py").exists() and _left158.search(f"{m}.py")])
+check("the start script notes which data file it used, where the app looks for it",
+      'Join-Path $noteDir "database.txt"' in (_root131 / "start-shadowfax.ps1").read_text(encoding="utf-8")
+      and '"database.txt"' in _ls158)
 _csp157 = app_module.DASHBOARD_HEADERS["Content-Security-Policy"]
 _dist157 = __import__("pathlib").Path(_tempfile.mkdtemp())
 (_dist157 / "index.html").write_text("<!doctype html><title>x</title>")
@@ -9680,6 +9722,13 @@ check("MCP servers listening on the network are found: the Inspector's proxy, a 
       set(_exp140) == {6277, 8808, 3001} and _exp140[6277]["inspector"] is True
       and _exp140[3001]["server"] == "notes" and not _exp140[8808]["inspector"]
       and [r["port"] for r in _lin140] == [8931])
+_cmd158 = lambda cmd: bool(sfa.exposed_mcp_servers("linux", lambda c: _ss140 if c[0] == "ss" else cmd
+                                                   if c[0] == "ps" else ""))
+check("one started as a plain script is found whatever comes before its name, and a name that only ends that way isn't "
+      "one (v1.58)",
+      all(_cmd158(c) for c in ("python mcp_notes.py", "python3 -u mcp.py --host 0.0.0.0", "node /srv/mcp-x.js",
+                               "/opt/mcp_server/run", "uv run mcp-notes.py"))
+      and not any(_cmd158(c) for c in ("node smcp", "python smcp_x.py", "node mcpherson.js", "python app.py")))
 _proc140 = _P37(_tmp37.mkdtemp(prefix="sfx-proc-", dir="/var/tmp"))
 (_proc140 / "net").mkdir()
 (_proc140 / "net/tcp").write_text(

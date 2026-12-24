@@ -538,9 +538,10 @@ environment, and deliberately never written into Claude Code's settings, whose
 
 #### desktop/ (Shadowfax Desktop)
 
-The desktop app (v0.38), Electron. It ships no copy of the dashboard: the
-window loads the server's own origin, so the app and the dashboard can't drift
-apart in version, and the dashboard needs no build of its own for the desktop.
+The desktop app (v0.38), Electron. The window loads a server's own origin, so
+the app and the dashboard can't drift apart in version, and the dashboard needs
+no build of its own for the desktop. Since v1.58 the installer also carries a
+server, which the app starts and stops.
 
 - **main.js** owns windows, navigation, permissions, notifications and the
   tray. Two windows: a local connect page, and the dashboard for one server
@@ -562,6 +563,25 @@ apart in version, and the dashboard needs no build of its own for the desktop.
   forget an address; main.js only opens an origin that passed
   `server-check.checkServer` in the last two minutes, so the page can't skip
   the check.
+- **make-server.js** (v1.58) builds `desktop/server/` before packaging: a pinned,
+  hash-checked Python for the target, `requirements.lock` installed for it with
+  hashes required, the server's modules and the built dashboard. It goes in as
+  `extraResources`, outside the asar, because Python has to read it as files.
+- **serve.py** is what runs in there: uvicorn on 127.0.0.1, stopping when its
+  standard input closes. That one rule covers quitting, a crash and a kill, so
+  a server can't outlive the app. It reports to the app in `SFX {json}` lines
+  on standard output, which never reach the log. `first_account` chooses the
+  first password; `recover` calls recover.py.
+- **local-server.js** starts it (`python -I`, so this computer's own Python and
+  its settings can't change what runs), waits for the ready line, tells a busy
+  port from a failed start, and finds the data: the file chosen in the app, then
+  the one named in `database.txt` (written by `start-shadowfax.ps1`), then
+  `%LOCALAPPDATA%\Shadowfax\shadowfax.db`.
+- **The connect window's views** (`form`, `starting`, `password`, `reset`) are
+  chosen by main.js, which holds a new password only while its view is showing.
+  The dashboard's page gets `forgotPassword` only for the app's own server, and
+  all it can do is ask for the `reset` view; the reset itself needs a click in
+  the app's window.
 - **settings.js** keeps recent servers in a JSON file in the app's data folder,
   sanitised on load. No credentials: the sign-in stays in the dashboard page's
   own storage for that origin.
@@ -2470,6 +2490,7 @@ docs/development.md     docs/tour.md            docs/public-demo.md
 desktop/package.json    desktop/package-lock.json
 desktop/main.js         desktop/preload.js      desktop/connect-preload.js
 desktop/security.js     desktop/settings.js     desktop/server-check.js
+desktop/local-server.js desktop/make-server.js  desktop/serve.py
 desktop/connect.html    desktop/connect.js      desktop/connect.css
 desktop/make_icons.py   desktop/build/*.png     desktop/test/*.js
 frontend/src/desktop.js

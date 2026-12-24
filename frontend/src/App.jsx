@@ -376,23 +376,27 @@ export default function App() {
 
   // v1.57: the sidebar stays in reach while a panel is open, so going from one
   // to the next is one click. One panel at a time; Alerts closes them all.
+  // Returns false when the policy editor holds unsaved changes (v1.58): it
+  // asks about them, and everything stays as it is until that's answered.
+  const policyGuard = useRef(null);
   const closeViews = () => {
+    if (policyOpen && policyGuard.current && !policyGuard.current()) return false;
     [setIncidentsOpen, setDigestOpen, setSubjectsOpen, setInventoryOpen, setAgentMapOpen, setIntelOpen, setMuteOpen,
      setLockoutsOpen, setAccountsOpen].forEach((set) => set(false));
     setPanelAlertId(null);
     setSelectedActorId(null);
     setPolicyOpen(false);
+    return true;
   };
   const view = (policyOpen && "policy") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
     || (subjectsOpen && "subjects") || (inventoryOpen && "inventory") || (agentMapOpen && "map") || (lockoutsOpen && "door")
     || (digestOpen && "digest") || (incidentsOpen && "incidents") || "alerts";
   const show = (name, set) => () => {
-    closeViews();
-    if (view !== name) set(true);
+    if (closeViews() && view !== name) set(true);
   };
 
   const handleOpenPolicy = async () => {
-    closeViews();
+    if (!closeViews()) return;
     const current = await api.getPolicy();
     setPolicy(current);
     setPolicyOpen(true);
@@ -670,6 +674,7 @@ export default function App() {
         <PolicyEditor
           policy={policy}
           onSave={handleSavePolicy}
+          guard={policyGuard}
           onClose={() => setPolicyOpen(false)}
         />
       )}

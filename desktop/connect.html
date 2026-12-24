@@ -30,7 +30,51 @@
 
       <div class="panel">
       <p class="tagline">Watches what your AI agents do, and tells you when one goes wrong.</p>
-      <h1>Connect to your Shadowfax</h1>
+
+      <!-- v1.58: the server inside the app. One of these shows at a time. -->
+      <section id="view-starting" hidden>
+        <h1>Starting Shadowfax</h1>
+        <p class="say">This takes a few seconds. The first time can take a little longer.</p>
+        <div class="bar" aria-hidden="true"><i></i></div>
+      </section>
+
+      <section id="view-password" hidden>
+        <h1 id="pw-title">Your password</h1>
+        <p id="pw-why" class="say"></p>
+        <label for="pw-user">User name</label>
+        <div class="row"><input id="pw-user" type="text" readonly /></div>
+        <label for="pw-value" class="next">Password</label>
+        <div class="row">
+          <input id="pw-value" type="text" readonly spellcheck="false" />
+          <button id="pw-copy" type="button">Copy</button>
+        </div>
+        <p class="hint">It's shown only now. Save it in your password manager or write it down.</p>
+        <div class="row foot"><button id="pw-go" type="button">Continue to sign in</button></div>
+        <p id="pw-data" class="hint">Used Shadowfax before and expected to see your agents?
+          <button id="pw-choose" type="button" class="text">Choose your data file</button></p>
+      </section>
+
+      <section id="view-reset" hidden>
+        <h1>Forgot your password?</h1>
+        <p class="say">Shadowfax makes you a new one and shows it here. Your data stays as it is, and
+          the reset is written in the ledger.</p>
+        <form id="reset-form" autocomplete="off">
+          <label for="reset-user">User name</label>
+          <div class="row"><input id="reset-user" type="text" value="admin" spellcheck="false" /></div>
+          <label class="tick"><input id="reset-2fa" type="checkbox" /> <span>I lost my authenticator too, so turn two-factor off</span></label>
+          <div class="row foot">
+            <button id="reset-go" type="submit">Make a new password</button>
+            <button id="reset-back" type="button">Back</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="view-form">
+      <div id="own" hidden>
+        <h1>On this computer</h1>
+        <div class="row"><button id="own-start" type="button">Open Shadowfax</button></div>
+      </div>
+      <h1 id="form-title">Connect to your Shadowfax</h1>
       <form id="form" autocomplete="off">
         <label for="address">Server address</label>
         <div class="row">
@@ -38,10 +82,9 @@
           <button id="connect" type="submit">Connect</button>
         </div>
       </form>
-      <p class="hint">Running Shadowfax with Docker on this computer? The address is
+      <p class="hint" id="docker-hint">Running Shadowfax with Docker on this computer? The address is
         <span class="mono">http://localhost:8000</span>.</p>
 
-      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
       <div id="warning" class="warning" hidden>
         <p>This address isn't encrypted (http, not https), so your password would cross the
           network readable by anyone on it. Fine on a private lab network; not over the internet.</p>
@@ -52,6 +95,8 @@
         <h2>Recent</h2>
         <ul id="recent"></ul>
       </section>
+      </section>
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
       </div>
     </main>
     <script src="core.js"></script>
