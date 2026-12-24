@@ -11,10 +11,21 @@
 // container serves things -- one process, one port, and no CORS to configure.
 // Unset (the dev server, where Vite is on :5173 and uvicorn on :8000) still
 // falls back to the local backend.
-const API_BASE = import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
-const TOKEN_KEY = "shadowfax_token";
+const API_BASE = import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? `http://${window.location.hostname}:8000` : "");
 
-// The bearer token, mirrored to localStorage so a reload keeps the session.
+// The page's half of the session (v1.59). The other half is a cookie the
+// browser sends and no script here can read, and the server wants both. So a
+// script that got into this page couldn't take the session away with it.
+// Kept in localStorage so a reload, and the other tabs, stay signed in.
+const TOKEN_KEY = "shadowfax_page_token";
+const SESSION_HEADER = "X-Shadowfax-Session";
+// The cookie goes to this server only. In development that's another port.
+const CREDENTIALS = API_BASE ? "include" : "same-origin";
+try {
+  localStorage.removeItem("shadowfax_token");      // a whole token, from before v1.59
+} catch {
+  /* storage may be unavailable */
+}
 let authToken = null;
 try {
   authToken = localStorage.getItem(TOKEN_KEY);
@@ -100,11 +111,12 @@ async function refreshOnce() {
   if (!authToken) return;
   const res = await fetch(`${API_BASE}/auth/refresh`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${authToken}` },
+    headers: { [SESSION_HEADER]: authToken },
+    credentials: CREDENTIALS,
   });
   if (res.ok) {
     const data = await res.json();
-    setToken(data.token);
+    setToken(data.page_token);
     scheduleRefresh(data.refresh_after_seconds);
   } else if (res.status === 401) {
     setToken(null);
@@ -149,8 +161,8 @@ if (authToken) armRefresh(storedRefreshAt());
 
 async function request(path, { headers: extraHeaders, ...options } = {}) {
   const headers = { "Content-Type": "application/json", ...(extraHeaders || {}) };
-  if (authToken) headers.Authorization = `Bearer ${authToken}`;
-  const res = await fetch(`${API_BASE}${path}`, { headers, ...options });
+  if (authToken && !headers[SESSION_HEADER]) headers[SESSION_HEADER] = authToken;
+  const res = await fetch(`${API_BASE}${path}`, { headers, credentials: CREDENTIALS, ...options });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     const err = new Error(`${options.method || "GET"} ${path} failed: ${res.status} ${body}`);
@@ -179,9 +191,10 @@ async function request(path, { headers: extraHeaders, ...options } = {}) {
 export async function login(username, password, second = {}) {
   const data = await request("/auth/login", {
     method: "POST",
+    headers: { [SESSION_HEADER]: "new" },        // asks for the cookie
     body: JSON.stringify({ username, password, ...second }),
   });
-  setToken(data.token);
+  setToken(data.page_token);
   scheduleRefresh(data.refresh_after_seconds);
   return data.user; // { username, role }
 }
@@ -193,8 +206,8 @@ export function getDemo() {
 }
 
 export async function visitor() {
-  const data = await request("/auth/visitor", { method: "POST" });
-  setToken(data.token);
+  const data = await request("/auth/visitor", { method: "POST", headers: { [SESSION_HEADER]: "new" } });
+  setToken(data.page_token);
   scheduleRefresh(data.refresh_after_seconds);
   return data.user;
 }
@@ -223,7 +236,7 @@ export function changePassword(currentPassword, newPassword) {
 // URL for the Server-Sent Events stream (v0.17.1). The browser EventSource
 // can't set headers, so something has to go in the URL -- and URLs are what
 // access logs record. Not the session token, then: a single-use ticket that
-// expires in 30 seconds, asked for with the token in a header. Each connection
+// expires in 30 seconds, asked for like everything else here. Each connection
 // needs a fresh one, so this is called on every (re)connect.
 export async function streamUrl() {
   const { ticket } = await request("/stream/ticket", { method: "POST" });

@@ -100,7 +100,8 @@ The dashboard reads `VITE_API_BASE` for the backend URL. The dev server
 (`npm run dev`) uses `http://127.0.0.1:8000`; a production build (`npm run
 build`) uses the origin it's served from, set in `frontend/.env.production`,
 which is how the server and the container serve it. If you host the dashboard somewhere else,
-add that origin to `SHADOWFAX_CORS_ORIGINS`.
+add that origin to `SHADOWFAX_CORS_ORIGINS`. It has to be the same site as the
+server (another port or subdomain), or the browser won't send the sign-in cookie.
 
 ### Watch it work
 

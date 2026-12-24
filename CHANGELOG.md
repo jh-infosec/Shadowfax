@@ -1,5 +1,38 @@
 # Changelog
 
+## Version 1.59.0
+
+A sign-in that can't be copied out of the page. Everyone signs in once more
+after this upgrade.
+
+### Changed
+
+- **The dashboard's session is split in two.** One half is in a cookie the
+  page's scripts can't read, the other is held by the page, and the server wants
+  both. A script that got into the page can't take the session away with it, and
+  another site can't use the cookie. Before this the whole token was in the
+  browser's storage, where any script in the page could read it.
+- The cookie alone isn't enough on purpose. A browser sends a cookie for
+  `localhost` to every port, so any web server on the computer, one an agent
+  started included, could have collected it.
+- Refreshing still changes the token every ten minutes, and a copy used later
+  still ends the session and raises an alert.
+- The command line, scripts and connectors sign in as before and keep getting a
+  whole token.
+- The dashboard has to be on the same site as its server. Another address in
+  `SHADOWFAX_CORS_ORIGINS` works if it's another port or subdomain of it.
+- The desktop app writes the cookie to disk at once, so closing it straight
+  after signing in doesn't sign you out.
+
+### Fixed
+
+- **The fake "fixes" posted on Codex and Claude Code issues are caught however
+  they're cut up.** They tell you, or an agent reading the issue, to run
+  PowerShell that builds its download address out of pieces. Shadowfax knew the
+  spelling first reported and missed others: 4 of 7 tried got past it. Now the
+  command's own strings and variables are put together first, and what counts is
+  an address that can't be seen in the command as written.
+
 ## Version 1.58.1
 
 ### Fixed

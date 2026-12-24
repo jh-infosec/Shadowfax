@@ -107,6 +107,16 @@ which side is the real user, so it ends the session for both and raises a high
 half an hour, or the CLI unused, and you'll need to sign in again. Both times
 can be changed (see Configuration).
 
+In the dashboard the token is in two halves. One is in a cookie the page's
+scripts can't read, the other is held by the page, and the server wants both. So
+a script that got into the page couldn't take the session away with it, and a
+request from another site, which would carry the cookie, isn't signed in. It also
+covers something easy to forget on your own computer: a browser sends a cookie
+for `localhost` to every port, so any web server running there, one an agent
+started included, can be handed it. On its own it's worthless. A script in the
+page could still act as you while the page is open, which is what the Content
+Security Policy is there to stop.
+
 **Accounts.** Admins manage users and API keys from the **Accounts** drawer. New
 users get a generated password they must change on first sign-in, and API keys
 are shown once. Creating a new admin raises `admin_account_created` (T1136) and

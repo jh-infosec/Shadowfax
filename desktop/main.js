@@ -319,6 +319,10 @@ app.on("web-contents-created", (_e, contents) => {
 
 function installSessionGuards() {
   const ses = session.defaultSession;
+  // v1.59: half of the sign-in is a cookie. Chromium writes cookies to disk
+  // when it gets round to it, up to half a minute later; closing the app
+  // sooner would sign you out.
+  ses.cookies.on("changed", () => { ses.cookies.flushStore().catch(() => {}); });
   const clipboardOk = (wc, requestingUrl) => Boolean(
     dashboard && wc === dashboard.webContents && requestingUrl && sec.isSameOrigin(requestingUrl, origin));
   ses.setPermissionRequestHandler((wc, permission, callback, details) => {

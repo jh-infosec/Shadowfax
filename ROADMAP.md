@@ -612,7 +612,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       Security Policy, and feeds that can't stop each other (`v1.57.0`).
 - [x] One installer with the whole server inside, a way back in after a
       forgotten password, and Start with Windows (`v1.58.0`).
-- [ ] The dashboard's sign-in kept in a cookie its own scripts can't read.
+- [x] The dashboard's sign-in split between the page and a cookie its own
+      scripts can't read (`v1.59.0`).
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

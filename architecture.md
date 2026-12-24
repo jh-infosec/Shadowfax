@@ -2220,8 +2220,16 @@ longer fire under the new policy disappear.
 2. A random bearer token is issued; only its SHA-256 fingerprint is stored.
    The session lasts up to 12 hours (`SHADOWFAX_SESSION_HOURS`); the token
    itself 30 minutes (`SHADOWFAX_SESSION_IDLE_MINUTES`)
-3. The dashboard keeps the token in `localStorage` and sends it as
-   `Authorization: Bearer <token>` on every request
+3. A program gets the token whole and sends it as `Authorization: Bearer
+   <token>`. The dashboard asks for a browser session (`X-Shadowfax-Session:
+   new`) and gets it in two halves (v1.59): `Set-Cookie` with an HttpOnly,
+   SameSite=Strict cookie, and `page_token` in the body, which it keeps in
+   `localStorage` and sends as `X-Shadowfax-Session`. `_caller_token` joins
+   them; the token is `<cookie>.<page>`, and only its fingerprint is stored, so
+   nothing below that line knows the difference. The cookie is named after the
+   port (`shadowfax_8000`), or `__Host-shadowfax` over HTTPS. A refresh changes
+   the page's half only, so a tab that hasn't heard yet still has a token that
+   is in its grace period
 4. Each protected route resolves the token to a user and checks the role; an
    expired or revoked token yields 401, which returns the dashboard to login
 

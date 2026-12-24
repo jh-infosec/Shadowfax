@@ -88,6 +88,55 @@ def _built(t: str) -> str:
     return re.sub(r"(?:&|\.)\s*['\"](\w[\w.-]{1,40})['\"]", r"\1", t)
 
 
+# v1.59: `powershell -Command "..."`: what's between the quotes.
+_WRAPPED = re.compile(r"\b(?:powershell|pwsh)(?:\.exe)?\b[^\"'\n]{0,300}?\s-(?:c|co|com|comm|comma|comman|command)\s+"
+                      r"([\"'])(.{1,16000})\1\s*$", re.I | re.S)
+_SET = re.compile(rf"\$(?:(?:script|global|local):)?(\w{{1,40}})\s*(\+?=)\s*({_S})(?=\s*(?:[;\n|)}}]|$))", re.I)
+
+
+_VAR = r"\$(?:\{(\w{1,40})\}|(\w{1,40})\b(?!\s*\+?=(?!=)|:))"
+_VAR_RX = re.compile(_VAR)
+_TEXT_OR_VAR = re.compile(rf"'[^'\n]{{0,4000}}'|\"[^\"\n]{{0,4000}}\"|{_VAR}")
+
+
+def _filled_in(text: str, known: dict[str, str]) -> str:
+    """Variables replaced by their strings. Inside "..." a value is only text;
+    anywhere else it's a string of its own."""
+    def value(m: re.Match[str], quote: str) -> str:
+        v = known.get((m.group(1) or m.group(2)).lower())
+        return m.group(0) if v is None or "'" in v or '"' in v else f"{quote}{v}{quote}"
+
+    def one(m: re.Match[str]) -> str:
+        whole = m.group(0)
+        if whole[0] == '"':
+            return _VAR_RX.sub(lambda g: value(g, ""), whole)
+        return whole if whole[0] == "'" else value(m, "'")
+    return _TEXT_OR_VAR.sub(one, text)
+
+
+def put_together(command: str) -> str:
+    """PowerShell with the strings it builds built, variables and all (v1.59):
+    `$a='sys'; $b='log.sbs'; irm ('https://'+$a+$b)` has its address in one
+    piece. For reading only: the result may not be valid PowerShell."""
+    t = (command or "")[:LIMIT]
+    m = _WRAPPED.search(t)
+    if m:
+        t = t[:m.start(2)].rstrip(m.group(1)) + " " + m.group(2).replace("\\" + m.group(1), m.group(1))
+    t = re.sub(r"`(?=\w)", "", t)          # i`e`x
+    for _ in range(4):
+        before = t
+        t = _built(t)
+        known: dict[str, str] = {}
+        for m in list(_SET.finditer(t))[:60]:
+            name, value = m.group(1).lower(), m.group(3)[1:-1]
+            known[name] = (known.get(name, "") + value if m.group(2) == "+=" else value)[:2000]
+        if known:
+            t = _filled_in(t, known)[:LIMIT]
+        if t == before:
+            break
+    return t
+
+
 _ASSIGN = re.compile(rf"\$(\w{{1,40}})\s*=\s*({_S}|[\w~$:%\\/.{{}}-]{{1,300}})")
 _FLAG = r"(?:\s+-(?:Path|LiteralPath|FilePath|Raw|Force|Recurse|Encoding\s+\w+|Uri|UseBasicParsing|ErrorAction\s+\w+|" \
         r"TotalCount\s+\d+|Tail\s+\d+|Destination|DestinationPath|Pattern\s+\S+|Method\s+\w+|r|fo|f|q))*"

@@ -79,7 +79,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.58.1"
+VERSION = "1.59.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -599,6 +599,9 @@ app.add_middleware(limits.BodySizeLimit, limit=lambda: LIMITS.max_body_bytes)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins(),
+    # The dashboard's dev server is another origin and has to send its cookie
+    # (v1.59). Never together with "*", which would mean every site there is.
+    allow_credentials="*" not in _cors_origins(),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -696,14 +699,74 @@ class SearchRequest(BaseModel):
     query: str
 
 
+# Browser sessions (v1.59). A program signs in and holds its whole token. The
+# dashboard's is split in two, and neither half is worth anything alone:
+#
+# * One half is in a cookie the page's scripts can't read, so a script that
+#   gets into the page can't take the session away with it.
+# * The other is held by the page and sent in a header, so a request made by
+#   another site, which carries the cookie, doesn't carry a session.
+#
+# The second matters on one's own computer as well. A cookie for localhost is
+# sent to every port, so any web server on the machine, one an agent started
+# included, is handed the cookie by a browser that visits it.
+#
+# A refresh changes the page's half only. The token is still new each time,
+# and tabs that haven't heard yet keep the 30 seconds of grace they need.
+SESSION_HEADER = "x-shadowfax-session"
+ASK_FOR_COOKIE = "new"      # sent as that header, when signing in
+
+
+def _session_cookie(request: Request) -> tuple[str, bool]:
+    """The cookie's name, and whether it is for HTTPS only. The port is in the
+    name because cookies don't keep ports apart: two servers on one computer
+    would otherwise sign each other out."""
+    if request.url.scheme == "https":
+        return "__Host-shadowfax", True
+    try:
+        port = request.url.port
+    except ValueError:      # a Host header with something odd after the colon
+        port = None
+    return f"shadowfax_{port or 80}", False
+
+
+def _bearer(request: Request) -> str | None:
+    header = request.headers.get("authorization") or ""
+    return header[7:].strip() if header.lower().startswith("bearer ") else None
+
+
+def _caller_token(request: Request) -> str | None:
+    """The session token a request carries: whole in Authorization, or half in
+    the cookie and half in the header. A cookie alone is nobody."""
+    token = _bearer(request)
+    if token is not None:
+        return token
+    page = request.headers.get(SESSION_HEADER)
+    cookie = request.cookies.get(_session_cookie(request)[0])
+    return f"{cookie}.{page}" if page and cookie else None
+
+
+def _new_token(request: Request, response: Response) -> tuple[str, dict[str, str]]:
+    """A token for a sign-in, and how the caller is given it: whole, or for a
+    browser that asked, one half as a cookie and the other in the answer."""
+    if request.headers.get(SESSION_HEADER) != ASK_FOR_COOKIE:
+        token = auth.new_session_token()
+        return token, {"token": token}
+    cookie, page = auth.new_session_token(), auth.new_session_token()
+    name, secure = _session_cookie(request)
+    response.set_cookie(name, cookie, max_age=SESSION_TTL_HOURS * 3600, path="/",
+                        httponly=True, secure=secure, samesite="strict")
+    return f"{cookie}.{page}", {"page_token": page}
+
+
 # Authentication dependencies
 
 def _identity(
-    authorization: str | None = Header(None),
+    request: Request,
     x_api_key: str | None = Header(None),
 ) -> dict[str, Any]:
-    """Resolve the caller from an `Authorization: Bearer <token>` session or an
-    `X-API-Key` service key. Raises 401 if neither identifies a live caller."""
+    """Resolve the caller from a session (see _caller_token) or an `X-API-Key`
+    service key. Raises 401 if neither identifies a live caller."""
     with db.get_conn() as conn:
         if x_api_key:
             row = db.get_api_key(conn, auth.api_key_fingerprint(x_api_key))
@@ -712,8 +775,8 @@ def _identity(
                 conn.commit()
                 return {"kind": "service", "role": row["role"], "label": row["label"],
                         "api_key_id": row["id"]}
-        if authorization and authorization.lower().startswith("bearer "):
-            token = authorization[7:].strip()
+        token = _caller_token(request)
+        if token:
             user = db.get_session_user(conn, auth.token_fingerprint(token))
             if user:
                 return {"kind": "user", "id": user["id"],
@@ -1337,17 +1400,15 @@ def stats(identity: dict = Depends(require_role("viewer"))):
 # Live stream
 
 @app.post("/stream/ticket")
-def stream_ticket(authorization: str | None = Header(None),
-                  identity: dict = Depends(require_user)):
+def stream_ticket(identity: dict = Depends(require_user)):
     """A single-use, 30-second ticket for opening the live stream (v0.17.1).
 
-    Asked for with the bearer token in a header, where it belongs. The ticket is
+    Asked for with the session in a header, where it belongs. The ticket is
     what then goes in the stream's URL -- because the browser's EventSource
     cannot set headers -- and a URL is what access logs record. A logged ticket
     has already been spent by the connection that logged it. See tickets.py.
     """
-    token = authorization[7:].strip()  # require_user guarantees a bearer session
-    ticket = STREAM_TICKETS.issue(identity["id"], auth.token_fingerprint(token))
+    ticket = STREAM_TICKETS.issue(identity["id"], identity["session_fp"])
     return {"ticket": ticket, "expires_in": int(tickets.TTL_SECONDS)}
 
 
@@ -2190,7 +2251,7 @@ def demo_status():
 
 
 @app.post("/auth/visitor")
-def visitor_session():
+def visitor_session(request: Request, response: Response):
     """A session for the shared, read-only visitor account (v0.44). Only in
     demo mode; elsewhere this endpoint doesn't exist."""
     if not public_demo.ENABLED:
@@ -2199,7 +2260,7 @@ def visitor_session():
         user = db.get_user_by_username(conn, public_demo.VISITOR)
         if user is None or user["role"] != "viewer":
             raise HTTPException(503, "the demo isn't ready yet")
-        token = auth.new_session_token()
+        token, given = _new_token(request, response)
         issued = datetime.now(timezone.utc)
         expires = issued + timedelta(hours=SESSION_TTL_HOURS)
         token_expires = _token_expiry(issued, expires)
@@ -2207,14 +2268,14 @@ def visitor_session():
                           token_expires.isoformat())
         db.trim_sessions(conn, user["id"], public_demo.MAX_VISITOR_SESSIONS)
         conn.commit()
-    return {"token": token,
+    return {**given,
             "user": {"username": user["username"], "role": "viewer", "must_change_password": False,
                      "totp_enabled": False, "must_enrol_2fa": False},
             "expires_at": expires.isoformat(), **_token_timing(issued, token_expires)}
 
 
 @app.post("/auth/login")
-def login(req: LoginRequest, request: Request):
+def login(req: LoginRequest, request: Request, response: Response):
     """Sign in, subject to backoff and lockout (v0.10).
 
     The order below is deliberate. The throttle is consulted *before* the
@@ -2320,7 +2381,7 @@ def login(req: LoginRequest, request: Request):
             new_hash, new_salt = auth.hash_password(req.password)
             db.upgrade_password_hash(conn, user["id"], new_hash, new_salt)
 
-        token = auth.new_session_token()
+        token, given = _new_token(request, response)
         issued = datetime.now(timezone.utc)
         expires = issued + timedelta(hours=SESSION_TTL_HOURS)
         token_expires = _token_expiry(issued, expires)
@@ -2334,7 +2395,7 @@ def login(req: LoginRequest, request: Request):
         conn.commit()
 
     return {
-        "token": token,
+        **given,
         "user": {"username": user["username"], "role": user["role"],
                  "must_change_password": bool(user.get("must_change_password")),
                  "totp_enabled": bool(user.get("totp_enabled")),
@@ -2357,7 +2418,7 @@ def _token_timing(issued: datetime, token_expires: datetime) -> dict[str, Any]:
 
 
 @app.post("/auth/refresh")
-def refresh_session(request: Request, authorization: str | None = Header(None)):
+def refresh_session(request: Request):
     """Swap a session token for a new one (v0.33).
 
     The old token keeps working for SESSION_GRACE_SECONDS, so requests already
@@ -2369,9 +2430,10 @@ def refresh_session(request: Request, authorization: str | None = Header(None)):
     raised. A second refresh within the grace period is treated as a
     double-click (409), not an attack.
     """
-    if not (authorization and authorization.lower().startswith("bearer ")):
+    old = _caller_token(request)
+    if not old:
         raise HTTPException(401, "authentication required", headers={"WWW-Authenticate": "Bearer"})
-    old_fp = auth.token_fingerprint(authorization[7:].strip())
+    old_fp = auth.token_fingerprint(old)
     now = datetime.now(timezone.utc)
     with db.get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -2401,14 +2463,21 @@ def refresh_session(request: Request, authorization: str | None = Header(None)):
             conn.commit()
             raise HTTPException(401, "session expired; sign in again",
                                 headers={"WWW-Authenticate": "Bearer"})
-        token = auth.new_session_token()
+        fresh = auth.new_session_token()
+        if _bearer(request) is not None:
+            token, given = fresh, {"token": fresh}
+        else:
+            # The cookie stays as it is: it can't be swapped at the same
+            # moment as the half every open tab holds.
+            token = f"{request.cookies[_session_cookie(request)[0]]}.{fresh}"
+            given = {"page_token": fresh}
         session_ends = datetime.fromisoformat(row["expires_at"])
         if session_ends.tzinfo is None:
             session_ends = session_ends.replace(tzinfo=timezone.utc)
         token_expires = _token_expiry(now, session_ends)
         db.rotate_session(conn, row, auth.token_fingerprint(token), token_expires.isoformat())
         conn.commit()
-    return {"token": token, "expires_at": session_ends.isoformat(),
+    return {**given, "expires_at": session_ends.isoformat(),
             **_token_timing(now, token_expires)}
 
 
@@ -2469,13 +2538,13 @@ def clear_lockout(username: str, identity: dict = Depends(require_role("admin"))
 
 
 @app.post("/auth/logout")
-def logout(authorization: str | None = Header(None),
-           identity: dict = Depends(require_session)):
-    if authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-        with db.get_conn() as conn:
-            db.delete_session(conn, auth.token_fingerprint(token))
-            conn.commit()
+def logout(request: Request, response: Response, identity: dict = Depends(require_session)):
+    with db.get_conn() as conn:
+        db.delete_session(conn, identity["session_fp"])
+        conn.commit()
+    if _bearer(request) is None:
+        name, secure = _session_cookie(request)
+        response.delete_cookie(name, path="/", httponly=True, secure=secure, samesite="strict")
     return {"status": "logged out"}
 
 

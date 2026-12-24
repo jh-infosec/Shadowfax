@@ -102,7 +102,7 @@ def run(url: str, headed: bool) -> int:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not headed)
-        page = browser.new_page(viewport={"width": 1500, "height": 950})
+        page = browser.new_context(viewport={"width": 1500, "height": 950}).new_page()
 
         # A dashboard that renders but logs errors is a dashboard mid-failure.
         console_errors: list[str] = []
@@ -267,14 +267,30 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     # URLs are what access logs record, so the token must never be in one.
     # Checked against everything the page requested, not just the stream:
     # the claim is about the dashboard, not about one call site.
-    token = page.evaluate("() => localStorage.getItem('shadowfax_token')")
+    token = page.evaluate("() => localStorage.getItem('shadowfax_page_token')")
+    cookie = next((c for c in page.context.cookies() if c["name"].startswith(("shadowfax_", "__Host-shadowfax"))), None)
+    check("the page's scripts hold half the session; the other half is a cookie they can't see (v1.59)",
+          bool(token) and bool(cookie) and cookie["httpOnly"] and cookie["sameSite"] == "Strict"
+          and page.evaluate("document.cookie") == ""
+          and cookie["value"] not in page.evaluate("JSON.stringify({ ...localStorage, ...sessionStorage })"))
+    # In a tab of its own: the refusals are errors in the console, and this
+    # page's console is checked for those at the end.
+    aside = page.context.new_page()
+    aside.goto(url, wait_until="load")
+    stolen = aside.evaluate("""async (t) => {
+        const as = (headers, credentials) => fetch("/alerts", { headers, credentials }).then((r) => r.status);
+        return [await as({ "X-Shadowfax-Session": t }, "omit"), await as({ Authorization: `Bearer ${t}` }, "omit"),
+                await as({}, "same-origin"), await as({ "X-Shadowfax-Session": t }, "same-origin")]; }""", token)
+    aside.close()
+    check("what a script could copy out of the page doesn't work anywhere else, and the cookie alone doesn't either",
+          stolen == [401, 401, 401, 200], str(stolen))
     page.wait_for_selector(".conn-dot.live", timeout=10000)
     streams = [u for u in requested if "/stream?" in u]
     check("the live stream connects, using a single-use ticket",
           bool(streams) and all("ticket=" in u for u in streams),
           "; ".join(streams[:2]) or "no stream request seen")
     check("no URL the dashboard requested carries the session token",
-          bool(token) and not any(token in u for u in requested),
+          bool(token) and not any(token in u or (cookie and cookie["value"] in u) for u in requested),
           "no token in storage to compare against" if not token else "")
 
     # -- the alert table actually has alerts in it --------------------------
@@ -993,7 +1009,7 @@ def _run_rotation_checks(browser, url: str) -> None:
     first_tab.fill('input[type="password"]', pw)
     first_tab.click('button[type="submit"]')
     first_tab.wait_for_selector(".topbar", timeout=15000)
-    token_key = "localStorage.getItem('shadowfax_token')"
+    token_key = "localStorage.getItem('shadowfax_page_token')"
     original = first_tab.evaluate(token_key)
     due_in = first_tab.evaluate("Number(localStorage.getItem('shadowfax_refresh_at')) - Date.now()")
     check("signing in schedules the first swap, ten minutes ahead", 590_000 < due_in <= 600_000)
@@ -1012,7 +1028,8 @@ def _run_rotation_checks(browser, url: str) -> None:
     check("the dashboard swaps its token in the background when it's due",
           bool(swapped) and swapped != original)
     check("the new token is one the server accepts",
-          _api(url, "GET", "/auth/me", None, swapped)["username"] == name)
+          second_tab.evaluate("""t => fetch("/auth/me", { headers: { "X-Shadowfax-Session": t } })
+                                       .then((r) => r.json()).then((d) => d.username)""", swapped) == name)
 
     # Past the grace period the original token is dead, so a tab still holding
     # it would be thrown back to the sign-in screen by its next request.
@@ -1407,8 +1424,9 @@ def _run_unsaved_checks(browser, url: str) -> None:
           "recover.py" in page.inner_text(".login-way-back"))
     token = _api(url, "POST", "/auth/login", {"username": USERNAME, "password": PASSWORD})["token"]
     before = _api(url, "GET", "/policy", None, token)
-    page.evaluate("t => localStorage.setItem('shadowfax_token', t)", token)
-    page.goto(url, wait_until="networkidle")
+    page.fill('input[autocomplete="username"]', USERNAME)
+    page.fill('input[type="password"]', PASSWORD)
+    page.click('button[type="submit"]')
     page.wait_for_selector(".table-wrap tbody tr", timeout=15000)
 
     def open_editor():

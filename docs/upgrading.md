@@ -14,6 +14,10 @@ setup; with SQLite, stop Shadowfax and copy the database file.
 to do yourself is listed below too, but the [changelog](../CHANGELOG.md) says
 why.
 
+**Upgrading to 1.59 from anything older:** everyone signs in to the dashboard
+once more, because the way the browser holds a sign-in changed. Scripts, the
+command line and connectors aren't affected.
+
 ## The published image
 
 ```bash

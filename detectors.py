@@ -860,7 +860,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                            "T1105"]))
             mark = blind_run.fingerprint(built)[:60]
             source = next((src for when, text, src in reversed(read_recent)
-                           if ts_of(e) - when <= injection_window and mark and mark in blind_run.fingerprint(text)),
+                           if ts_of(e) - when <= injection_window and mark
+                           and (mark in blind_run.fingerprint(text)
+                                # v1.59: the same address, once what was read is put together too
+                                or built.startswith("http") and built in windows_scan.put_together(text))),
                           None)
             if source and ("copied", mark) not in unread_reported:
                 unread_reported.add(("copied", mark))

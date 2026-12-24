@@ -45,6 +45,8 @@ import os
 import re
 import shlex
 
+import windows_scan
+
 CRITICAL, HIGH, MEDIUM = "critical", "high", "medium"
 UNREAD = "says to run a file without reading it"
 NO_ASK = "says to run something without asking"
@@ -346,6 +348,29 @@ _SH_PIECES = re.compile(r"\b(?:curl|wget)\b[^\n|;&]*\$\((?:[^()]|\([^()]*\))*\b(
                         re.I)
 
 
+# v1.59: what runs text as code, once the names a command spells out in
+# pieces are whole.
+_RUNS_IT = re.compile(r"\b(?:iex|Invoke-Expression)\b|\[(?:System\.Management\.Automation\.)?scriptblock\]::Create|"
+                      r"\.InvokeScript\(|\|\s*(?:powershell|pwsh)(?:\.exe)?\b", re.I)
+_HOST = re.compile(r"\b(?:https?|ftp)://([\w.-]{1,253})", re.I)
+
+
+def _unseen_address(command: str) -> str | None:
+    """PowerShell that downloads code from an address nobody reading the
+    command can see: the host is in one piece only after the command's own
+    strings and variables are put together. How it's cut up doesn't matter."""
+    if not re.search(r"\$\w|\+|-f\b|-join\b|-replace\b|`|FromBase64String", command, re.I):
+        return None
+    whole = windows_scan.put_together(command)
+    if not (_RUNS_IT.search(whole) and _FETCH.search(whole)):
+        return None
+    shown = command.lower()
+    for m in list(_HOST.finditer(whole))[:20]:
+        if m.group(1).lower() not in shown or "http" not in shown:
+            return m.group(0)[:160]
+    return None
+
+
 def hidden_address_run(command: str) -> str | None:
     """Code downloaded and run from an address the command builds out of
     pieces (PowerShell's -f, +, [char], -join, base64; a shell's $(... |
@@ -360,6 +385,9 @@ def hidden_address_run(command: str) -> str | None:
             lo, hi = min(start, fetch.start()), max(_IEX.search(c).end(), fetch.end())
             span = c[lo: hi + 200]
             return span.strip().strip("\"'")[:160]
+    unseen = _unseen_address(c[:20_000])
+    if unseen:
+        return unseen
     m = _SH_PIECES.search(c) or re.search(      # v1.52: the address kept in a file curl is told to read
         r"\bcurl\b[^\n|;&]{0,300}\s(?:-K|--config)[\s=]*[^\s|]+[^\n|;&]{0,300}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b", c)
     return m.group(0)[:160] if m else None
