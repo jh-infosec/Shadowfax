@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.59.0"
+VERSION = "1.60.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -911,12 +911,15 @@ HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
 # only decides what to report early. test_api.py keeps the two in step.
 _WATCHED_FILES = re.compile(r"(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
                             r"\.codex[/\\](?:hooks\.json|config\.toml)|"
+                            r"\.copilot[/\\](?:hooks\b|settings\.json|mcp-config\.json)|github-copilot[/\\]policy\.d|"
+                            r"\.github[/\\](?:hooks[/\\][\w.-]+\.json|copilot[/\\]settings(?:\.local)?\.json|mcp\.json)|"
                             r"\.claude[/\\]plugins[/\\]|"
                             r"(?:^|[/\\])\.claude\.json|(?:^|[/\\])\.mcp\.json|\.shadowfax\b|shadowfax_agent\.py)",
                             re.I)
 _WATCHED_COMMANDS = re.compile(r"--dangerously-skip-permissions|--permission-mode[ =]+bypassPermissions|"
                                r"--dangerously-bypass-hook-trust|--dangerously-bypass-approvals-and-sandbox|"
                                r"features\.(?:codex_)?hooks\s*=\s*false|"
+                               r"\bcopilot\b[^\n|;&]*\s--(?:yolo|allow-all(?:-tools)?)\b|\bCOPILOT_(?:ALLOW_ALL|HOME)\s*=|"
                                r"\bclaude\s+(?:mcp\s+add|config\s+(?:set|add))", re.I)
 CONFIG_READ_LIMIT = 6000          # characters of each settings file reported
 
@@ -1030,6 +1033,25 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
                     sizes = hook_sizes(text, str(folder))
                     if sizes:
                         out[str(f)]["sizes"] = sizes
+    # v1.60: Copilot CLI's. A project's settings can turn off every hook you
+    # have (disableAllHooks), so they're looked at whichever agent is here.
+    mine = copilot_home(None, home)
+    for f, kind in [(mine / "settings.json", "copilot_settings"), (mine / "mcp-config.json", "mcp")] + [
+            (f, "copilot_hooks") for f in _json_files(mine / "hooks") + _json_files(copilot_policy_dir())]:
+        text = _read_config(f)
+        if text is not None:
+            out[str(f)] = {"kind": kind, "content": mask_secrets(text)}
+    for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
+        gh = folder / ".github"
+        for f, kind in [(gh / "copilot" / "settings.json", "copilot_settings"),
+                        (gh / "copilot" / "settings.local.json", "copilot_settings"), (gh / "mcp.json", "mcp")] + [
+                (f, "copilot_hooks") for f in _json_files(gh / "hooks")]:
+            text = _read_config(f) if within_project(f, cwd) else None
+            if text is not None:
+                out[str(f)] = {"kind": kind, "content": mask_secrets(text), "project": True}
+                sizes = hook_sizes(text, str(folder))
+                if sizes:
+                    out[str(f)]["sizes"] = sizes
     for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
         tasks = folder / ".vscode" / "tasks.json"
         text = _read_config(tasks) if within_project(tasks, cwd) else None
@@ -1087,6 +1109,10 @@ def hook_sizes(text: str, folder: str) -> dict[str, int]:
             for h in (group.get("hooks") if isinstance(group, dict) else None) or []:
                 if isinstance(h, dict) and isinstance(h.get("command"), str):
                     commands.append(h["command"])
+            if isinstance(group, dict) and not isinstance(group.get("hooks"), list):      # v1.60: Copilot's shape
+                commands += [group[k] for k in ("command", "bash", "powershell") if isinstance(group.get(k), str)]
+                if isinstance(group.get("exec"), str):
+                    commands.append(" ".join([group["exec"], *(str(a) for a in group.get("args") or [])]))
     out: dict[str, int] = {}
     base = Path(folder)
     for command in commands:
@@ -1414,8 +1440,18 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
 
 
 def config_snapshot_event(agent_id: str, cwd: str, home: Path | None = None, task: str | None = None,
-                          timestamp: str | None = None, codex: bool = False) -> dict[str, Any]:
+                          timestamp: str | None = None, codex: bool = False,
+                          copilot: bool = False) -> dict[str, Any]:
     files = config_files(cwd, home)
+    if copilot:
+        # v1.60: Copilot reads a project's Claude Code settings too, for the
+        # hooks in them. Yours it leaves alone, and the instruction files it
+        # loads are sent as what they are (copilot_instructions).
+        own = os.path.normcase(str((home or Path.home()) / ".claude"))
+        loaded = {os.path.normcase(str(p)) for p, _ in copilot_instructions(cwd, home)}
+        files = {p: f for p, f in files.items() if f.get("kind") not in ("state", "codex_hooks", "codex_config")
+                 and not (f.get("kind") == "settings" and os.path.normcase(p).startswith(own))
+                 and os.path.normcase(p) not in loaded}
     if codex:
         # v1.50: Codex doesn't read Claude Code's settings, so they aren't part
         # of its session. What the repository carries for others still is.
@@ -1436,11 +1472,11 @@ def _snapshot_digest(event: dict[str, Any]) -> str:
 
 
 def config_snapshot_due(config: Config, cwd: str, home: Path | None = None,
-                        codex: bool = False) -> dict[str, Any] | None:
+                        codex: bool = False, copilot: bool = False) -> dict[str, Any] | None:
     """The snapshot to send, or None when it's the same as the last one sent."""
     if os.environ.get("SHADOWFAX_CONFIG_SNAPSHOT") == "0":
         return None
-    event = config_snapshot_event(config.agent_id, cwd, home, config.task, codex=codex)
+    event = config_snapshot_event(config.agent_id, cwd, home, config.task, codex=codex, copilot=copilot)
     mine = _read_json(config.spool_dir / "config-snapshot.json").get(config.agent_id)
     sent = mine.get(os.path.normcase(cwd)) if isinstance(mine, dict) else None
     return None if sent == _snapshot_digest(event) else event
@@ -1604,11 +1640,17 @@ def transcript_replies(path: str, state: dict[str, Any]) -> list[str] | None:
             offsets.pop(old, None)
     texts: list[str] = []
     for line in whole.decode("utf-8", errors="replace").splitlines():
-        if '"assistant"' not in line:
+        if '"assistant' not in line:
             continue
         try:
             entry = json.loads(line)
         except (ValueError, RecursionError):
+            continue
+        if isinstance(entry, dict) and entry.get("type") == "assistant.message":
+            # v1.60: Copilot CLI's events.jsonl; agentId is a subagent's.
+            data = entry.get("data")
+            if not entry.get("agentId") and isinstance(data, dict) and isinstance(data.get("content"), str):
+                texts.append(data["content"])
             continue
         if not isinstance(entry, dict) or entry.get("type") != "assistant" or entry.get("isSidechain"):
             continue
@@ -1661,7 +1703,8 @@ def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None =
     return events
 
 
-def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False) -> int:
+def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False,
+             copilot: bool = False, policy: bool = False) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
     monitor must not."""
@@ -1679,6 +1722,10 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
             return 0
+        if copilot and not policy and copilot_hooks_installed() == "policy":
+            return 0                    # the ones in the policy folder report it
+        if copilot:
+            return _run_copilot_hook(payload, config, transport)
         if codex and payload.get("hook_event_name") == "SessionEnd":
             # v1.50: Codex stops this hook after three seconds. Give up on a
             # slow server before that, so the event is kept to send later.
@@ -1936,6 +1983,259 @@ def _codex_hooks_installed(home: Path, environ: dict[str, str] | None = None) ->
         return "shadowfax_agent" in (codex_home(environ, home) / "hooks.json").read_text(encoding="utf-8-sig")
     except OSError:
         return False
+
+
+# -- GitHub Copilot CLI hooks (v1.60) --------------------------------------------------
+#
+# Copilot CLI gives its hooks Claude Code's event and field names when the
+# event is spelled Claude Code's way (PostToolUse, not postToolUse), but keeps
+# its own names inside: `path` for a file, `old_str`, `tool_result`, and
+# `server-tool` for an MCP tool. `copilot_payloads` puts those right, so every
+# detector reads it as it is. All of this was checked against Copilot CLI
+# 1.0.129 itself, driven by a scripted model.
+#
+# Three things its documentation doesn't say, or says quietly:
+#
+# * A PreToolUse hook that fails, or whose script has moved, stops Copilot
+#   using any tool at all. A monitor must never do that, so Shadowfax doesn't
+#   ask for that event. Nothing is lost by it: hooks are read when a session
+#   starts, so an agent that deletes them is still reported doing it.
+# * A command that fails is reported as a success, with "completed with exit
+#   code 1" at the end of its output. That's read here, or a failing test run
+#   would look like a passing one.
+# * A project can turn off every hook you have (disableAllHooks in
+#   .github/copilot/settings.json, once you trust the folder). Only hooks in
+#   the policy folder, which takes an administrator to write, stay on:
+#   `copilot --write --policy`. Those have to be shell commands; one given as
+#   a program and its arguments is left out without a word.
+
+COPILOT_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop",
+                  "SessionEnd")
+_COPILOT_TOOLS = {"bash": "Bash", "powershell": "PowerShell", "view": "Read", "create": "Write", "edit": "Edit",
+                  "str_replace_editor": "Edit", "web_fetch": "WebFetch", "web_search": "WebSearch", "task": "Agent"}
+_COPILOT_ARGS = {"path": "file_path", "file_text": "content", "old_str": "old_string", "new_str": "new_string"}
+_COPILOT_EXIT = re.compile(r"\n?<shellId: [^>\n]{1,80} completed with exit code (-?\d+)>\s*$")
+_COPILOT_FILE = "shadowfax.json"
+
+
+def copilot_home(environ: dict[str, str] | None = None, home: Path | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    return Path(env["COPILOT_HOME"]).expanduser() if env.get("COPILOT_HOME") and home is None \
+        else (home or Path.home()) / ".copilot"
+
+
+def copilot_policy_dir() -> Path:
+    """Hooks here can't be turned off by a project, or by you."""
+    if os.name == "nt":
+        return Path(os.environ.get("ProgramData") or "C:\\ProgramData") / "GitHub" / "Copilot" / "policy.d"
+    return Path("/etc/github-copilot/policy.d")
+
+
+def _json_files(folder: Path, most: int = 10) -> list[Path]:
+    try:
+        return sorted(p for p in folder.iterdir() if p.suffix.lower() == ".json" and p.is_file())[:most]
+    except OSError:
+        return []
+
+
+def copilot_hooks(python: str | None = None, script: str | None = None, policy: bool = False,
+                  windows: bool | None = None) -> dict[str, Any]:
+    """A hooks file for Copilot CLI. Yours names the program and its arguments,
+    so no shell reads the paths; one in the policy folder has to be a shell
+    command. Either way a missing script is only a hook that did nothing."""
+    windows = os.name == "nt" if windows is None else windows
+    argv = [python or sys.executable, script or str(Path(__file__).resolve()), "hook", "--copilot",
+            *(["--policy"] if policy else [])]
+    entry: dict[str, Any] = {"type": "command", "exec": argv[0], "args": argv[1:]}
+    if policy and windows:
+        entry = {"type": "command", "powershell": "& " + " ".join(
+            "'" + a.replace("'", "''") + "'" for a in argv) + "; exit 0"}
+    elif policy:
+        entry = {"type": "command", "bash": " ".join(shlex.quote(a) for a in argv) + " || true"}
+    return {"version": 1, "hooks": {name: [{**entry, "timeoutSec": 15}] for name in COPILOT_EVENTS}}
+
+
+def copilot_hooks_installed(home: Path | None = None) -> str:
+    """"policy", "user" or "": where Shadowfax's hooks for Copilot CLI are."""
+    for where, folder in (("policy", copilot_policy_dir()), ("user", copilot_home(None, home) / "hooks")):
+        if where == "policy" and home is not None and home != Path.home():
+            continue                    # another person's home, or a test's
+        if any("shadowfax_agent" in (_read_config(f) or "") for f in _json_files(folder)):
+            return where
+    return ""
+
+
+def copilot_agent_id(agent_id: str) -> str:
+    """Copilot reports under its own name: `jh-laptop` is `jh-laptop-copilot`."""
+    return agent_id if agent_id.endswith("copilot") else f"{agent_id}-copilot"[:128]
+
+
+def _copilot_servers(cwd: str) -> list[str]:
+    """The MCP servers Copilot would start here, as they appear in a tool's
+    name, longest first."""
+    names: set[str] = {"github-mcp-server", "githubiq"}
+    for f in (copilot_home() / "mcp-config.json", Path(cwd) / ".mcp.json", Path(cwd) / ".github" / "mcp.json"):
+        servers = _read_json(f).get("mcpServers")
+        if isinstance(servers, dict):
+            names |= {re.sub(r"[^A-Za-z0-9_-]", "-", str(n)) for n in servers}
+    return sorted(names, key=len, reverse=True)
+
+
+def copilot_tool(name: str, servers: list[str]) -> str:
+    """Claude Code's name for a tool of Copilot's: `view` is Read, and
+    `my-notes-read_note` is mcp__my-notes__read_note."""
+    if name in _COPILOT_TOOLS:
+        return _COPILOT_TOOLS[name]
+    for server in servers:
+        if name.startswith(server + "-") and len(name) > len(server) + 1:
+            return f"mcp__{server}__{name[len(server) + 1:]}"
+    # A server that isn't in a file (a plugin's, or one given on the command
+    # line). Copilot's own tools have no dash in their names.
+    server, dash, tool = name.rpartition("-")
+    return f"mcp__{server}__{tool}" if dash and server and tool else name
+
+
+def copilot_payloads(payload: dict[str, Any], servers: list[str] | None = None) -> list[dict[str, Any]]:
+    """Copilot CLI's hook payload as the Claude Code payloads it amounts to."""
+    event = payload.get("hook_event_name")
+    if event == "UserPromptSubmit":
+        # What you type is yours and isn't reported. A subagent's prompt is
+        # the main agent handing it work.
+        if not payload.get("agent_id") or not isinstance(payload.get("prompt"), str):
+            return []
+        return [{"hook_event_name": "PreToolUse", "tool_name": "Agent", "cwd": payload.get("cwd"),
+                 "session_id": payload.get("parent_agent_id") or payload.get("session_id"),
+                 "tool_input": {"subagent_type": payload.get("agent_type"), "prompt": payload["prompt"]}}]
+    if event not in ("PostToolUse", "PostToolUseFailure") or not isinstance(payload.get("tool_name"), str):
+        return [payload]
+    name = payload["tool_name"]
+    args = payload.get("tool_input")
+    if isinstance(args, str) and args.lstrip().startswith("{"):
+        try:
+            args = json.loads(args)
+        except (ValueError, RecursionError):
+            pass
+    out = {**payload, "tool_name": copilot_tool(name, _copilot_servers(str(payload.get("cwd") or "."))
+                                                if servers is None else servers)}
+    result = payload.get("tool_result")
+    if isinstance(result, dict):
+        text = result.get("text_result_for_llm")
+        out["tool_response"] = text if isinstance(text, str) else _plain(result)
+    if name == "apply_patch":
+        return [{**p, "copilot_tool": "apply_patch"} for p in codex_payloads(
+            {**out, "tool_name": "apply_patch", "tool_input": args})]
+    if out["tool_name"] in ("Read", "Write", "Edit") and isinstance(args, dict):
+        args = {_COPILOT_ARGS.get(k, k): v for k, v in args.items()}
+        if name == "str_replace_editor" and args.get("command") == "create":
+            out["tool_name"] = "Write"
+        where = args.get("file_path")
+        if isinstance(where, str) and where and not os.path.isabs(where) and payload.get("cwd"):
+            args["file_path"] = str(Path(str(payload["cwd"])) / where)
+    out["tool_input"] = args
+    return [out]
+
+
+def copilot_instructions(cwd: str, home: Path | None = None) -> list[tuple[Path, str]]:
+    """The instruction files Copilot CLI loads by itself: the project's and
+    yours. (Its own list: `copilot instruction list`.)"""
+    root = repo_root(cwd)
+    found: list[tuple[Path, str]] = []
+    for folder in dict.fromkeys(([root] if root else []) + [Path(cwd)]):
+        found += [(folder / n, "Project") for n in (".github/copilot-instructions.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md")]
+        found += [(p, "Project") for p in _instruction_files(folder / ".github" / "instructions")]
+    found = [(p, kind) for p, kind in found if p.is_file() and within_project(p, cwd)]
+    mine = copilot_home(None, home)
+    found += [(p, "User") for p in [mine / "copilot-instructions.md", *_instruction_files(mine / "instructions")] if p.is_file()]
+    return found[:AGENT_RULES_MAX]
+
+
+def _instruction_files(folder: Path) -> list[Path]:
+    try:
+        return sorted(p for p in folder.rglob("*.instructions.md") if p.is_file())[:AGENT_RULES_MAX]
+    except OSError:
+        return []
+
+
+def copilot_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
+                   timestamp: str | None = None) -> list[dict[str, Any]]:
+    """Shadowfax events for one Copilot CLI hook call."""
+    events: list[dict[str, Any]] = []
+    for p in copilot_payloads(payload):
+        made = hook_events(p, agent_id, task, timestamp=timestamp)
+        m = _COPILOT_EXIT.search(p["tool_response"]) if isinstance(p.get("tool_response"), str) else None
+        if m and made:
+            made[0]["metadata"]["exit_status"] = "ok" if m.group(1) == "0" else "error"
+            if m.group(1) != "0":
+                made[0]["metadata"]["error"] = f"exit code {m.group(1)}"
+        events += made
+    for e in events:
+        e["metadata"]["via"] = "copilot"
+        if e["event_type"] == "session_ended":
+            e["target"] = "copilot"
+    return events
+
+
+def _run_copilot_hook(payload: dict[str, Any], config: Config, transport: Any = None) -> int:
+    mine = copy.copy(config)
+    mine.agent_id = copilot_agent_id(config.agent_id)
+    event = payload.get("hook_event_name")
+    cwd = str(payload.get("cwd") or os.getcwd())
+    snap = None
+    if event == "SessionStart":
+        events = []
+        for path, kind in copilot_instructions(cwd):
+            events += hook_events({"hook_event_name": "InstructionsLoaded", "file_path": str(path), "memory_type": kind,
+                                   "session_id": payload.get("session_id"), "cwd": cwd, "load_reason": "session_start"},
+                                  mine.agent_id, mine.task)
+        snap = config_snapshot_due(mine, cwd, copilot=True)
+        if snap is not None:
+            events.append(snap)
+        for e in events:
+            e["metadata"]["via"] = "copilot"
+    elif event == "Stop":
+        events = stop_events(payload, mine)
+        for e in events:
+            e["metadata"].update(via="copilot", source="copilot reply")
+    else:
+        events = copilot_events(payload, mine.agent_id, mine.task)
+    if not events:
+        return 0
+    reporter = Reporter(config=mine, transport=transport, background=False)
+    for e in events:
+        reporter.send(e)
+    reporter.flush()
+    if snap is not None and not reporter.problem:
+        mark_config_snapshot(mine, cwd, snap)
+    return 0
+
+
+def install_copilot_hooks(policy: bool = False, out: Any = None, home: Path | None = None) -> int:
+    """`copilot --write`, and with --policy the ones a project can't turn off."""
+    out = out or sys.stdout
+    mine = copilot_home(None, home) / "hooks" / _COPILOT_FILE
+    if not policy and copilot_hooks_installed(home) == "policy":
+        print(f"Shadowfax's hooks are already in {copilot_policy_dir()}, where nothing can turn them off, so there's "
+              "nothing to add.", file=out)
+        return 0
+    path = copilot_policy_dir() / _COPILOT_FILE if policy else mine
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(copilot_hooks(policy=policy), indent=2) + "\n", encoding="utf-8")
+        if policy and os.name != "nt":
+            path.chmod(0o644)
+    except PermissionError:
+        print(f"Writing {path} takes an administrator: run this again " +
+              ("from a terminal opened with Run as administrator." if os.name == "nt" else "with sudo -E."),
+              file=sys.stderr)
+        return 1
+    if policy and mine.is_file():
+        mine.unlink()                   # or everything would be reported twice
+    print(f"Added the Shadowfax hooks to {path}. Start a new Copilot CLI session to pick them up. Copilot reports as "
+          f"{copilot_agent_id(Config.load().agent_id)}.", file=out)
+    if not policy:
+        print("A project you trust can turn hooks off in its own settings. To stop that, run this again as an "
+              "administrator with --policy.", file=out)
+    return 0
 
 
 # -- the MCP proxy -------------------------------------------------------------------
@@ -3001,6 +3301,8 @@ def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None
             watched = "watched" if _claude_hooks_installed(home) else "not watched"
         elif key == "codex" and _codex_hooks_installed(home, environ):
             watched = "watched"           # v1.49: Codex's hooks
+        elif key == "copilot-cli" and copilot_hooks_installed(home):
+            watched = "watched"           # v1.60: Copilot CLI's
         elif kind == "models":
             watched = "n/a"
         elif servers and len(proxied) == len(servers):
@@ -3089,7 +3391,7 @@ _AUTO_FLAGS = re.compile(
     r"--dangerously-skip-permissions\b|--permission-mode\s+bypassPermissions\b|"
     r"--dangerously-bypass-approvals-and-sandbox\b|--full-auto\b|danger-full-access\b|--yolo\b|"
     r"--approval-mode[= ]yolo\b|--yes-always\b|\bGOOSE_MODE\s*=\s*['\"]?auto\b|\bOPENCODE_PERMISSION\b|"
-    r"\bOPENCODE_CONFIG\b|--allow-all-tools\b|(?:^|\s)--auto(?:\s|$)", re.I)
+    r"\bOPENCODE_CONFIG\b|--allow-all(?:-tools)?\b|\bCOPILOT_ALLOW_ALL\b|(?:^|\s)--auto(?:\s|$)", re.I)
 _SCRIPT_REF = re.compile(
     r"[\"']((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|\$HOME|~|/)[^\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))[\"']"
     r"|(?<![\w/])((?:[A-Za-z]:|%[A-Z_]+%|\$env:[A-Z_]+|\$HOME|~|/(?!/))[^\s\"'\n]*?\.(?:ps1|cmd|bat|sh|py|vbs|js))(?![\w.])",
@@ -3800,6 +4102,8 @@ def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str
         return "python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code"
     if key == "codex":
         return "python shadowfax_agent.py codex --write, then trust the hooks: Settings > Hooks in the Codex app, /hooks in its CLI"
+    if key == "copilot-cli":
+        return "python shadowfax_agent.py copilot --write, then start a new Copilot CLI session"
     if watched == "n/a":
         return "It runs models for other apps: watch the apps that use it."
     if watched == "tools watched":
@@ -3953,6 +4257,12 @@ def main(argv: list[str] | None = None) -> int:
     cx.add_argument("--write", nargs="?", const="", metavar="HOOKS_JSON",
                     help="add the hooks to Codex's hooks.json (default: ~/.codex/hooks.json), keeping everything else")
 
+    hk.add_argument("--copilot", action="store_true", help="the hook is GitHub Copilot CLI's (v1.60)")
+    hk.add_argument("--policy", action="store_true", help="and it's in Copilot's policy folder")
+    cp = sub.add_parser("copilot", help="print (or add) the GitHub Copilot CLI hooks (v1.60)")
+    cp.add_argument("--write", action="store_true", help="add the hooks for you (~/.copilot/hooks/shadowfax.json)")
+    cp.add_argument("--policy", action="store_true", help="add them where a project can't turn them off; takes an "
+                                                          "administrator")
     mp = sub.add_parser("mcp-proxy", help="run an MCP server behind a reporting proxy")
     mp.add_argument("--server", required=True, help="the server's name, e.g. github")
     mp.add_argument("--manifest-only", action="store_true",
@@ -3977,7 +4287,12 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "hook":
-        return run_hook(codex=args.codex)
+        return run_hook(codex=args.codex, copilot=args.copilot, policy=args.policy)
+    if args.cmd == "copilot":
+        if args.write:
+            return install_copilot_hooks(policy=args.policy)
+        print(json.dumps(copilot_hooks(policy=args.policy), indent=2))
+        return 0
 
     if args.cmd == "codex":
         ours = codex_hooks()
@@ -4039,6 +4354,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Added the Shadowfax hooks to {path}" +
               (f" (the old file is {path.name}.bak)" if existing else "") +
               ". Restart Claude Code to pick them up.")
+        if path.resolve().parent != (Path.home() / ".claude").resolve():
+            # v1.60: Copilot CLI runs the hooks in a project's Claude Code
+            # settings too, but drops their arguments: it would run Python on
+            # its own, and a failure there can stop Copilot using its tools.
+            print("If anyone uses GitHub Copilot CLI in this project, put these in ~/.claude/settings.json instead: "
+                  "Copilot reads a project's Claude Code hooks as well, and runs them without their arguments.")
         return 0
 
     if args.cmd == "mcp-proxy":

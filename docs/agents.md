@@ -243,6 +243,56 @@ sandbox are high. A project's own `.codex/hooks.json` that runs a bundled
 script is `repo_autorun`, like a planted Claude Code hook. Codex's web search
 runs on OpenAI's side and no hook sees it.
 
+### GitHub Copilot CLI
+
+```bash
+python shadowfax_agent.py copilot --write
+```
+
+That adds a file of its own, `~/.copilot/hooks/shadowfax.json`, and leaves
+anything else there alone. Start a new Copilot session and it reports as the
+agent id with `-copilot` on the end (`jh-laptop-copilot`).
+
+**A project can turn those off.** Once you trust a folder, one line in its
+`.github/copilot/settings.json` (`"disableAllHooks": true`) switches off every
+hook you have, and nothing Copilot does there is reported. Hooks in Copilot's
+policy folder stay on whatever a project says. Writing there takes an
+administrator:
+
+```bash
+sudo -E python shadowfax_agent.py copilot --write --policy     # Linux, macOS
+python shadowfax_agent.py copilot --write --policy             # Windows, Run as administrator
+```
+
+It's worth doing if you ever open other people's repositories. The policy folder
+is `C:\ProgramData\GitHub\Copilot\policy.d` on Windows and
+`/etc/github-copilot/policy.d` elsewhere.
+
+What's reported:
+
+- its shell commands, file edits, reads and searches, and its MCP tools as
+  `mcp__server__tool`. Copilot counts a command that failed as a success, so
+  Shadowfax reads the exit code itself;
+- its subagents, each under its own name, with the work handed to them and the
+  answer they give back;
+- the instruction files it loads by itself, checked for planted instructions;
+- the links in its answers, and "the tests pass" when they didn't. What you type
+  isn't sent, and neither are the answers themselves.
+
+Shadowfax's hooks only watch. If its script is moved or Python is removed,
+Copilot carries on as if they weren't there.
+
+An agent that deletes the hooks is still reported to the end of that session,
+because Copilot reads them when it starts. Taking them out, or starting Copilot
+with another `COPILOT_HOME`, is critical `agent_config_tampered`; `--yolo` and
+`--allow-all` are high. If you keep Shadowfax's Claude Code hooks in a
+*project's* `.claude/settings.json`, move them to the one in your home folder:
+Copilot runs a project's Claude Code hooks too, but without their arguments.
+
+This was built against Copilot CLI 1.0.129 on Linux. `python test_copilot.py`
+checks the version you have, offline and without a GitHub account. Copilot in
+VS Code and on github.com aren't covered by it.
+
 ### Any MCP client
 
 Claude Desktop, Cursor and most other agent tools connect to MCP servers. Put

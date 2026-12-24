@@ -614,6 +614,6 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
       forgotten password, and Start with Windows (`v1.58.0`).
 - [x] The dashboard's sign-in split between the page and a cookie its own
       scripts can't read (`v1.59.0`).
-- [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
+- [x] GitHub Copilot CLI watched through its hooks (`v1.60.0`).
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

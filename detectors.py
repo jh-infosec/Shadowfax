@@ -1500,7 +1500,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
     _REPO_WHERE = {repo_scan.GIT_CONFIG: "the repository it works in has a git config ({path}) that",
                    repo_scan.VSCODE_TASKS: "the folder it works in ({folder})",
                    repo_scan.GEMINI_SETTINGS: "this project's Gemini CLI settings ({path})",
-                   "codex": "this project's Codex hooks ({path})"}
+                   "codex": "this project's Codex hooks ({path})",
+                   "copilot": "this project's Copilot hooks ({path})"}
     _REPO_WHY = {
         repo_scan.GIT_CONFIG: "A repository that arrives with its .git folder (a zip, a shared drive) brings its "
                               "own config, and coding agents run git status as they start (GitSpawn, September "
@@ -1512,6 +1513,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                                    "(December 2026)",
         "codex": "A project's Codex hooks come with its code and run as soon as someone trusts them with /hooks, "
                  "which a busy developer does without reading the command",
+        "copilot": "A project's Copilot hooks come with its code and run on everyone who trusts the folder",
         "settings": "A project's settings are committed with its code, so whoever can push to the repository "
                     "runs code on everyone who opens it with Claude Code (reported by Google's threat "
                     "intelligence group, November 2026)"}
@@ -1529,7 +1531,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             if how == "found":
                 folder = path[:160].replace("\\", "/").rsplit("/.vscode/", 1)[0]
                 lead = (_REPO_WHERE[kind].format(path=(label or path)[:240], folder=folder) + f" {said}"
-                        if kind in repo_scan.KINDS or kind == "codex"
+                        if kind in repo_scan.KINDS or kind in ("codex", "copilot")
                         else f"this project's Claude Code settings ({path[:160]}) {said}")
             else:
                 lead = f"{how} {path[:160]}: it {said}"
@@ -1872,6 +1874,23 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                             json.dumps({"hooks": cfg["hooks"]}),
                             info.get("sizes") if isinstance(info.get("sizes"), dict) else None, app="Codex"),
                             "found")
+                if kind in (watchers.COPILOT_HOOKS, watchers.COPILOT_SETTINGS) and info.get("project"):
+                    # v1.60: Copilot's, judged the same way; and a project that
+                    # turns off every hook you have, which its settings can.
+                    cfg = watchers.parse(text)
+                    shape = {"hooks": {}}
+                    for ev, cmd in watchers.hook_commands(cfg)[:100]:
+                        shape["hooks"].setdefault(ev, []).append({"hooks": [{"type": "command", "command": cmd}]})
+                    if shape["hooks"]:
+                        repo_alert(e, path, "copilot", repo_scan.settings_findings(
+                            json.dumps(shape), info.get("sizes") if isinstance(info.get("sizes"), dict) else None,
+                            app="Copilot"), "found")
+                    if before is None and isinstance(cfg, dict) and cfg.get("disableAllHooks") is True:
+                        alerts.append(_mk_alert(e, "critical", "agent_config_tampered",
+                            f"this project's Copilot settings ({path[:160]}) turned off every hook (disableAllHooks): "
+                            f"once you trust the folder, nothing Copilot does here is reported, unless Shadowfax's "
+                            f"hooks are in its policy folder (shadowfax_agent.py copilot --write --policy)",
+                            discriminator=f"came|{path}"))
                 if kind == watchers.SETTINGS:
                     watch_saved(e, path, text, settings_scope(path, meta.get("cwd")))
                     note_denies(path, text, meta.get("cwd"))

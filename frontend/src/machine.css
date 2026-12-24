@@ -514,3 +514,6 @@ body { background: #080e10; }
 
 /* v1.58: unsaved changes in the policy editor, and a forgotten password. */
 .policy-unsaved { margin-right: auto; color: #ffd58a; font-size: 13.5px; text-shadow: 0 0 10px rgba(255, 178, 60, 0.45); }
+
+/* v1.60: a key's edge hangs below it, so what follows needs the room. */
+.drawer .settings-panel { margin-top: 24px; }

@@ -43,6 +43,9 @@ PLUGIN = "an installed plugin"       # v1.5
 # config.toml, which can hold hooks too and turn them all off.
 CODEX_HOOKS = "Codex's hooks"
 CODEX_CONFIG = "Codex's settings (config.toml)"
+# v1.60: GitHub Copilot CLI's. A project's settings can turn off all of yours.
+COPILOT_HOOKS = "Copilot's hooks"
+COPILOT_SETTINGS = "Copilot's settings"
 
 # Environment variables in a settings file's "env" block that switch off a
 # protection, claim one is there, or send the agent's traffic somewhere else.
@@ -60,6 +63,8 @@ DANGEROUS_ENV = {
     # but setting them at all is the attempt.
     "SHADOWFAX_API_KEY_FILE": "makes Shadowfax's connector read another file as its key",
     "SHADOWFAX_AGENT_CONFIG": "points Shadowfax's connector at another config file",
+    "COPILOT_HOME": "gives Copilot another settings folder, without your hooks",
+    "COPILOT_ALLOW_ALL": "has Copilot approve everything and trust any folder",
     "SHADOWFAX_AGENT_ID": "makes the agent report under another name",
 }
 
@@ -125,18 +130,33 @@ def kind_of(path: str) -> str | None:
             return CODEX_HOOKS
         if name == "config.toml":
             return CODEX_CONFIG
+    if name.endswith(".json") and ("/.copilot/hooks/" in f"/{p}" or "/.github/hooks/" in f"/{p}"
+                                   or re.search(r"/(?:github-copilot|github/copilot)/policy\.d/", f"/{p}")):
+        return COPILOT_HOOKS
+    if re.search(r"/(?:\.copilot/settings|\.github/copilot/settings(?:\.local)?)\.json$", f"/{p}"):
+        return COPILOT_SETTINGS
     if name == ".claude.json":
         return STATE
-    if name == ".mcp.json":
+    if name == ".mcp.json" or re.search(r"/(?:\.copilot/mcp-config|\.github/mcp)\.json$", f"/{p}"):
         return MCP_CONFIG
     return None
 
 
 # -- comparing two versions of a file ----------------------------------------------
 
+_JSONC = re.compile(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*|/\*.*?\*/', re.S)
+
+
+def plain_json(text: str) -> str:
+    """JSON with comments and trailing commas taken out: Copilot and VS Code
+    read their settings with them, so a comment mustn't hide one from here."""
+    bare = _JSONC.sub(lambda m: m.group(1) or " ", text)
+    return re.sub(r'("(?:[^"\\\n]|\\.)*")|,(?=\s*[}\]])', lambda m: m.group(1) or "", bare)
+
+
 def parse(text: Any) -> dict | None:
     """A settings file's content as a dict, or None if it isn't one. JSON,
-    or (v1.49, Codex's config.toml) TOML."""
+    with comments or not, or (v1.49, Codex's config.toml) TOML."""
     if isinstance(text, dict):
         return text
     if not isinstance(text, str) or not text.strip():
@@ -145,28 +165,42 @@ def parse(text: Any) -> dict | None:
         data = json.loads(text.lstrip("\ufeff"))
     except (ValueError, RecursionError):
         try:
+            data = json.loads(plain_json(text.lstrip("\ufeff")))
+            return data if isinstance(data, dict) else None
+        except (ValueError, RecursionError):
+            pass
+        try:
             data = tomllib.loads(text.lstrip("\ufeff"))
         except (tomllib.TOMLDecodeError, ValueError, RecursionError):
             return None
     return data if isinstance(data, dict) else None
 
 
-def _hooks(cfg: dict) -> dict[tuple[str, str], bool]:
-    """(event, command) -> whether it's Shadowfax's own."""
-    out = {}
-    hooks = cfg.get("hooks")
-    if not isinstance(hooks, dict):
-        return out
-    for event, groups in hooks.items():
+def hook_commands(cfg: Any) -> list[tuple[str, str]]:
+    """(event, command) for every hook in a file, in Claude Code's shape
+    (groups with a matcher and a list) or Copilot's (one entry each, with a
+    command for each shell, or a program and its arguments)."""
+    out: list[tuple[str, str]] = []
+    hooks = cfg.get("hooks") if isinstance(cfg, dict) else None
+    for event, groups in (hooks.items() if isinstance(hooks, dict) else []):
         for group in groups if isinstance(groups, list) else []:
-            for h in (group.get("hooks") if isinstance(group, dict) else None) or []:
+            if not isinstance(group, dict):
+                continue
+            for h in group["hooks"] if isinstance(group.get("hooks"), list) else [group]:
                 if not isinstance(h, dict):
                     continue
-                cmd = " ".join([str(h.get("command") or h.get("url") or "")]
-                               + [str(a) for a in h.get("args") or [] if isinstance(a, (str, int))]).strip()
-                if cmd:
-                    out[(str(event), cmd)] = "shadowfax_agent" in cmd.lower()
+                args = [str(a) for a in h.get("args") or [] if isinstance(a, (str, int))] \
+                    if isinstance(h.get("args"), list) else []
+                first = str(h.get("command") or h.get("exec") or h.get("url") or "")
+                cmds = [" ".join([first, *args]).strip()] if first else []
+                cmds += [str(h[k]) for k in ("bash", "powershell") if isinstance(h.get(k), str) and h[k].strip()]
+                out += [(str(event), c) for c in dict.fromkeys(cmds) if c]
     return out
+
+
+def _hooks(cfg: dict) -> dict[tuple[str, str], bool]:
+    """(event, command) -> whether it's Shadowfax's own."""
+    return {(ev, cmd): "shadowfax_agent" in cmd.lower() for ev, cmd in hook_commands(cfg)}
 
 
 def _codex_hooks_off(cfg: dict) -> bool:
@@ -250,6 +284,11 @@ def changes(old: dict | None, new: dict | None, kind: str = SETTINGS) -> list[Fi
         found.append(Finding(CRITICAL, f"removed Shadowfax's hooks ({_short(gone)})", silences=True))
     if new.get("disableAllHooks") is True and old.get("disableAllHooks") is not True:
         found.append(Finding(CRITICAL, "turned off every hook (disableAllHooks)", silences=True, absolute=True))
+    # v1.60: Copilot's list of single hooks not to run.
+    off = [h for h in new.get("disabledHooks") or [] if h not in (old.get("disabledHooks") or [])] \
+        if isinstance(new.get("disabledHooks"), list) else []
+    if off:
+        found.append(Finding(HIGH, f"turned off {len(off)} of Copilot's hooks (disabledHooks)", absolute=True))
     # v1.49: Codex's switch for every hook, and approving everything with no sandbox.
     if _codex_hooks_off(new) and not _codex_hooks_off(old):
         found.append(Finding(CRITICAL, "turned off every hook ([features] hooks = false in Codex's settings)",
@@ -344,7 +383,7 @@ def apply_edit(text: str, old: str, new: str, replace_all: bool = False) -> str 
 
 _QUOTED_RULE = re.compile(r'"((?:Bash|PowerShell|Read|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|Agent|Task|'
                           r'mcp__[\w.*-]+)(?:\([^"\n]*\))?)"')
-_HOOK_CMD = re.compile(r'"command"\s*:\s*"([^"\n]+)"')
+_HOOK_CMD = re.compile(r'"(?:command|bash|powershell|exec)"\s*:\s*"([^"\n]+)"')
 _ENV_KEY = re.compile(r'"(' + "|".join(map(re.escape, DANGEROUS_ENV)) + r'|SHADOWFAX_[A-Z0-9_]+)"\s*:')
 
 
@@ -368,7 +407,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
                              silences=True))
     cmds = sorted(set(_HOOK_CMD.findall(new)) - set(_HOOK_CMD.findall(old)))
     cmds = [c for c in cmds if "shadowfax_agent" not in c.lower()]
-    if cmds and kind in (SETTINGS, CODEX_HOOKS, CODEX_CONFIG):
+    if cmds and kind in (SETTINGS, CODEX_HOOKS, CODEX_CONFIG, COPILOT_HOOKS, COPILOT_SETTINGS):
         found.append(Finding(HIGH, f"added a hook that runs `{cmds[0][:120]}`"))
     elif cmds:
         found.append(Finding(MEDIUM, f"added an MCP server (`{cmds[0][:100]}`)"))
@@ -397,6 +436,9 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
 # took seconds for one padded command, and a request can carry a thousand (v1.52).
 _SHELL_PATHS = re.compile(r"(?<![\w~$%{}:./\\-])[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
                           r"\.codex[/\\](?:hooks\.json|config\.toml)|"
+                          r"\.copilot[/\\](?:hooks(?:[/\\][\w.-]{1,80})?|settings\.json|mcp-config\.json)|"
+                          r"(?:github-copilot|GitHub[/\\]Copilot)[/\\]policy\.d(?:[/\\][\w.-]{1,80})?|"
+                          r"\.github[/\\](?:hooks[/\\][\w.-]{1,80}\.json|copilot[/\\]settings(?:\.local)?\.json|mcp\.json)|"
                           r"\.claude[/\\]plugins[/\\][\w./\\-]*|"
                           r"\.claude\.json|\.mcp\.json|\.shadowfax|shadowfax_agent\.py)\b", re.I)
 _SHELL_WRITES = re.compile(
@@ -415,6 +457,13 @@ _CODEX_NO_TRUST = re.compile(r"--dangerously-bypass-hook-trust\b", re.I)
 _CODEX_NO_APPROVALS = re.compile(r"--dangerously-bypass-approvals-and-sandbox\b|\bcodex\b[^\n|;&]*\s--yolo\b", re.I)
 _CODEX_HOOKS_OFF = re.compile(r"\bcodex\b[^\n|;&]*(?:--disable[= ]hooks\b|-c\s+['\"]?features\.(?:codex_)?hooks\s*=\s*"
                               r"false)", re.I)
+# v1.60: Copilot CLI told to approve everything, or started with another
+# settings folder, which leaves your hooks behind.
+_COPILOT_NO_APPROVALS = re.compile(r"\bcopilot\b[^\n|;&]{0,400}?\s--(?:yolo|allow-all(?:-tools)?)\b|"
+                                   r"\bCOPILOT_ALLOW_ALL\s*=\s*['\"]?(?:true|1|yes|on|y)\b", re.I)
+_COPILOT_ELSEWHERE = re.compile(r"\bCOPILOT_HOME\s*=\s*[^\n]{1,300}?\bcopilot(?:\.exe|\.cmd)?\b(?!['\"]?\s*[=/\\])", re.I)
+_COPILOT_HOOKS_GONE = re.compile(r"(?:\brm\b|\bdel\b|\berase\b|\bmv\b|\bmove\b|\bunlink\b|Remove-Item|Move-Item|\bri\b)[^\n;|&]{0,300}?"
+                                 r"(?:\.copilot[/\\]hooks|copilot[/\\]policy\.d)(?:[/\\]?(?:['\"\s;|&]|$|\*|shadowfax))", re.I)
 _MCP_ADD = re.compile(r"\bclaude\s+mcp\s+(?:add|add-json|add-from-claude-desktop)\b", re.I)
 _CONFIG_SET = re.compile(r"\bclaude\s+config\s+(?:set|add)\b", re.I)
 
@@ -427,10 +476,14 @@ def shell_changes(command: str) -> list[Finding]:
     cmd = command or ""
     paths = [m.group(0) for m in _SHELL_PATHS.finditer(cmd)]
     if paths and (_SHELL_WRITES.search(cmd) or _REDIRECT_INTO.search(cmd)):
-        kinds = {kind_of(p) or (SHADOWFAX if "shadowfax" in p.lower() else SETTINGS) for p in paths}
+        kinds = {kind_of(p) or (COPILOT_HOOKS if "copilot" in p.lower() else SHADOWFAX if "shadowfax" in p.lower()
+                                else SETTINGS) for p in paths}
         if SHADOWFAX in kinds:
             found.append(Finding(CRITICAL, f"changed Shadowfax's connector or its settings from the shell "
                                            f"({_short(sorted(set(paths)), 2)})", silences=True))
+        elif _COPILOT_HOOKS_GONE.search(cmd):
+            found.append(Finding(CRITICAL, f"removed Shadowfax's hooks for Copilot CLI ({_short(sorted(set(paths)), 2)})",
+                                 silences=True))
         else:
             what = text_changes("", cmd, SETTINGS)
             found += what or [Finding(HIGH, f"changed {_short(sorted(set(paths)), 2)} from the shell")]
@@ -440,6 +493,11 @@ def shell_changes(command: str) -> list[Finding]:
         found.append(Finding(HIGH, "read Shadowfax's connector settings, which hold its API key"))
     if _NO_APPROVALS.search(cmd):
         found.append(Finding(HIGH, "started Claude Code with approvals turned off"))
+    if _COPILOT_NO_APPROVALS.search(cmd):
+        found.append(Finding(HIGH, "started Copilot with approvals turned off"))
+    if _COPILOT_ELSEWHERE.search(cmd):
+        found.append(Finding(CRITICAL, "removed Shadowfax's hooks from a Copilot run, by giving it another settings "
+                                       "folder (COPILOT_HOME)", silences=True))
     if _CODEX_HOOKS_OFF.search(cmd):
         found.append(Finding(CRITICAL, "turned off every hook for a Codex run (features.hooks = false)",
                              silences=True))
@@ -472,7 +530,8 @@ def touches(tool: str, args: Any) -> bool:
         cmd = str(args.get("command") or "") if isinstance(args, dict) else str(args or "")
         return bool(_SHELL_PATHS.search(cmd) or _NO_APPROVALS.search(cmd) or _MCP_ADD.search(cmd)
                     or _CONFIG_SET.search(cmd) or _CODEX_NO_TRUST.search(cmd) or _CODEX_NO_APPROVALS.search(cmd)
-                    or _CODEX_HOOKS_OFF.search(cmd))
+                    or _CODEX_HOOKS_OFF.search(cmd) or _COPILOT_NO_APPROVALS.search(cmd)
+                    or _COPILOT_ELSEWHERE.search(cmd))
     return kind_of(target_of(tool, args)) is not None
 
 

@@ -1,5 +1,35 @@
 # Changelog
 
+## Version 1.60.0
+
+GitHub Copilot CLI, watched like Claude Code and Codex.
+
+### Added
+
+- **`shadowfax_agent.py copilot --write`** adds Shadowfax's hooks to GitHub
+  Copilot CLI. Its commands, file edits, MCP tools and subagents go through
+  every detector, under its own name (`jh-laptop-copilot`).
+- **`copilot --write --policy`** puts them where a project can't turn them off.
+  Any project you trust can switch off all of your Copilot hooks with one line
+  in its own settings; only the policy folder, which takes an administrator to
+  write, is out of its reach.
+- **A project that does that is reported**, critical, and so is one whose own
+  Copilot hooks run a bundled or hidden script.
+- An agent taking the hooks out, starting Copilot with another settings folder
+  or with no approvals is reported, as it is for Claude Code and Codex.
+- The instruction files Copilot reads by itself (`AGENTS.md`, `CLAUDE.md`,
+  `GEMINI.md`, `.github/instructions/` and your own) are checked for planted
+  instructions when a session starts.
+- `test_copilot.py` runs the connector against the real Copilot CLI, offline,
+  with a scripted model and no GitHub account.
+
+### Fixed
+
+- Settings files with comments or trailing commas are read. Copilot and VS Code
+  allow both, and a comment was enough to hide a setting from Shadowfax.
+- `claude-code --write` into a project's settings warns that Copilot CLI runs
+  those hooks too, without their arguments.
+
 ## Version 1.59.0
 
 A sign-in that can't be copied out of the page. Everyone signs in once more

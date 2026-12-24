@@ -518,6 +518,19 @@ client:
   true`, with hook script sizes); `watchers` knows them as `CODEX_HOOKS` and
   `CODEX_CONFIG` (TOML through `tomllib`), and `shell_changes` reads Codex's
   flags.
+- **Copilot CLI hooks** (v1.60). With PascalCase event names Copilot sends
+  Claude Code's fields, with its own names inside. `copilot_payloads` maps the
+  tools and arguments, splits MCP names by the configured servers (longest
+  first), and turns a subagent's `UserPromptSubmit` into the hand-off that
+  PreToolUse would be; `copilot_events` reads the exit code from the end of a
+  shell result. `copilot_hooks()` leaves PreToolUse out because Copilot denies
+  the tool when that hook fails. Yours are `exec` and `args`; the policy
+  folder's are `bash` or `powershell`, since `exec` is ignored there.
+  `run_hook(copilot=True)` is silent for your copy when the policy folder has
+  one (`--policy` marks that one). SessionStart sends the instruction files
+  from `copilot_instructions` as `memory_loaded` and a snapshot without what
+  Copilot doesn't read. `watchers.hook_commands` reads both hook shapes, and
+  `watchers.parse` JSON with comments.
 - **An MCP stdio proxy.** Relays newline-delimited JSON-RPC between client and
   server byte for byte, observing a copy. A request is observed before it is
   forwarded, so its response can never arrive first. `tools/list` results become

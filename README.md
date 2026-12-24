@@ -119,7 +119,7 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,759 API checks on SQLite and again on
+- **Tests:** every push runs 1,774 API checks on SQLite and again on
   PostgreSQL, 136 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
@@ -151,16 +151,17 @@ python demo.py --password <that password>     # replay the scripted attack
 from the [releases page](https://github.com/jh-infosec/Shadowfax/releases) and
 open it. Everything is inside, and it shows you your password the first time.
 
-**Watch your own Claude Code and Codex:**
+**Watch your own Claude Code, Codex and Copilot CLI:**
 
 ```bash
 python shadowfax_agent.py configure --url http://localhost:8000 --api-key <a key from Accounts>
 python shadowfax_agent.py claude-code --write ~/.claude/settings.json
 python shadowfax_agent.py codex --write     # then trust them: Codex Settings > Hooks
+python shadowfax_agent.py copilot --write
 ```
 
 [Getting started](docs/getting-started.md) has the other ways to run it, and
-[Connecting agents](docs/agents.md) covers Codex, MCP clients and Python agents.
+[Connecting agents](docs/agents.md) covers MCP clients and Python agents too.
 
 ## A look around
 
@@ -233,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.52 | Field test round 8: disguised commands, attacks over several calls, three ways to blind Shadowfax closed |
 | 1.53 | Field test round 9: Windows attacks read as well as Linux ones, MCP tools judged by what they do |
 | 1.54 | The frequency orb moves as it does on the GitHub profile, signals and all |
 | 1.55 | The sign-in as a machine, field test round 10, an alert when the policy is weakened |
@@ -241,6 +241,7 @@ recent versions:
 | 1.57 | The whole app in rendered 3D, a Content Security Policy, one broken feed no longer stops the rest |
 | 1.58 | One installer with everything in it, Forgot password, Start with Windows, a warning before unsaved changes are lost |
 | 1.59 | A sign-in split between the page and a cookie, so a script in the page can't copy it |
+| 1.60 | GitHub Copilot CLI watched, with hooks a project can't turn off |
 
 ## Licence
 
