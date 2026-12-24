@@ -1,5 +1,40 @@
 # Changelog
 
+## Version 1.57.0
+
+The whole app in the sign-in's look, and feeds that can't stop each other.
+
+### Fixed
+
+- **One broken threat feed no longer stops the others.** A feed with a bad
+  port in its address could be saved, and from then on every feed after it
+  went without updates, with nothing to say so. Each feed now refreshes on
+  its own, and one that fails says why.
+- A feed address with a port that isn't one, or a server name that can't
+  exist, is refused when it's added. Found by an outside review.
+
+### Added
+
+- **A Content Security Policy on the dashboard**: the page runs only its own
+  scripts and talks only to its own server, so a script that gets into it some
+  other way doesn't run. It can't be put in another site's frame either.
+- `scene/kit.py` and `scene/inside.py`, which render the new parts.
+
+### Changed
+
+- **The dashboard and the desktop app's connect window are built from rendered
+  3D parts**: deep steel frames, a girder along the top, keys that go down when
+  pressed, severities as lit glass, and a room behind it all.
+- Signals run inside the cables: light gets out through the joints and the
+  braid. They're about three times as fast.
+- The sidebar stays lit and in reach while a panel is open, and shows which one.
+  One click goes from one panel to the next.
+- Severities have one to four bars as well as a colour. Text and buttons are
+  larger, and menu items say what they're for.
+- A production build of the dashboard talks to the server it came from unless
+  `VITE_API_BASE` says otherwise. The dev server still uses port 8000.
+- The deployment guide says Shadowfax has to run as one process.
+
 ## Version 1.56.0
 
 The sign-in as a real room.

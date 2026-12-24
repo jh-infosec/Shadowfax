@@ -608,7 +608,8 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The orb moves as it does on the GitHub profile (`v1.54.0`).
 - [x] The sign-in as a machine, and field test round 10 (`v1.55.0`).
 - [x] The sign-in rendered in 3D, with the name in light (`v1.56.0`).
-- [ ] The rest of the dashboard and the desktop app in the same look.
+- [x] The dashboard and the connect window in the same look, a Content
+      Security Policy, and feeds that can't stop each other (`v1.57.0`).
 - [ ] GitHub Copilot CLI watched through its hooks, the way Codex is.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

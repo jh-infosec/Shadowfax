@@ -45,7 +45,7 @@ import ssl
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable, Iterable
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 CATEGORY = "threat_intel_match"
 FORMATS = ("text", "csv", "json")
@@ -380,6 +380,25 @@ def check_template(template: str, allow_private: bool = False) -> None:
         raise IntelError("feeds must be https:// so nobody on the network can change what they say")
     if not u.hostname or u.username or u.password:
         raise IntelError("give a plain https:// URL with a server name and no user name or password in it")
+    _host_and_port(u)
+
+
+def _host_and_port(u: SplitResult) -> tuple[str, int]:
+    """The server name and port of a feed's URL, or an IntelError that says
+    what's wrong with them (v1.57). Reading a bad port raises ValueError, and
+    so does looking up a name DNS can't hold."""
+    host = u.hostname or ""
+    try:
+        port = u.port
+    except ValueError:
+        port = 0
+    if port is not None and not 0 < port < 65536:
+        raise IntelError("the port in that URL isn't a number from 1 to 65535")
+    try:
+        host.encode("idna")
+    except UnicodeError:
+        raise IntelError("the server name in that URL isn't a valid one")
+    return host, port or (443 if u.scheme == "https" else 80)
 
 
 def _public_addresses(host: str, port: int) -> list[str]:
@@ -410,9 +429,11 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 def fetch(url: str, allow_private: bool = False, timeout: float = FETCH_TIMEOUT) -> bytes:
     """Download a feed. Raises IntelError with a plain reason. Never mentions the
     resolved URL, which may hold a key."""
-    u = urlsplit(url)
-    host = u.hostname or ""
-    port = u.port or (443 if u.scheme == "https" else 80)
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        raise IntelError("that isn't a URL")
+    host, port = _host_and_port(u)
     path = (u.path or "/") + (f"?{u.query}" if u.query else "")
     try:
         if allow_private:

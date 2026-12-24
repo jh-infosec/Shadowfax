@@ -9,7 +9,7 @@ pip install -r requirements-dev.txt
 python test_api.py
 ```
 
-That runs 1,733 checks against the API, with every resumed scan checked against
+That runs 1,739 checks against the API, with every resumed scan checked against
 a full one as it goes. To run the same checks on PostgreSQL, set
 `SHADOWFAX_DATABASE_URL` to an empty test database first. **The suite wipes the
 database it's pointed at**, so never point it at real data.
@@ -22,7 +22,7 @@ python demo.py --fast          # put some data on the dashboard first
 python test_dashboard.py
 ```
 
-There are 125 checks (and 9 more for a server in demo mode, run with
+There are 126 checks (and 9 more for a server in demo mode, run with
 `--public-demo`), covering things like the alert rows rendering with severity
 and ATT&CK technique, filters actually filtering, the kill chain being drawn, the
 ledger badge reading verified, the session token never appearing in a URL, and
@@ -162,10 +162,15 @@ materials and the lights) or `scene/name.py`, and render again:
 ```bash
 pip install bpy pillow numpy fonttools brotli   # in a venv of its own
 python scene/render.py --quick                  # rough, to judge a change by
-python scene/render.py                          # the real thing, about 15 minutes
+python scene/render.py                          # the real thing, about 45 minutes
+python scene/render.py kit                      # only the dashboard's parts
 ```
 
 Every layer shares the same lights, so change a light and render them all.
+The dashboard's frames, keys, lamps and the wall behind them are
+`scene/kit.py`, put to size by `frontend/src/machine.css`; the light inside
+the cables is `scene/inside.py`. The connect window has copies of the ones it
+uses in `desktop/scene/`, so copy those over too.
 
 The frequency core (on the sign-in screen, while the console connects, in
 the sidebar and behind the desktop app's connect window) is `core.js`, a

@@ -9,9 +9,16 @@
     <link rel="stylesheet" href="connect.css" />
   </head>
   <body>
-    <!-- v1.42: the frequency core, humming behind the form. -->
-    <canvas id="core-still" class="core" aria-hidden="true"></canvas>
-    <canvas id="core" class="core" aria-hidden="true"></canvas>
+    <!-- v1.57: the dashboard's machine beside the name: its pictures, and the
+         live core (v1.42) between the ring and its glass. -->
+    <div class="machine" aria-hidden="true">
+      <img class="cables" src="scene/cables-side.webp" alt="" />
+      <img class="ring-pic" src="scene/ring-small.webp" alt="" />
+      <canvas id="core-still" class="core"></canvas>
+      <canvas id="core" class="core"></canvas>
+      <img class="dome" src="scene/dome-small.webp" alt="" />
+      <span id="core-spot"></span>
+    </div>
     <main>
       <div class="brand">
         <div class="radar"><div class="ring"></div><div class="sweep"></div><div class="dot"></div></div>
@@ -21,6 +28,7 @@
         </div>
       </div>
 
+      <div class="panel">
       <p class="tagline">Watches what your AI agents do, and tells you when one goes wrong.</p>
       <h1>Connect to your Shadowfax</h1>
       <form id="form" autocomplete="off">
@@ -44,6 +52,7 @@
         <h2>Recent</h2>
         <ul id="recent"></ul>
       </section>
+      </div>
     </main>
     <script src="core.js"></script>
     <script src="connect.js"></script>

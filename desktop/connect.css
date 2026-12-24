@@ -98,8 +98,45 @@ li { display: flex; gap: 6px; margin-bottom: 6px; }
 .forget { background: transparent; color: var(--muted); border-color: var(--line); padding: 10px 12px; box-shadow: none; }
 .warning button, .forget { font-family: "Sora", "Segoe UI", sans-serif; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .forget:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); background: #2b1926; }
-/* v1.42: the frequency core, large and cropped at the top right, behind the
-   form, its cables running off the window's edges. */
-.core { position: fixed; top: -190px; right: -250px; width: 560px; height: 560px;
-  opacity: 0.4; pointer-events: none; z-index: 0; }
-main { position: relative; z-index: 1; }
+/* ---------------------------------------------------------------------------
+   v1.57: the dashboard's look (frontend/src/machine.css, the parts rendered by
+   scene/kit.py): the wall behind, the name cut from steel, the machine beside
+   it, the form in a steel frame, fields as slots and buttons as keys.
+   --------------------------------------------------------------------------- */
+body { background: linear-gradient(rgba(4, 9, 11, 0.45), rgba(4, 9, 11, 0.62)), url("scene/room.webp") center / cover no-repeat fixed, #040606; }
+main { position: relative; z-index: 1; padding: 0 16px 16px; }
+.machine { position: absolute; z-index: 0; top: -36px; right: -34px; width: 256px; height: 220px; overflow: hidden; --r: 66px; }
+.machine > img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; user-select: none; }
+.cables { width: calc(4 * var(--r)); } .ring-pic { width: calc(2.24 * var(--r)); } .machine .dome { width: calc(1.6 * var(--r)); z-index: 2; }
+.core { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+#core-spot { position: absolute; left: 50%; top: 50%; width: calc(var(--r) / 0.42); height: calc(var(--r) / 0.42); transform: translate(-50%, -50%); }
+
+.brand { position: relative; height: 146px; margin: 0; }
+.brand > div:last-child { position: absolute; left: 0; top: 32px; width: 324px; height: 72px; background: url("scene/kit-sign.webp") center / 100% 100% no-repeat; }
+.name { position: absolute; inset: 0; opacity: 0; font-size: 1px; }
+.sub { position: absolute; left: 78px; top: 78px; color: #b5c6c7; text-shadow: 0 1px 3px #000; }
+.radar { position: absolute; z-index: 1; left: -6px; top: 28px; width: 78px; height: 78px; border-radius: 50%; background: url("scene/ring-small.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.75)); }
+.radar::before { inset: 18px; background: radial-gradient(circle, #06201b, #020606 72%); border-color: rgba(70, 220, 185, 0.5); }
+.radar .ring { inset: 27px; } .radar .sweep { inset: 18px; } .radar .dot { left: 50%; top: 50%; margin: -2.5px 0 0 -2.5px; background: #d8fff4; }
+
+.panel { border: 16px solid transparent; border-image: url("scene/kit-frame.webp") 260 / 46px / 13px stretch; border-radius: 8px; padding: 16px 18px 20px; margin: 0 8px;
+  background: linear-gradient(112deg, rgba(170, 225, 225, 0.09) 0, rgba(170, 225, 225, 0.03) 20%, transparent 20.3%), rgba(5, 11, 13, 0.965); background-clip: border-box; background-origin: border-box; }
+.tagline { margin: 0 0 14px; color: #b9c7c8; }
+h1 { margin: 0 0 16px; font-size: 23px; color: transparent; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 7px rgba(56, 196, 172, 0.55));
+  background-image: repeating-linear-gradient(180deg, rgba(3, 28, 28, 0) 0 2px, rgba(3, 28, 28, 0.24) 2px 3px), linear-gradient(180deg, #7fecd6 12%, #c9fbf0 52%, #f4fffc 88%); }
+h2 { margin: 22px 0 10px; } label { color: #b5c6c7; }
+.row { gap: 18px; align-items: center; }
+input { height: 42px; padding: 0 16px; color: #dff5ef; border: 0 solid transparent; border-radius: 7px; background: #04080a; border-image: url("scene/kit-slot.webp") 24 / 11px stretch; box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a; }
+input:focus { box-shadow: inset 0 5px 12px #000, inset 0 0 0 5px rgba(56, 196, 172, 0.38), 0 0 16px rgba(56, 196, 172, 0.22); }
+button, .server, .forget, .warning button { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; line-height: 1; background: none; box-shadow: none; border: 0 solid transparent; border-radius: 6px;
+  border-image: url("scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; color: #c4fbee; text-shadow: 0 1px 2px #000; transition: color 0.14s, text-shadow 0.14s; }
+#connect { color: #f4fffc; }
+button:hover:not(:disabled), .server:hover:not(:disabled), .warning button:hover:not(:disabled) { background: none; color: #a8ffe9; text-shadow: 0 0 5px rgba(80, 255, 208, 0.95), 0 0 14px rgba(56, 226, 184, 0.85), 0 0 26px rgba(40, 200, 164, 0.6); }
+.forget:hover:not(:disabled) { background: none; color: #ffc4c0; text-shadow: 0 0 5px rgba(255, 90, 90, 0.95), 0 0 16px rgba(255, 60, 60, 0.8); }
+button:active:not(:disabled), .server:active:not(:disabled) { padding-top: 7px; border-image-source: url("scene/kit-dkeyin.webp"); }
+li { gap: 18px; margin-bottom: 16px; } .server { height: 36px; justify-content: flex-start; display: block; line-height: 36px; } .server:active:not(:disabled) { padding-top: 3px; } .forget { height: 36px; padding: 0 14px; font-size: 16px; }
+.hint { color: #a6b4b6; margin-top: 14px; }
+.status, .warning { background: #070d0f; } .warning button { margin-bottom: 8px; }
+.machine { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); }
+li, .row { padding: 0 4px; }
+html, body { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2a5a50 transparent; }

@@ -4839,6 +4839,44 @@ for _tpl in ["https://x.example/{env:SHADOWFAX_DATABASE_PASSWORD}", "http://x.ex
         _bad39.append(str(_e))
 check("feed URLs that are plain http, carry a password, or reach for other variables are refused",
       len(_bad39) == 5 and "SHADOWFAX_INTEL_something" in _bad39[0])
+# v1.57 (found by an outside review): a port that isn't one, or a name DNS
+# can't hold, used to be saved and then break the refresh.
+_odd157 = ["https://x.example:abc/f", "https://x.example:99999/f", "https://x.example:0/f", "https://x.example:-1/f",
+           "https://a..b/f", f"https://{'a' * 70}.example/f"]
+_say157 = []
+for _u157 in _odd157:
+    for _do157 in (_in.check_template, _in.fetch):
+        try:
+            _do157(_u157)
+        except _in.IntelError as _e:
+            _say157.append(str(_e))
+_in.check_template("https://x.example:8443/f")
+check("a feed URL with a port or a server name that can't be real is refused when it's added, and a saved one gives a "
+      "plain reason when it's fetched; an ordinary port is fine",
+      len(_say157) == 12 and sum("1 to 65535" in s for s in _say157) == 8
+      and sum("server name" in s for s in _say157) == 4)
+_seen157, _real157 = [], (app_module._intel_due, app_module._intel_refresh)
+
+
+def _refresh157(feed_id):
+    _seen157.append(feed_id)
+    if feed_id == -1:
+        raise ValueError("a feed that breaks in a way nobody planned for")
+
+
+class _Twice157:
+    n = 0
+
+    def wait(self, _seconds):
+        self.n += 1
+        return self.n > 2
+
+
+app_module._intel_due, app_module._intel_refresh = (lambda now: [-1, -2, -3]), _refresh157
+app_module._intel_loop(_Twice157())
+app_module._intel_due, app_module._intel_refresh = _real157
+check("a feed that breaks doesn't stop the ones after it from refreshing, on this pass or the next",
+      _seen157 == [-1, -2, -3] * 2)
 try:
     _in.resolve_url("https://x.example/{env:SHADOWFAX_INTEL_MISSING}", {})
     _miss39 = ""
@@ -9238,7 +9276,7 @@ check("it hums beside the sign-in, while the console connects, and in the sideba
       "new alert and nothing else does",
       '<Core className="login-core" anchor={spot} interactive' in _login135
       and '<Core className="splash-core"' in _appsrc134
-      and '<Core className="nav-core" art={small} calm' in _side135 and "pulse={pulse}" in _side135
+      and '<Core className="nav-core" calm world art={side.lit}' in _side135 and "pulse={pulse}" in _side135
       and "alertCounts={stats ? stats.alert_counts" in _appsrc134
       and "handle.current.pulse(pulse.level)" in _comp135 and 'aria-hidden="true"' in _comp135
       and "opts.calm ? 3 : 6" in _gf135 and "stop.pulse = function (level)" in _gf135
@@ -9284,16 +9322,17 @@ check("yours to stir: the orb's rows lift toward the pointer and a click sends a
       and "canvas.dataset.pings" in _gf135 and "removeEventListener" in _gf135
       and "new ResizeObserver(size)" in _gf135 and "watcher.disconnect()" in _gf135)
 _scene156 = _root131 / "frontend/src/scene"
-_pics156 = {"wall", "cables", "ring", "dome", "terminal", "panel", "plate", "switch-on", "switch-off", "name"}
+_pics156 = {"wall", "cables", "ring", "dome", "terminal", "panel", "plate", "switch-on", "switch-off", "name", "inside"}
+_kit157 = {"kit-" + k for k in ("frame", "beam", "plate", "strip", "slot", "key", "dkey", "dkeyin", "seat", "sign", "lampc", "lamph",
+                                "lampm", "lampl", "lampi", "drop", "droplit")}
 _css156 = (_root131 / "frontend/src/styles.css").read_text(encoding="utf-8")
 _light156 = _css156.split("/* The words are projected")[1].split(".login-lede")[0]
-check("v1.56: the sign-in is a rendered room: every picture it shows ships with it, about a megabyte in all, the "
+check("v1.56: the sign-in is a rendered room: every picture it shows ships with it, under two megabytes with the dashboard's, the "
       "sidebar has small ones of its own, and the script that renders them makes each one",
       all(f'from "../scene/{n}.webp"' in _login135 and (_scene156 / f"{n}.webp").read_bytes()[8:12] == b"WEBP"
           for n in _pics156)
-      and {p.stem for p in _scene156.glob("*.webp")} == _pics156 | {"ring-small", "dome-small"}
-      and sum(p.stat().st_size for p in _scene156.glob("*.webp")) < 1_100_000
-      and "art={small}" in _side135
+      and {p.stem for p in _scene156.glob("*.webp")} == _pics156 | {"ring-small", "dome-small", "cables-side", "inside-side", "room"} | _kit157
+      and sum(p.stat().st_size for p in _scene156.glob("*.webp")) < 1_900_000
       and all(f'"{n}.webp"' in "".join((_root131 / "scene" / f).read_text(encoding="utf-8") for f in ("pack.py",))
               or n == "name" for n in _pics156)
       and "scene/name.webp" in (_root131 / "scene/name.py").read_text(encoding="utf-8"))
@@ -9303,6 +9342,38 @@ check("the pictures sit where the core does and move with the pointer, the core 
       and all(f".sc-{n} {{ --deep:" in _css156 for n in ("wall", "cables", "ring", "dome", "terminal"))
       and "function real()" in _gf135 and "background: var(--name)" in _light156 and "transform" not in _light156
       and '"--name": `url(${nameArt})`' in _login135)
+_mach157 = (_root131 / "frontend/src/machine.css").read_text(encoding="utf-8")
+check("v1.57: the dashboard is built from rendered parts, each one there and used, loaded after the plain styles; the "
+      "keys go down when pressed, and what's under the pointer never moves when less motion is asked for",
+      all(f'url("./scene/{k}.webp")' in _mach157 for k in _kit157 - {"kit-key"})
+      and 'import "./styles.css";\nimport "./machine.css";' in (_root131 / "frontend/src/main.jsx").read_text(encoding="utf-8")
+      and "kit-dkeyin.webp" in _mach157 and "prefers-reduced-motion" in _mach157
+      and "prefers-reduced-motion" in (_root131 / "frontend/src/components/Room.jsx").read_text(encoding="utf-8")
+      and "backdrop-filter" not in _mach157)
+check("the sidebar shows which panel is open, one panel at a time, and stays in reach",
+      _side135.count("active={view === ") == 11 and "const closeViews = () =>" in _appsrc134
+      and ".drawer-overlay, .ap-overlay { background: rgba(1, 4, 5, 0.66); z-index: 50; left: calc(var(--nav-w)" in _mach157)
+_dcss157 = (_root131 / "desktop/connect.css").read_text(encoding="utf-8") + (_root131 / "desktop/connect.html").read_text(
+    encoding="utf-8") + (_root131 / "desktop/connect.js").read_text(encoding="utf-8")
+_dfiles157 = json.loads((_root131 / "desktop/package.json").read_text(encoding="utf-8"))["build"]["files"]
+_dpics157 = set(re.findall(r'scene/([\w-]+\.webp)', _dcss157))
+check("the connect window's pictures are in the installer, all of them and no others, the same as the dashboard's",
+      len(_dpics157) == 10 and {f"scene/{f}" for f in _dpics157} == {f for f in _dfiles157 if f.startswith("scene/")}
+      and all((_root131 / "desktop/scene" / f).read_bytes() == (_scene156 / f).read_bytes() for f in _dpics157 - {"room.webp"}))
+_csp157 = app_module.DASHBOARD_HEADERS["Content-Security-Policy"]
+_dist157 = __import__("pathlib").Path(_tempfile.mkdtemp())
+(_dist157 / "index.html").write_text("<!doctype html><title>x</title>")
+_mini157 = __import__("fastapi").FastAPI()
+_mini157.mount("/", app_module._DashboardFiles(directory=str(_dist157), html=True))
+_page157 = TestClient(_mini157).get("/")
+check("the dashboard's page runs only its own scripts, talks only to its own server and can't be framed; the API's "
+      "own answers and /docs are left alone",
+      all(k in _csp157 for k in ("default-src 'none'", "script-src 'self';", "style-src 'self';", "connect-src 'self';",
+                                 "base-uri 'none'", "frame-ancestors 'none'"))
+      and "unsafe" not in _csp157 and "*" not in _csp157
+      and _page157.status_code == 200 and _page157.headers.get("content-security-policy") == _csp157
+      and _page157.headers.get("x-content-type-options") == "nosniff"
+      and "content-security-policy" not in client.get("/healthz").headers)
 _html135 = (_root131 / "desktop/connect.html").read_text(encoding="utf-8")
 _pkg135 = json.loads((_root131 / "desktop/package.json").read_text(encoding="utf-8"))
 check("the desktop app's connect window loads it as its own file, so its locked-down page (scripts from itself "
@@ -9321,7 +9392,7 @@ check("on the sign-in the canvas is the whole screen, the core anchored where it
       and ".login-core { position: absolute; inset: 0; width: 100%; height: 100%;" in _css142
       and ":where(.core-box) { display: block; position: relative; }" in _css142
       and "far() - R" in _gf135 and "api." not in _login135.split("const TERMINAL")[1].split("];")[0]
-      and 'role="switch" aria-checked={on}' in _login135 and "world hold={!motion}" in _login135
+      and 'role="switch" aria-checked={on}' in _login135 and "world art={LIT} hold={!motion}" in _login135
       and "stop.hold = function" in _gf135 and 'type={show ? "text" : "password"}' in _login135
       and '<h1 className="login-title"><span>Shadow</span><span className="hl">fax</span></h1>' in _login135)
 

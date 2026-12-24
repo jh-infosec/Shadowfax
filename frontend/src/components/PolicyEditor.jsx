@@ -30,7 +30,7 @@ export default function PolicyEditor({ policy, onSave, onClose }) {
   };
 
   return (
-    <div className="policy-modal-overlay" onClick={onClose}>
+    <div className="policy-modal-overlay beside" onClick={onClose}>
       <div className="policy-modal" onClick={(e) => e.stopPropagation()}>
         <div className="policy-modal-head">
           <div className="policy-modal-title">Edit policy</div>

@@ -9,7 +9,9 @@
 // form, so it isn't one to touch.
 const coreCanvas = document.getElementById("core");
 if (coreCanvas && window.ShadowfaxCore) {
-  window.ShadowfaxCore.start(coreCanvas, { speed: 0.8, cables: 18, stars: 20, fps: 24,
+  window.ShadowfaxCore.start(coreCanvas, { speed: 0.8, stars: 0, fps: 24, calm: true, world: true,
+                                          art: { inside: "scene/inside-side.webp", see: [-2, -2, 4] },
+                                          anchor: document.getElementById("core-spot"),
                                           under: document.getElementById("core-still") });
 }
 

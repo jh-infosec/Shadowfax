@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
 import Core from "./Core.jsx";
-import small from "../scene/small.js";
+import side from "../scene/side.js";
 
 const LEVELS = ["critical", "high", "medium", "low", "info"];
 
@@ -25,9 +25,9 @@ function useAlertPulse(counts) {
 // can go, in two sections, and nothing else. The filters moved above the
 // table, beside what they filter.
 
-function NavItem({ icon, label, onClick, active, count, primary, className }) {
+function NavItem({ icon, label, hint, onClick, active, count, primary, className }) {
   return (
-    <button className={`nav-item${active ? " active" : ""}${primary ? " primary" : ""}${className ? ` ${className}` : ""}`} onClick={onClick}
+    <button className={`nav-item${active ? " active" : ""}${primary ? " primary" : ""}${className ? ` ${className}` : ""}`} onClick={onClick} title={hint}
             aria-current={active ? "page" : undefined}>
       <Icon name={icon} />
       <span className="nav-label">{label}</span>
@@ -38,29 +38,38 @@ function NavItem({ icon, label, onClick, active, count, primary, className }) {
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount, version, alertCounts }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts }) {
   const pulse = useAlertPulse(alertCounts);
+  const machine = useRef(null);
   return (
     <nav className="sidebar nav" aria-label="Shadowfax">
       <div className="nav-section">
         <div className="nav-heading">Investigate</div>
-        <NavItem icon="alerts" label="Alerts" active count={alertCount} onClick={() => window.scrollTo(0, 0)} />
-        <NavItem icon="digest" label="Triage digest" onClick={onOpenDigest} />
-        <NavItem icon="incidents" label="Incidents" onClick={onOpenIncidents} />
-        <NavItem icon="map" label="Agent map" className="agent-map-btn" onClick={onOpenAgentMap} />
-        <NavItem icon="subjects" label="Subjects" onClick={onOpenSubjects} />
-        <NavItem icon="inventory" label="AI inventory" className="inventory-btn" onClick={onOpenInventory} />
-        <NavItem icon="intel" label="Threat intel" onClick={onOpenIntel} />
+        <NavItem icon="alerts" label="Alerts" hint="Everything the detectors raised" active={view === "alerts"} count={alertCount} onClick={onOpenAlerts} />
+        <NavItem icon="digest" active={view === "digest"} hint="What to look at first, in order" label="Triage digest" onClick={onOpenDigest} />
+        <NavItem icon="incidents" active={view === "incidents"} hint="Alerts that belong together, as one story each" label="Incidents" onClick={onOpenIncidents} />
+        <NavItem icon="map" active={view === "map"} hint="Which agents handed work to which" label="Agent map" className="agent-map-btn" onClick={onOpenAgentMap} />
+        <NavItem icon="subjects" active={view === "subjects"} hint="What other tools have reported findings about" label="Subjects" onClick={onOpenSubjects} />
+        <NavItem icon="inventory" active={view === "inventory"} hint="The AI agents and apps on each computer" label="AI inventory" className="inventory-btn" onClick={onOpenInventory} />
+        <NavItem icon="intel" active={view === "intel"} hint="Lists of known-bad addresses to check against" label="Threat intel" onClick={onOpenIntel} />
       </div>
       <div className="nav-section">
         <div className="nav-heading">Manage</div>
-        <NavItem icon="muted" label="Muted alerts" count={mutedCount} onClick={onOpenMuted} />
-        {canEditPolicy && <NavItem icon="policy" label="Edit policy" onClick={onOpenPolicy} />}
-        {canEditPolicy && canSeeLockouts && <NavItem icon="door" label="Front door" onClick={onOpenLockouts} />}
-        {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" label="Accounts" onClick={onOpenAccounts} />}
+        <NavItem icon="muted" active={view === "muted"} hint="Rules that hide false alarms, and when they end" label="Muted alerts" count={mutedCount} onClick={onOpenMuted} />
+        {canEditPolicy && <NavItem icon="policy" active={view === "policy"} hint="What each agent is allowed to do" label="Edit policy" onClick={onOpenPolicy} />}
+        {canEditPolicy && canSeeLockouts && <NavItem icon="door" active={view === "door"} hint="Failed sign-ins, and who is locked out" label="Front door" onClick={onOpenLockouts} />}
+        {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" active={view === "accounts"} hint="People, roles and API keys" label="Accounts" onClick={onOpenAccounts} />}
       </div>
       <div className="nav-world" title="Agent traffic runs green along the cables; a warm packet and a wave through the orb is a new alert">
-        <Core className="nav-core" art={small} calm cables={12} reach={0.55} stars={0} fps={20} pulse={pulse} interactive />
+        {/* v1.57: the sign-in's machine, bolted to the panel: its pictures, and
+            the live core between the ring and its glass. */}
+        <div className="nav-machine">
+          <img className="nm-cables" src={side.cables} alt="" />
+          <img className="nm-ring" src={side.ring} alt="" />
+          <Core className="nav-core" calm world art={side.lit} anchor={machine} fps={20} pulse={pulse} interactive />
+          <img className="nm-dome" src={side.dome} alt="" />
+          <span className="nm-spot" ref={machine} />
+        </div>
       </div>
       <div className="nav-foot">
         <span className="nav-foot-dot" />

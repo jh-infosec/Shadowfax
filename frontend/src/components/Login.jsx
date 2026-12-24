@@ -11,12 +11,14 @@ import terminalArt from "../scene/terminal.webp";
 import panelArt from "../scene/panel.webp";
 import plateArt from "../scene/plate.webp";
 import nameArt from "../scene/name.webp";
+import inside from "../scene/inside.webp";
 import switchOn from "../scene/switch-on.webp";
 import switchOff from "../scene/switch-off.webp";
 
 // Set round the core's rim, and the lines in the panel beside it: what it
 // does, never anything from this server (nobody has signed in yet).
 const LABELS = ["AGENTS WATCHED", "LEDGER VERIFIED"];
+const LIT = { inside };
 const TERMINAL = [
   ["dim", "$ shadowfax watch --all"],
   ["", "policy   deterministic, 60+ detectors"],
@@ -149,7 +151,7 @@ export default function Login({ onAuthenticated }) {
         <img className="sc-wall" src={wall} alt="" />
         <img className="sc-cables" src={cables} alt="" />
         <img className="sc-ring" src={ring} alt="" />
-        <Core className="login-core" anchor={spot} interactive labels={LABELS} world hold={!motion} onPlace={place} onFrame={sway} />
+        <Core className="login-core" anchor={spot} interactive labels={LABELS} world art={LIT} hold={!motion} onPlace={place} onFrame={sway} />
         <img className="sc-dome" src={dome} alt="" />
         <img className="sc-terminal" src={terminalArt} alt="" />
         <div className="login-terminal" aria-hidden="true">

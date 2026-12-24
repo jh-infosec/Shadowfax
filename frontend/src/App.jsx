@@ -25,6 +25,7 @@ import NotesModal from "./components/NotesModal.jsx";
 import NLSearch from "./components/NLSearch.jsx";
 import Login from "./components/Login.jsx";
 import Core from "./components/Core.jsx";
+import Room from "./components/Room.jsx";
 import small from "./scene/small.js";
 import { SEVERITIES, ACTOR_TYPES } from "./constants.js";
 import * as api from "./api.js";
@@ -373,7 +374,25 @@ export default function App() {
     refresh();
   };
 
+  // v1.57: the sidebar stays in reach while a panel is open, so going from one
+  // to the next is one click. One panel at a time; Alerts closes them all.
+  const closeViews = () => {
+    [setIncidentsOpen, setDigestOpen, setSubjectsOpen, setInventoryOpen, setAgentMapOpen, setIntelOpen, setMuteOpen,
+     setLockoutsOpen, setAccountsOpen].forEach((set) => set(false));
+    setPanelAlertId(null);
+    setSelectedActorId(null);
+    setPolicyOpen(false);
+  };
+  const view = (policyOpen && "policy") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
+    || (subjectsOpen && "subjects") || (inventoryOpen && "inventory") || (agentMapOpen && "map") || (lockoutsOpen && "door")
+    || (digestOpen && "digest") || (incidentsOpen && "incidents") || "alerts";
+  const show = (name, set) => () => {
+    closeViews();
+    if (view !== name) set(true);
+  };
+
   const handleOpenPolicy = async () => {
+    closeViews();
     const current = await api.getPolicy();
     setPolicy(current);
     setPolicyOpen(true);
@@ -471,6 +490,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Room />
       <TopBar
         stats={stats}
         connected={connected}
@@ -499,16 +519,18 @@ export default function App() {
           alertCounts={stats ? stats.alert_counts : null}
           onOpenPolicy={handleOpenPolicy}
           canEditPolicy={canAnalyst}
-          onOpenIncidents={() => setIncidentsOpen(true)}
-          onOpenDigest={() => setDigestOpen(true)}
-          onOpenSubjects={() => setSubjectsOpen(true)}
-          onOpenInventory={() => setInventoryOpen(true)}
-          onOpenAgentMap={() => setAgentMapOpen(true)}
-          onOpenIntel={() => setIntelOpen(true)}
-          onOpenMuted={() => { setMuteDraft(null); setMuteOpen(true); }}
+          view={view}
+          onOpenAlerts={closeViews}
+          onOpenIncidents={show("incidents", setIncidentsOpen)}
+          onOpenDigest={show("digest", setDigestOpen)}
+          onOpenSubjects={show("subjects", setSubjectsOpen)}
+          onOpenInventory={show("inventory", setInventoryOpen)}
+          onOpenAgentMap={show("map", setAgentMapOpen)}
+          onOpenIntel={show("intel", setIntelOpen)}
+          onOpenMuted={() => { setMuteDraft(null); show("muted", setMuteOpen)(); }}
           mutedCount={stats ? stats.muted_count : 0}
-          onOpenLockouts={() => setLockoutsOpen(true)}
-          onOpenAccounts={() => setAccountsOpen(true)}
+          onOpenLockouts={show("door", setLockoutsOpen)}
+          onOpenAccounts={show("accounts", setAccountsOpen)}
           canSeeLockouts={canAdmin}
         />
         <main className="main">
@@ -554,7 +576,7 @@ export default function App() {
                   {newAgents.length > 3 && ` and ${newAgents.length - 3} more`}
                 </span>
               )}</span>
-            <span className="tt-hint">Click a row to open the alert · click an agent to open the agent</span>
+            <span className="tt-hint">Click a row for the full story</span>
           </div>
           <div className="table-wrap">
             <AlertTable

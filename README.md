@@ -119,8 +119,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,733 API checks on SQLite and again on
-  PostgreSQL, 125 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,739 API checks on SQLite and again on
+  PostgreSQL, 126 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.49 | Codex watched through its own hooks: its commands, each file of its patches, its settings |
 | 1.50 | What the first real Codex session showed: its hook limits, its settings page, new agents named |
 | 1.51 | A new typeface across the dashboard and the desktop app: Sora |
 | 1.52 | Field test round 8: disguised commands, attacks over several calls, three ways to blind Shadowfax closed |
@@ -242,6 +241,7 @@ recent versions:
 | 1.54 | The frequency orb moves as it does on the GitHub profile, signals and all |
 | 1.55 | The sign-in as a machine, field test round 10, an alert when the policy is weakened |
 | 1.56 | The sign-in rendered in 3D: worn steel, real glass, cables that screw in, the name in light |
+| 1.57 | The whole app in rendered 3D, a Content Security Policy, one broken feed no longer stops the rest |
 
 ## Licence
 

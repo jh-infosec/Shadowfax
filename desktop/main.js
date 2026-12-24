@@ -90,7 +90,7 @@ function openConnect(message, warnFor) {
     if (message) connectWin.webContents.send("connect:message", String(message));
   } else {
     connectWin = new BrowserWindow({
-      width: 560, height: 580, resizable: false, show: false, title: "Shadowfax",
+      width: 560, height: 640, resizable: false, show: false, title: "Shadowfax",
       backgroundColor: "#040606", icon: ICON, autoHideMenuBar: true,
       webPreferences: { ...BASE_PREFS, preload: path.join(__dirname, "connect-preload.js") },
     });

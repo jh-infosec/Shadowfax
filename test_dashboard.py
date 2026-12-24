@@ -119,6 +119,7 @@ def run(url: str, headed: bool) -> int:
 
         try:
             _run_checks(page, url, requested)
+            _run_injection_check(browser, url)
             _run_reset_checks(browser, url)
             _run_two_factor_checks(browser, url)
             _run_rotation_checks(browser, url)
@@ -1302,6 +1303,26 @@ def _role_of(url: str, username: str) -> str | None:
     admin = _api(url, "POST", "/auth/login", {"username": USERNAME, "password": PASSWORD})["token"]
     return next((u["role"] for u in _api(url, "GET", "/users", None, admin)
                  if u["username"] == username), None)
+
+
+def _run_injection_check(browser, url: str) -> None:
+    """v1.57: the page's Content Security Policy. A script written into the
+    page, as an injected one would be, must not run. The same thing with the
+    policy off is what shows the test can tell."""
+    got_in = []
+    for bypass in (False, True):
+        context = browser.new_context(bypass_csp=bypass)
+        page = context.new_page()
+        page.goto(url)
+        page.wait_for_selector(".login-card")
+        got_in.append(page.evaluate("""() => {
+            const s = document.createElement("script"); s.textContent = "window.__ran = 1"; document.body.append(s);
+            const i = document.createElement("img"); i.setAttribute("onerror", "window.__ran = (window.__ran || 0) + 2");
+            document.body.append(i); i.src = "/nothing-here.png";
+            return new Promise((r) => setTimeout(() => r(window.__ran || 0), 700)); }"""))
+        context.close()
+    check("a script written into the page doesn't run, nor one in a picture's error handler (both do with the policy off)",
+          got_in == [0, 3], str(got_in))
 
 
 def _run_reset_checks(browser, url: str) -> None:

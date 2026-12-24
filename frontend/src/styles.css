@@ -1667,7 +1667,7 @@ body {
 .login-scene > img { position: absolute; max-width: none; pointer-events: none; user-select: none;
   transform: translate3d(calc(var(--mx) * var(--deep) * 1px), calc(var(--my) * var(--deep) * 1px), 0); }
 .sc-wall { --deep: 9; left: calc(var(--cx) - 7.4 * var(--r)); top: calc(var(--cy) - 2.7 * var(--r)); width: calc(11.6 * var(--r)); }
-.sc-cables { --deep: 3; left: calc(var(--cx) - 7.4 * var(--r)); top: calc(var(--cy) - 2.7 * var(--r)); width: calc(11.6 * var(--r)); }
+.sc-cables { --deep: 0; left: calc(var(--cx) - 7.4 * var(--r)); top: calc(var(--cy) - 2.7 * var(--r)); width: calc(11.6 * var(--r)); }
 .sc-ring { --deep: 0; left: calc(var(--cx) - 1.12 * var(--r)); top: calc(var(--cy) - 1.12 * var(--r)); width: calc(2.24 * var(--r)); }
 .sc-dome { --deep: -9; left: calc(var(--cx) - 0.8 * var(--r)); top: calc(var(--cy) - 0.8 * var(--r)); width: calc(1.6 * var(--r)); }
 .sc-terminal { --deep: -5; left: calc(var(--cx) - 1 * var(--r)); top: calc(var(--cy) + 0.92 * var(--r)); width: calc(2 * var(--r)); }

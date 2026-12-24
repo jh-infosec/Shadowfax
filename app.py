@@ -79,7 +79,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.56.0"
+VERSION = "1.57.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -3141,10 +3141,23 @@ def _silence_loop(stop: threading.Event) -> None:
 def _intel_loop(stop: threading.Event) -> None:
     while not stop.wait(60):
         try:
-            for feed_id in _intel_due(_naive_utc_now()):
-                _intel_refresh(feed_id)
+            due = _intel_due(_naive_utc_now())
         except Exception:   # one bad pass must not end refreshing for good
-            pass
+            continue
+        for feed_id in due:
+            # Each on its own (v1.57): one feed that breaks used to stop every
+            # feed after it, on every pass. Its status says so, and it waits
+            # its turn like the rest.
+            try:
+                _intel_refresh(feed_id)
+            except Exception as exc:
+                try:
+                    with db.get_conn() as conn:
+                        db.intel_feed_status(conn, feed_id, _intel_now(), None,
+                                             f"couldn't refresh the feed ({type(exc).__name__})", None)
+                        conn.commit()
+                except Exception:
+                    pass
 
 
 class IntelFeedRequest(BaseModel):
@@ -3380,6 +3393,22 @@ def intel_lookup(value: str = Query(..., min_length=1, max_length=2048),
 # which is the CORS allowlist's reason for existing.
 _DASHBOARD_DIST = Path(__file__).parent / "frontend" / "dist"
 
+# What the dashboard's page may load and run (v1.57): its own scripts, styles,
+# fonts and pictures, and this server. A script that gets into the page some
+# other way (written into the markup, or from another address) doesn't run,
+# and nothing can be sent anywhere else. Pictures may also be data: URLs, for
+# the two-factor QR code, which is drawn in the page. Only on the dashboard's
+# own files: /docs is FastAPI's page and loads its scripts from elsewhere.
+DASHBOARD_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+                               "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+                               "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+
+
 class _DashboardFiles(StaticFiles):
     """v1.35.1: the page itself is checked with the server every time it's
     opened, so an upgrade shows at once. Without this, browsers and the
@@ -3394,6 +3423,7 @@ class _DashboardFiles(StaticFiles):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         elif response.headers.get("content-type", "").startswith("text/html"):
             response.headers["Cache-Control"] = "no-cache"
+        response.headers.update(DASHBOARD_HEADERS)
         return response
 
 

@@ -79,12 +79,14 @@ async function main() {
     conn.require === "undefined" && conn.process === "undefined" && conn.node === "undefined"
     && conn.connectApi === "object" && conn.desktopApi === "undefined");
 
-  // v1.42: the frequency core behind the form moves. Two pictures of its canvas a
-  // moment apart must differ.
-  const coreFrame = () => connect.evaluate(() => {
-    const c = document.getElementById("core");
-    return c && window.ShadowfaxCore ? c.toDataURL() : "";
-  });
+  // v1.42: the frequency core moves. Two pictures of it a moment apart must
+  // differ (v1.57: taken from outside, since a canvas that shows a file's
+  // picture can't be read by the page), and every picture round it loads.
+  const coreFrame = async () => (await connect.locator("#core").screenshot()).toString("base64");
+  const pictures = await connect.evaluate(() =>
+    [...document.images].map((i) => i.complete && i.naturalWidth > 0));
+  check("the machine's pictures load inside the page's own security policy",
+    pictures.length === 3 && pictures.every(Boolean));
   const frame1 = await coreFrame();
   await connect.waitForTimeout(800);
   const frame2 = await coreFrame();

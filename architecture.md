@@ -1858,7 +1858,8 @@ The only file that calls `fetch`. Every backend interaction is a thin wrapper
 here, which is what makes the dashboard-talks-only-to-the-API rule
 enforceable by reading one file.
 
-Reads `VITE_API_BASE`, defaulting to `http://127.0.0.1:8000`.
+Reads `VITE_API_BASE`, defaulting to `http://127.0.0.1:8000` on the dev server
+and to the server the page came from in a build.
 
 #### src/App.jsx
 
@@ -1919,7 +1920,7 @@ profile's own keyframes, and `moveSignals` runs each signal from the cable
 the readouts and marks round it on the sign-in, and `hold` freezes it. Since
 v1.56 the sign-in and the sidebar show rendered pictures instead (see
 `scene/`) and `core.js` draws only what moves over them; the desktop app's
-connect window still uses the drawn machine. The same file is `desktop/core.js`. What doesn't move is drawn once onto a second
+connect window has copies of the ones it uses in `desktop/scene/`. The same file is `desktop/core.js`. What doesn't move is drawn once onto a second
 canvas behind (`under`), and each frame clears and draws only what moves, at
 most 30 times a second (20 in the sidebar), nothing while it's off screen or
 the window is hidden, and calmer, never frozen, with reduced motion asked for.
@@ -1935,7 +1936,19 @@ pointer (`onFrame` sets `--mx` and `--my`). `small.js` gives the sidebar's
 core its ring and glass. The pictures are made by `scene/render.py` with
 Blender: `model.py` is the model, its materials and lights, `layer.py` and
 `dome.py` render, `name.py` draws the name, `pack.py` writes the webp files.
+`inside.py` renders the light that gets out of the cables, and `kit.py` the
+dashboard's own parts (v1.57). `side.js` gives the sidebar the middle of the
+machine.
 None of that runs in the server or the build.
+
+#### src/machine.css + src/components/Room.jsx
+
+The dashboard's look since v1.57, loaded after `styles.css` and laid over it.
+Every panel, bar, key, field and lamp is a rendered picture stretched by
+`border-image`: corners as they are, sides to any length. A key's picture has
+its front edge and shadow below its face, so its outsets put the face exactly
+on the button's box and centred text stays centred. `Room.jsx` is the wall
+behind the panels, which shifts a little with the pointer.
 
 #### src/components/icons.jsx
 

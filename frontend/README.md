@@ -21,7 +21,8 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-`VITE_API_BASE` sets the backend URL, defaulting to `http://127.0.0.1:8000`.
+`VITE_API_BASE` sets the backend URL. The dev server defaults to
+`http://127.0.0.1:8000`, a build to the server it's opened from.
 Put it in `.env` here if the backend runs elsewhere.
 
 ## Layout

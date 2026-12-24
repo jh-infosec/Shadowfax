@@ -264,6 +264,10 @@ To check on it: `docker compose ps` shows each container's health, and
 
 - **It's one server.** If the server goes down, Shadowfax goes down with it.
   Backups (section 5) are how you recover.
+- **It runs as one process, and has to.** Live updates to the dashboard, the
+  limits on how fast agents can send, and the timers for feeds and silent
+  agents live in that process. Don't start it with several workers
+  (`uvicorn --workers`) or run several copies against one database.
 - **Two-factor secrets are stored readable** in the database, because they're
   needed to check codes. Keep the database, its volume and its backups private.
 - **It doesn't archive old events on its own.** Section 7 is a command you

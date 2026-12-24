@@ -27,7 +27,9 @@
 //   world     the sign-in: the machine and its room are pictures rendered in 3D
 //             (scene/), laid out by the page; only what moves is drawn here,
 //             with the threads and readouts in the air
-//   art       {ring, dome}: addresses of those two pictures, for a small core
+//   art       {ring, dome}: addresses of those two pictures, for a small core;
+//             {inside, see}, with world: the cables lit from within, and the
+//             piece of the scene it shows (left, top, width, in ring radii)
 //   onPlace   told where the core sits: (x, y, radius)
 //   onFrame   told the time in seconds, each frame that's drawn
 //   stars     specks in the dark around it
@@ -58,7 +60,8 @@
   var UNIT = 127, KEYS = 8;
   // How a signal goes, in shares of its time (the profile's own timing).
   var ORB = 0.86;     // the orb under its glass, to the profile's size
-  var LANDS = 0.56, SPARKS = 0.605, SETTLED = 0.735;
+  // RUN: how much of the time before it lands a signal is on the move.
+  var RUN = 0.317, LANDS = 0.56, SPARKS = 0.605, SETTLED = 0.735;
 
   function rgb(hex) {
     var n = parseInt(hex.slice(1), 16);
@@ -149,11 +152,11 @@
     var labels = opts.labels || [];
     var nStars = opts.stars == null ? 40 : opts.stars;
     var calmer = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var lanes = Math.min(opts.calm ? 3 : 6, nCables);
+    var lanes = Math.min(opts.world ? 8 : opts.calm ? 3 : 6, nCables);
     if (calmer) { pace = pace * 0.6; lanes = Math.ceil(lanes / 2); fps = Math.min(fps, 20); }
     var anchor = opts.anchor || null, under = opts.under || null, uctx = under ? under.getContext("2d") : null;
     var W = 0, H = 0, R = 0, cx = 0, cy = 0, dpr = 1, raf = 0, alive = true, last = 0, drawn = 0, clock = 0, U = 1, O = 1;
-    var art = {};
+    var art = {}, lamps = null, lens = null;
     var cables = [], nodes = [], collars = [], signals = [], waves = [], pings = [];
     var pointer = null, excite = 0, frames = 0, shown = true, held = false, dirty = [], marks = [];
     var orb = ROW_DATA.map(function (r, j) {
@@ -207,6 +210,12 @@
       drawn = 0;
       U = R / UNIT; O = U * (real() ? 0.81 : ORB);
       if (opts.onPlace) opts.onPlace(cx, cy, R);
+      if (art.inside) {
+        // At the canvas's own size once, so a signal only has to copy from it.
+        var see = opts.art.see || [-7.4, -2.7, 11.6];
+        lamps = layer(canvas.width, canvas.height);
+        lamps.getContext("2d").drawImage(art.inside, (cx + see[0] * R) * dpr, (cy + see[1] * R) * dpr, see[2] * R * dpr, see[2] * R * dpr * art.inside.height / art.inside.width);
+      }
       if (R < 12) { still = fins = glass = box = null; dirty = []; return; }
       build();
     }
@@ -750,31 +759,66 @@
         s.glow = s.colour || MINT; s.hot = s.colour ? mix(rgb(s.colour), [255, 255, 255], 0.45) : [242, 255, 248];
       }
     }
-    // The comet: a bright head and a tail along the cable behind it.
+    // A signal runs inside its cable (v1.57). All you see is what gets out:
+    // through the joints, the slits and the braid. On the sign-in that's a
+    // picture of its own (`art.inside`: the cables lit from within and nothing
+    // else), and each signal shows the piece of it round itself. Drawn cables
+    // light their own joints.
     function drawComets(length) {
       for (var i = 0; i < signals.length; i++) {
-        var s = signals[i];
-        if (s.p >= LANDS) continue;
-        var end = collars[s.k].t, from2 = outside(length), t = from2 + (end - from2) * s.p / LANDS, tail = 62 * U / length;
-        var line = [], n, lo = [1e9, 1e9], hi = [-1e9, -1e9];
-        for (n = 0; n <= 10; n++) {
-          var q = along(s.k, Math.min(from2 + 0.05, t + tail * n / 10), length); line.push(q);
-          lo = [Math.min(lo[0], q[0]), Math.min(lo[1], q[1])]; hi = [Math.max(hi[0], q[0]), Math.max(hi[1], q[1])];
+        var s = signals[i], run = RUN;
+        if (s.p >= LANDS || s.p < LANDS * (1 - run)) continue;
+        // It gathers speed on the way in.
+        var gone = 1 - (LANDS - s.p) / (LANDS * run), eased = gone * (0.72 + 0.28 * gone);
+        var end = collars[s.k].t, from2 = outside(length), t = from2 + (end - from2) * eased, tail = 135 * U / length;
+        var line = [], n, wide = Math.max(3, R * cables[s.k].w) * (cables[s.k].twin ? 2.2 : 1), pad = wide * 2.6;
+        for (n = 0; n <= 12; n++) line.push(along(s.k, Math.min(from2 + 0.12, t + tail * (n - 1.5) / 10.5), length));
+        if (opts.world) glowInside(s, line, wide, pad);
+        else glowJoints(s, line, wide / (cables[s.k].twin ? 2.2 : 1), t * length);
+      }
+    }
+    function glowInside(s, line, wide, pad, strength) {
+      if (!lamps) return;
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n;
+      for (n = 0; n < line.length; n++) { x0 = Math.min(x0, line[n][0]); y0 = Math.min(y0, line[n][1]); x1 = Math.max(x1, line[n][0]); y1 = Math.max(y1, line[n][1]); }
+      x0 = Math.max(0, Math.floor(x0 - pad)); y0 = Math.max(0, Math.floor(y0 - pad)); x1 = Math.min(W, Math.ceil(x1 + pad)); y1 = Math.min(H, Math.ceil(y1 + pad));
+      var w = x1 - x0, h = y1 - y0, pw = Math.ceil(w * dpr), ph = Math.ceil(h * dpr);
+      if (w < 2 || h < 2) return;
+      if (!lens) lens = layer(8, 8).getContext("2d");
+      if (lens.canvas.width < pw || lens.canvas.height < ph) { lens.canvas.width = Math.max(pw, lens.canvas.width); lens.canvas.height = Math.max(ph, lens.canvas.height); }
+      marks.push([x0 - 1, y0 - 1, w + 2, h + 2]);
+      // The haze it throws on the wall as it goes by.
+      for (n = 0; n < 8; n += 2) stamp(s.glow, line[n + 1][0], line[n + 1][1], wide * 2.4, 0.2 * (1 - n / 9));
+      // Twice: its own colour over the whole stretch, then white hot at the head.
+      for (var pass = 0; pass < 2; pass++) {
+        lens.setTransform(1, 0, 0, 1, 0, 0); lens.globalCompositeOperation = "source-over"; lens.globalAlpha = 1;
+        lens.clearRect(0, 0, pw + 1, ph + 1); lens.setTransform(dpr, 0, 0, dpr, 0, 0);
+        for (n = 0; n < line.length; n++) {
+          var back = Math.max(0, n - 1.5) / 10.5, r = pass ? wide * 1.5 : pad * (1 - back * 0.3);
+          lens.globalAlpha = pass ? Math.max(0, 1 - Math.abs(n - 1.5) / 3.2) : Math.pow(1 - back, 1.5);
+          if (lens.globalAlpha > 0.01) lens.drawImage(glow("#ffffff"), line[n][0] - x0 - r, line[n][1] - y0 - r, r * 2, r * 2);
         }
-        // One shape that narrows and fades, so the tail has no steps in it.
-        var far = line[10], fade = ctx.createLinearGradient(line[0][0], line[0][1], far[0] + 0.01, far[1]), sides = [];
-        for (n = 0; n <= 4; n++) { var left = 1 - n / 4; fade.addColorStop(n / 4, css(mix(rgb(s.glow), s.hot, left * left), 0.95 * left * left)); }
-        for (n = 0; n <= 10; n++) {
-          var before = line[Math.max(0, n - 1)], after = line[Math.min(10, n + 1)], dx = after[0] - before[0], dy = after[1] - before[1], dl = Math.hypot(dx, dy) || 1, half = 2.2 * U * (1 - n / 10);
-          sides.push([line[n][0] - dy / dl * half, line[n][1] + dx / dl * half]); sides.unshift([line[n][0] + dy / dl * half, line[n][1] - dx / dl * half]);
+        lens.globalAlpha = 1; lens.setTransform(1, 0, 0, 1, 0, 0); lens.globalCompositeOperation = "source-in";
+        lens.drawImage(lamps, x0 * dpr, y0 * dpr, pw, ph, 0, 0, pw, ph);
+        lens.fillStyle = css(pass ? s.hot : mix(rgb(s.glow), s.hot, 0.08), 1); lens.fillRect(0, 0, pw, ph);
+        ctx.globalAlpha = strength == null ? 1 : strength; ctx.drawImage(lens.canvas, 0, 0, pw, ph, x0, y0, w, h); ctx.globalAlpha = 1;
+      }
+    }
+    // The same idea on a cable drawn here: its joints light as it passes, and
+    // the sleeves between them only a little.
+    function glowJoints(s, line, wide, at0) {
+      var x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, n, off = cables[s.k].twin ? wide * 0.6 : 0, step = wide * 0.95;
+      for (n = 0; n < line.length; n++) { x0 = Math.min(x0, line[n][0]); y0 = Math.min(y0, line[n][1]); x1 = Math.max(x1, line[n][0]); y1 = Math.max(y1, line[n][1]); }
+      marks.push([x0 - wide * 2, y0 - wide * 2, x1 - x0 + wide * 4, y1 - y0 + wide * 4]);
+      ctx.lineCap = "butt";
+      for (var side = off ? -1 : 0; side <= (off ? 1 : 0); side += 2) {
+        for (n = 0; n < line.length - 1; n++) {
+          var a = line[n], b = line[n + 1], dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1, back = Math.max(0, n - 1.5) / 10.5, lum = Math.pow(1 - back, 1.6), ox = -dy / dl * off * side, oy = dx / dl * off * side;
+          ctx.beginPath(); ctx.moveTo(a[0] + ox, a[1] + oy); ctx.lineTo(b[0] + ox, b[1] + oy);
+          ctx.strokeStyle = css(s.glow, 0.3 * lum); ctx.lineWidth = wide * 0.62; ctx.stroke();
+          ctx.setLineDash([Math.max(1, step * 0.24), step * 0.76]); ctx.lineDashOffset = at0 + dl * (n - 1.5);
+          ctx.strokeStyle = css(mix(rgb(s.glow), s.hot, lum), 0.95 * lum); ctx.lineWidth = wide * 0.92; ctx.stroke(); ctx.setLineDash([]);
         }
-        ctx.fillStyle = fade; ctx.beginPath();
-        for (n = 0; n < sides.length; n++) ctx[n ? "lineTo" : "moveTo"](sides[n][0], sides[n][1]);
-        ctx.fill();
-        marks.push([lo[0] - 6 * U - 3, lo[1] - 6 * U - 3, hi[0] - lo[0] + 12 * U + 6, hi[1] - lo[1] + 12 * U + 6]);
-        stamp(s.glow, line[0][0], line[0][1], Math.max(4, 8 * U), 0.9);
-        ctx.fillStyle = css(s.hot, 1);
-        ctx.beginPath(); ctx.arc(line[0][0], line[0][1], Math.max(1.2, 3 * U), 0, TAU); ctx.fill();
       }
     }
     // It lands: the plug lights and jolts, light runs both ways round the rim,
@@ -797,7 +841,13 @@
         var col = collars[s.k], glowing = rgb(s.glow), a = col.a;
         var lit = at(p, [0.56, 0, 0.57, 1, 0.61, 0.7, 0.72, 0]);
         if (lit > 0 && real()) {
-          shine(col.x, col.y, col.l * 1.9, col.w * 1.5, col.ang, glowing, s.hot, lit * 0.9);
+          if (lamps) {
+            // Still inside: it fills the plug, and what's behind it dies away.
+            var stub = [], len2 = cableLength(), thick = Math.max(3, R * cables[s.k].w) * (cables[s.k].twin ? 2.2 : 1);
+            for (var q2 = 0; q2 <= 12; q2++) stub.push(along(s.k, Math.max(0, col.t + (q2 - 3) * 7 * U / len2), len2));
+            glowInside(s, stub, thick, thick * 2.6, lit);
+          }
+          shine(col.x, col.y, col.l * 1.9, col.w * 1.5, col.ang, glowing, s.hot, lit * (lamps ? 0.4 : 0.9));
           shine(col.x - Math.cos(a) * col.l * 0.75, col.y - Math.sin(a) * col.l * 0.75, col.w * 0.7, col.w * 1.5, a, glowing, s.hot, lit);
         } else if (lit > 0) {
           ctx.save(); ctx.translate(col.x, col.y); ctx.rotate(col.ang);
@@ -1132,7 +1182,7 @@
 
     size();
     // The two pictures, when they've come, take the drawn machine's place.
-    if (opts.art && !opts.world) ["ring", "dome"].forEach(function (name) {
+    if (opts.art) (opts.world ? ["inside"] : ["ring", "dome"]).forEach(function (name) {
       var im = new Image(); im.onload = function () { art[name] = im; if (alive && real()) size(); }; im.src = opts.art[name];
     });
     on(root, "resize", size);

@@ -33,7 +33,7 @@ def N(t,k,**kw):
     n=t.nodes.new(k)
     for a,b in kw.items(): setattr(n,a,b)
     return n
-def steel(name,base=(.56,.62,.63),rough=.27,brush=None,wear=.5,bump=.06,aniso=0.0,scale=1.0,pits=.05,scratch=.5):
+def steel(name,base=(.56,.62,.63),rough=.27,brush=None,wear=.5,bump=.06,aniso=0.0,scale=1.0,pits=.05,scratch=.5,wave=0.0,rust=0.0):
     """Brushed steel: long noise along `brush` ('x','y' or 'ring'), patches worn dull and dark."""
     m,t,out=nodes(name); p=N(t,"ShaderNodeBsdfPrincipled"); L(t,p.outputs[0],out.inputs[0])
     p.inputs["Metallic"].default_value=1
@@ -71,6 +71,12 @@ def steel(name,base=(.56,.62,.63),rough=.27,brush=None,wear=.5,bump=.06,aniso=0.
     dirt=N(t,"ShaderNodeMath",operation="MAXIMUM"); L(t,mk.outputs[0],dirt.inputs[0]); L(t,pit,dirt.inputs[1]); L(t,dirt.outputs[0],mx.inputs["Factor"])
     rr=N(t,"ShaderNodeMapRange"); rr.inputs["To Min"].default_value=rough*.72; rr.inputs["To Max"].default_value=rough*1.38; L(t,nz.outputs[0],rr.inputs[0]); ad=N(t,"ShaderNodeMath",operation="ADD"); L(t,rr.outputs[0],ad.inputs[0]); m3=N(t,"ShaderNodeMath",operation="MULTIPLY"); m3.inputs[1].default_value=.35; L(t,mk.outputs[0],m3.inputs[0]); L(t,m3.outputs[0],ad.inputs[1]); ad2=N(t,"ShaderNodeMath",operation="MULTIPLY_ADD"); ad2.inputs[1].default_value=.32; L(t,pit,ad2.inputs[0]); L(t,ad.outputs[0],ad2.inputs[2]); ad3=N(t,"ShaderNodeMath",operation="MULTIPLY_ADD"); ad3.inputs[1].default_value=-.10*scratch; L(t,sc,ad3.inputs[0]); L(t,ad2.outputs[0],ad3.inputs[2]); L(t,ad3.outputs[0],p.inputs["Roughness"])
     b=N(t,"ShaderNodeBump"); b.inputs["Strength"].default_value=bump; b.inputs["Distance"].default_value=.01; hh=N(t,"ShaderNodeMath",operation="MULTIPLY_ADD"); hh.inputs[1].default_value=-1.6; L(t,pit,hh.inputs[0]); L(t,nz.outputs[0],hh.inputs[2]); hs=N(t,"ShaderNodeMath",operation="MULTIPLY_ADD"); hs.inputs[1].default_value=-.7*scratch; L(t,sc,hs.inputs[0]); L(t,hh.outputs[0],hs.inputs[2]); L(t,hs.outputs[0],b.inputs["Height"]); L(t,b.outputs[0],p.inputs["Normal"])
+    if wave:
+        # Sheet metal is never quite flat: what it mirrors bends a little.
+        w4=N(t,"ShaderNodeTexNoise"); w4.inputs["Scale"].default_value=1.15; w4.inputs["Detail"].default_value=1; L(t,pos,w4.inputs["Vector"]); b4=N(t,"ShaderNodeBump"); b4.inputs["Strength"].default_value=wave; b4.inputs["Distance"].default_value=.12; L(t,w4.outputs[0],b4.inputs["Height"]); L(t,b4.outputs[0],b.inputs["Normal"])
+    if rust:
+        for i in mx.inputs:
+            if i.name=="B" and i.type=="RGBA": i.default_value=(.10*rust+base[0]*.2*(1-rust),.042*rust+base[1]*.2*(1-rust),.018*rust+base[2]*.19*(1-rust),1)
     if aniso and brush=="ring":
         p.inputs["Anisotropic"].default_value=aniso; tg=N(t,"ShaderNodeTangent",direction_type="RADIAL",axis="Z"); L(t,tg.outputs[0],p.inputs["Tangent"])
     return m
