@@ -653,6 +653,22 @@ def _coerce_iso(v: Any) -> str | None:
             return None
 
 
+# Words a question is made of, which aren't what it's looking for.
+_SMALL_WORDS = frozenset("""a about activity actor actors agent agents ai alert alerts all an and any anything are at by can critical day days did
+do does doing done event events ever every everything for from get give had happened happening has have high hour hours how human humans i in is it
+last list look low me medium month more most my new newest of on open or our out past people please recent recently search service account accounts
+severity show that the their them there these they this today tell to us user users want was we week what whats when where which who why with
+yesterday you your suspicious bad wrong latest find see""".split())
+
+
+def _named_in(query: str) -> str | None:
+    """What a question that fits none of the filters is looking for, when it
+    comes down to one name or word: "copilot", "show me jh-laptop"."""
+    words = [w.strip(".,?!:;\"'()") for w in query.split()]
+    left = [w for w in words if w and w.lower().removesuffix("'s") not in _SMALL_WORDS]
+    return left[0] if len(left) == 1 and len(left[0]) >= 2 else None
+
+
 def validate_filters(raw: Any, known_categories: list[str] | None) -> dict[str, Any]:
     """Keep only values Shadowfax recognises. This is the trust boundary for the
     translator: whatever the model or the keyword parser proposes, only valid
@@ -690,7 +706,7 @@ def describe_filters(f: dict[str, Any]) -> str:
     """A human sentence for exactly the filters that will run, so the dashboard
     banner always reflects the real query (dropped values never appear)."""
     if not f:
-        return "no filters recognised — showing everything"
+        return "nothing Shadowfax can filter by, so this is everything. Try a name, a severity or a time"
     parts: list[str] = []
     if f.get("severity"):
         parts.append("severity " + "/".join(f["severity"]))
@@ -793,6 +809,13 @@ def _keyword_filters(query: str, known_categories: list[str], now: datetime) -> 
         raw["since"] = iso(now - timedelta(days=7))
     elif re.search(r"last month|past month|last 30 days|past 30 days", q):
         raw["since"] = iso(now - timedelta(days=30))
+
+    # v1.61: one word it doesn't know is a name to look for. "copilot" used to
+    # show every alert there is.
+    if not raw["category"]:
+        name = _named_in(re.sub(r"(?<![\w-])\d+(?![\w-])", " ", query))
+        if name:
+            raw["search"] = name
 
     return raw
 

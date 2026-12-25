@@ -122,6 +122,7 @@ def run(url: str, headed: bool) -> int:
             _run_injection_check(browser, url)
             _run_pointer_checks(browser, url)
             _run_unsaved_checks(browser, url)
+            _run_settings_checks(browser, url)
             _run_reset_checks(browser, url)
             _run_two_factor_checks(browser, url)
             _run_rotation_checks(browser, url)
@@ -339,8 +340,8 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           "Shadowfax v" in foot and any(ch.isdigit() for ch in foot), foot.replace("\n", " "))
     width = page.viewport_size["width"]
     heads = [h.strip().upper() for h in page.locator(".alert-table thead th").all_inner_texts()]
-    check("below 1,480 pixels the table drops the target, so what happened keeps its room",
-          ("TARGET" in heads) == (width >= 1480) and "WHAT HAPPENED" in heads, f"{width}px: {heads}")
+    check("below 1,660 pixels the table drops the target, so what happened keeps its room",
+          ("TARGET" in heads) == (width >= 1660) and "WHAT HAPPENED" in heads, f"{width}px: {heads}")
     blocks_before = page.locator(".table-wrap tbody tr", has_text="undeclared_agent").count()
     page.locator(".show-blocks input").check()
     page.wait_for_timeout(600)
@@ -1411,6 +1412,86 @@ def _run_pointer_checks(browser, url: str) -> None:
         page.close()
     check("a click on the username, the password or any button of the sign-in lands on it, at four sizes",
           not covered, str(covered))
+
+
+def _run_settings_checks(browser, url: str) -> None:
+    """v1.62: Settings changes what it says it does, straight away, keeps it,
+    and agrees with the same switch elsewhere."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    # A stand-in for the desktop app, one server inside it.
+    app = """window.__opts = { atLogin: false, closeToTray: true };
+        window.shadowfaxDesktop = { notify() {}, setBadge() {}, onOpenAlert() {}, options: async () => ({ ...window.__opts }),
+          setOption: async (n, v) => { window.__opts[n] = v; return { ...window.__opts }; } };"""
+
+    def sign_in(p):
+        p.goto(url, wait_until="networkidle")
+        p.fill('input[autocomplete="username"]', USERNAME)
+        p.fill('input[type="password"]', PASSWORD)
+        p.click('button[type="submit"]')
+        p.wait_for_selector(".table-wrap", timeout=20000)
+
+    def flip(p, name):
+        p.get_by_role("switch", name=name).click()
+
+    def saved(p, name):
+        return p.evaluate("k => localStorage.getItem('shadowfax.' + k)", name)
+
+    sign_in(page)
+    page.get_by_role("button", name="Settings", exact=True).click()
+    page.wait_for_selector(".settings-drawer")
+    words = page.inner_text(".settings-drawer").lower()
+    check("Settings opens from the menu, and in a browser leaves out what only the desktop app has",
+          "sound" in words and "two-factor" in words and "start with windows" not in words and "notifications" not in words)
+    flip(page, "Sound")
+    check("sound off there is sound off in the top bar, and its choice of alerts goes away",
+          page.locator(".meter-sound").get_attribute("aria-pressed") == "false" and page.locator(".set-choice").count() == 0)
+    flip(page, "Sound")
+    page.get_by_role("radio", name="Critical").click()
+    page.keyboard.press("ArrowRight")
+    check("which alerts make a sound is one choice of three, by pointer or arrow keys, and is kept",
+          saved(page, "soundFrom") == "high" and page.locator('.set-choice [aria-checked="true"]').count() == 1)
+    flip(page, "Motion")
+    page.wait_for_timeout(500)
+    def frames():
+        return page.evaluate("() => document.querySelector('.brand-mark canvas').toDataURL()")
+    one = frames()
+    page.wait_for_timeout(400)
+    check("motion off stills the mark and every animation in the dashboard", one == frames()
+          and page.evaluate("() => !document.getAnimations().some((a) => a.playState === 'running')"))
+    flip(page, "Motion")
+    page.wait_for_timeout(300)
+    one = frames()
+    page.wait_for_timeout(400)
+    check("and on starts it again", one != frames())
+    before = page.locator(".alert-table tbody tr, .table-wrap tbody tr").count()
+    flip(page, "Building blocks")
+    check("building blocks shows them in the table at once",
+          page.locator(".table-wrap tbody tr").count() > before, str(before))
+    flip(page, "Building blocks")
+    page.click(".settings-drawer .btn:has-text('Change')")
+    page.wait_for_selector("input[autocomplete='new-password']", timeout=5000)
+    check("Password opens the form for it, over Settings", page.locator(".settings-drawer").count() == 1)
+    context.close()
+
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    page.add_init_script(app)
+    sign_in(page)
+    page.click(".user-box")
+    page.click(".menu-item:has-text('Settings')")
+    page.wait_for_selector("[role=switch][aria-label='Start with Windows']")
+    flip(page, "Start with Windows")
+    flip(page, "Keep watching when closed")
+    page.wait_for_function("() => window.__opts.atLogin && !window.__opts.closeToTray")
+    page.locator('[role=radiogroup][aria-label="Notifications"]').get_by_role("radio", name="Off").click()
+    check("in the desktop app its options are there, change the app, and notifications can be turned off",
+          saved(page, "notify") == "off"
+          and page.get_by_role("switch", name="Start with Windows").get_attribute("aria-checked") == "true")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    check("Escape closes Settings", page.locator(".settings-drawer").count() == 0)
+    context.close()
 
 
 def _run_unsaved_checks(browser, url: str) -> None:

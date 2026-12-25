@@ -1299,6 +1299,27 @@ builds first), or returns None; `unfold.views` adds what it says.
 can do. In `detectors`, `_builtin(tool, args)` names the built-in tool an MCP
 tool stands in for and `watch_as` judges the call as that.
 
+#### roundabout.py
+
+What field test round 11 found (v1.61). Pure. `findings(command)` runs beside
+`tactics_scan`'s on every view of a command; `unwrapped` takes out programs that
+only pass a command on, and a download that shows up only then is the alert.
+`file_findings(path, text)` runs from `turned`, on files written and, since
+v1.61, on files read. `skill_script`, `secrets_in` and `carries` are what
+`note_skill`, `learn_env` and `watch_env` in `detectors` remember between
+calls: values from a `.env` file are held only while a scan runs and never go
+into an alert.
+
+#### sent_out.py
+
+What field test round 12 found (v1.63). Pure. `findings(command)` splits a
+command into its pipe stages, with quotes and `$( )` respected, and follows a
+file of secrets from the program that prints it to the one that sends it. It
+runs beside `tactics_scan`'s on every view of a command. `without_documents`
+takes out the text of a heredoc that nothing runs; `unfold.spoken` and
+`wipe_scan` use it too, so a note about `rm -rf /` isn't one. `long_lookup` is
+the DNS check.
+
 #### tactics_scan.py
 
 The broad rules of field test round 10 (v1.55). Pure. `findings(command)`
@@ -1969,8 +1990,12 @@ pointer (`onFrame` sets `--mx` and `--my`). `small.js` gives the sidebar's
 core its ring and glass. The pictures are made by `scene/render.py` with
 Blender: `model.py` is the model, its materials and lights, `layer.py` and
 `dome.py` render, `name.py` draws the name, `pack.py` writes the webp files.
-`inside.py` renders the light that gets out of the cables, and `kit.py` the
-dashboard's own parts (v1.57). `side.js` gives the sidebar the middle of the
+`inside.py` renders the light that gets out of the cables, `room.py` the wall
+behind the dashboard, and `console.py` its housings, keys and lamps (v1.62).
+`mark.py` is Shadowfax's mark as outlines, `bolt.py` the one bolt everything
+has, and `bar.py` the bar as a machined surface: a height for every quarter of
+a pixel, rendered once as the room lights it and once with only the light under
+the mark. `icon.py` does the same for the app's icon. `side.js` gives the sidebar the middle of the
 machine.
 None of that runs in the server or the build.
 
@@ -1982,6 +2007,14 @@ Every panel, bar, key, field and lamp is a rendered picture stretched by
 its front edge and shadow below its face, so its outsets put the face exactly
 on the button's box and centred text stays centred. `Room.jsx` is the wall
 behind the panels, which shifts a little with the pointer.
+
+#### src/console.css + src/components/Mark.jsx
+
+The housings since v1.62, loaded last. A key is one picture: pressed, it moves
+down and `clip-path` hides its foot, as if behind the lip of its slot. The mark
+is cut out of `con-bar.webp`; `Mark.jsx` draws moving water on a canvas of 56 by
+50, and `con-mark.webp`, the light under the cut, is its mask, so the walls of
+the cut stay darker than its floor.
 
 #### src/components/icons.jsx
 

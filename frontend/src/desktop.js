@@ -9,6 +9,8 @@
 // replay every alert ever raised), and each later check notifies the ones it
 // hasn't seen. The app rate-limits what it shows.
 
+import { getPref } from "./prefs.js";
+
 const NOTIFY = ["critical", "high"];
 const MAX_PER_CHECK = 20;
 
@@ -46,7 +48,10 @@ export function createAlertWatcher({ bridge, fetchAlerts, onOpen }) {
     primed = true;
     // Oldest first, so the notifications arrive in the order things happened.
     fresh.sort((x, y) => String(x.timestamp).localeCompare(String(y.timestamp)));
-    for (const a of fresh.slice(-MAX_PER_CHECK)) {
+    // v1.62: which of them pop up is chosen in Settings. The count on the
+    // window is kept whatever that says.
+    const wanted = { high: NOTIFY, critical: ["critical"], off: [] }[getPref("notify")];
+    for (const a of fresh.filter((x) => wanted.includes(x.severity)).slice(-MAX_PER_CHECK)) {
       bridge.notify({
         id: a.id,
         severity: a.severity,

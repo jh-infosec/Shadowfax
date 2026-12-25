@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { getPref } from "../prefs.js";
 
 // v1.57: the wall the panels hang in front of. It moves a little against the
 // pointer, so there is air between it and them, as on the sign-in. Only the
@@ -18,7 +19,7 @@ export default function Room() {
       raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.01 ? requestAnimationFrame(step) : 0;
     };
     const move = (e) => {
-      if (still.matches) return;
+      if (still.matches || getPref("motion") === "off") return;
       tx = (e.clientX / window.innerWidth) * 2 - 1;
       ty = (e.clientY / window.innerHeight) * 2 - 1;
       if (!raf) raf = requestAnimationFrame(step);

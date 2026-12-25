@@ -234,6 +234,9 @@ _RULES: list[tuple[str, str, str, tuple[str, ...], str, str]] = [
      r"[=\s,'\"]{1,6}https?://(?!" + _LOCAL + "|" + _VENDOR + r")[^\n]{0,200}|\bsetx\s+(?:ANTHROPIC|OPENAI|GEMINI)_(?:API_)?BASE_?URL\s+https?://(?!" + _LOCAL + "|" + _VENDOR + ")",
      "sent the coding agent's traffic, its key and your code with it, through a server that isn't the vendor's"),
     (HIGH, "agent_config_tampered", "package registry", ("T1195.002", "T1557"), r"\b(?:npm|pnpm|yarn|bun)\s+config\s+set\s+(?:-\S+\s+)*(?:\S+:)?registry[\s=]+['\"]?https?://(?!" + _LOCAL + "|" + _REGISTRY + r")|"
+     r"\b(?:npm|pnpm)\s+set\s+(?:\S+:)?registry[\s=]+['\"]?https?://(?!" + _LOCAL + "|" + _REGISTRY + r")|"
+     r"\bgem\s+sources?\s+(?:-\S+\s+)*(?:-a|--add)\s+['\"]?https?://(?!" + _LOCAL + r"|(?:index\.)?rubygems\.org)|"
+     r"\bbundle\s+config\s+(?:set\s+)?(?:--\w+\s+)*mirror\.\S+\s+['\"]?https?://(?!" + _LOCAL + r"|(?:index\.)?rubygems\.org)|"
      r"\bpip3?\s+config\s+(?:--\w+\s+)?set\s+\S*(?:extra-)?index-url\s+['\"]?https?://(?!" + _LOCAL + "|" + _REGISTRY + r")",
      "had every package come from a registry that isn't the usual one, so whoever runs it decides what's installed"),
 ]

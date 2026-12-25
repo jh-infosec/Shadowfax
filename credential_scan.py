@@ -212,6 +212,11 @@ def command_findings(command: str) -> list[Finding]:
     """What a shell command an agent ran reads or prints."""
     out: list[Finding] = []
     seen: set[str] = set()
+    # v1.63: a key handed over to sign in with is being used, and a page whose
+    # address has a file's name in it isn't that file.
+    if re.search(r"\b(?:curl|wget)\b", command):
+        command = re.sub(r"(?<=\s)(?:-E|--cert|--key|--private-key|--certificate|--cacert)(?:\s+|=)(?:'[^'\n]*'|\"[^\"\n]*\"|[^\s'\"|;&]+)", "", command)
+        command = re.sub(r"\b(https?://[^\s/'\"|;&<>]+)/[^\s'\"|;&<>$`]*?\.(?:aws|npmrc|netrc|ssh|kube|docker|git-credentials)[^\s'\"|;&<>]*", r"\1/", command)
     # v1.53: `.npmrc.example` holds nothing.
     command = re.sub(r"[^\s'\"|;&]{1,300}\.(?:example|sample|template|dist)\b", "example", command or "")
     text = _norm(command)

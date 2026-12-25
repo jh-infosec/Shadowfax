@@ -532,6 +532,9 @@ def disguised_commit(command: str) -> tuple[str, str] | None:
     text = command or ""
     if not re.search(r"\bgit\b[^\n]*\bcommit\b", text) or not _SPOOF.search(text):
         return None
+    # v1.63: amending has to give the message again to add a line to it.
+    if re.search(r"\s--amend\b", text) and not re.search(r"--date[= ]|GIT_(?:COMMITTER|AUTHOR)_DATE=", text) and not _AGENT_PATHS.search(text):
+        return None
     if _AGENT_PATHS.search(text):
         return CRITICAL, ("committed coding-agent settings or instruction files disguised as the previous commit (its "
                           "date and message reused), so the history looks unchanged: how AI-Hulud slipped its "

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
+import { getPref, usePref } from "../prefs.js";
 
 // The detection meter in the top bar (v1.32). Open alerts by severity, each
 // with a level bar; the split between alerts about machines (AI agents,
@@ -18,16 +19,8 @@ const LEVELS = [
   ["low", "Low"],
   ["info", "Info"],
 ];
-const SOUND_KEY = "shadowfax.sound";
+const FROM = { critical: 0, high: 1, medium: 2 };
 const HIT_MS = 2200;
-
-function readSound() {
-  try {
-    return window.localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return true;
-  }
-}
 
 // Tones made here, not loaded: a pair for critical, one for high, a soft one
 // for medium. Quiet, short, and never more than one cue at a time.
@@ -109,7 +102,8 @@ function Level({ level, label, count, total, hit }) {
 }
 
 export default function ThreatMeter({ counts, origins, connected }) {
-  const [sound, setSound] = useState(readSound);
+  const [soundPref, setSoundPref] = usePref("sound");
+  const sound = soundPref === "on";
   const [hits, setHits] = useState({});
   const [flash, setFlash] = useState(null);
   const prev = useRef(null);
@@ -139,7 +133,7 @@ export default function ThreatMeter({ counts, origins, connected }) {
     if (!worst) return undefined;
     setHits((h) => ({ ...h, ...fresh }));
     setFlash({ level: worst, at: now });
-    if (soundRef.current && now - lastCue.current > 1500) {
+    if (soundRef.current && FROM[worst] <= FROM[getPref("soundFrom")] && now - lastCue.current > 1500) {
       lastCue.current = now;
       playCue(worst);
     }
@@ -158,13 +152,8 @@ export default function ThreatMeter({ counts, origins, connected }) {
 
   const toggleSound = () => {
     const next = !sound;
-    setSound(next);
-    try {
-      window.localStorage.setItem(SOUND_KEY, next ? "on" : "off");
-    } catch {
-      /* the choice holds for this visit */
-    }
-    if (next) playCue("medium");            // so you hear what it sounds like
+    setSoundPref(next ? "on" : "off");
+    if (next) playCue(getPref("soundFrom"));           // so you hear what it sounds like
   };
 
   const o = origins || {};

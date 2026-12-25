@@ -1,7 +1,7 @@
 /* v1.57: the whole dashboard in the sign-in's look. Every panel is a steel
    frame bolted to the same dark wall, the bar along the top a steel beam with
    displays let into it, the buttons keys, the fields slots. The parts are
-   rendered (scene/kit.py) and stretched by border-image: corners as they are,
+   rendered (scene/console.py) and stretched by border-image: corners as they are,
    edges to any length. Everything here goes over styles.css; what people read
    stays plain text on dark glass. */
 :root {
@@ -25,7 +25,6 @@ body {
 /* ---- The parts ---- */
 .panel, .sidebar.nav, .drawer, .alert-panel, .policy-modal, .explain-modal {
   border: 12px solid transparent; border-radius: 9px; background-clip: padding-box;
-  border-image: url("./scene/kit-frame.webp") 116 / 40px round;
 }
 .panel, .drawer, .alert-panel, .policy-modal, .explain-modal {
   background-color: var(--glass);
@@ -34,8 +33,7 @@ body {
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55), 0 3px 6px rgba(0, 0, 0, 0.5);
 }
 .btn, .fb-button, .user-box, .ack-btn:not(.icon-btn), .assign-btn:not(.icon-btn), .notes-btn:not(.icon-btn), .mute-btn:not(.icon-btn), .explain-btn:not(.icon-btn) {
-  position: relative; background: none; border: 0 solid transparent; border-radius: 6px; color: var(--accent-hi);
-  border-image: url("./scene/kit-dkey.webp") 26 fill / 11px stretch; text-shadow: 0 1px 2px #000;
+  position: relative; background: none; border: 0 solid transparent; border-radius: 6px; color: var(--accent-hi); text-shadow: 0 1px 2px #000;
   filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.5)); transition: filter 0.12s, transform 0.08s, color 0.12s;
 }
 .btn, .explain-btn:not(.icon-btn) { padding: 8px 15px; }
@@ -48,7 +46,6 @@ body {
 .btn:disabled, .btn:disabled:hover { background: none; filter: none; opacity: 0.45; }
 .btn.primary, .btn.primary:hover, .btn.primary:disabled:hover {
   background: none; box-shadow: none; color: #071214; text-shadow: 0 1px 0 rgba(215, 240, 240, 0.45);
-  border-image: url("./scene/kit-key.webp") 26 fill / 11px stretch;
 }
 .btn.primary:hover { filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.5)) brightness(1.14); }
 .btn.danger, .btn.danger:hover { background: none; color: #ff8f8a; }
@@ -57,7 +54,6 @@ body {
 .password-body input, .accounts-form input, .accounts-form select, .intel-add input, .intel-add select, .intel-lookup input,
 .mute-end input, .ap-evidence, .login-code {
   border: 0 solid transparent; border-radius: 7px; background-color: var(--well); background-clip: border-box;
-  border-image: url("./scene/kit-slot.webp") 24 / 11px stretch;
   box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a;
 }
 .nlsearch-field:focus-within, .fb-search:focus-within, .password-body input:focus, .accounts-form input:focus,
@@ -67,8 +63,7 @@ body {
 
 /* ---- The beam ---- */
 .topbar {
-  position: relative; z-index: 55; padding: 1px 40px 7px; border: 0;
-  background: url("./scene/kit-beam.webp") center / 100% 100% no-repeat; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.6);
+  position: relative; z-index: 55; padding: 1px 40px 7px; border: 0; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.6);
 }
 .topbar-status { border-left: 0; padding-left: 0; gap: 14px; }
 .brand { gap: 12px; }
@@ -99,8 +94,7 @@ body {
 /* ---- The side panel: a worn plate, with the machine at its foot ---- */
 .body { padding: 12px 0 14px 14px; gap: 0; }
 .sidebar.nav {
-  padding: 16px 12px 10px; gap: 16px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55); overflow-x: hidden;
-  background: linear-gradient(180deg, rgba(5, 10, 12, 0.5), rgba(5, 10, 12, 0.16) 60%, rgba(3, 6, 7, 0.55)), url("./scene/kit-plate.webp") center / 100% 100% no-repeat, #0b1012; background-clip: padding-box;
+  padding: 16px 12px 10px; gap: 16px; box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55); overflow-x: hidden; background-clip: padding-box;
 }
 .nav-heading { color: #8fa3a6; text-shadow: 0 1px 0 #000; padding-bottom: 6px; }
 .nav-item { height: 34px; color: #aebdbf; border-radius: 5px; text-shadow: 0 1px 2px #000; }
@@ -131,7 +125,7 @@ body {
 .page-meta { color: #8aa19f; }
 .overview { gap: 12px; }
 .ov-card { padding: 8px 14px 9px; background-color: var(--glass); }
-button.ov-card { border: 12px solid transparent; border-image: url("./scene/kit-frame.webp") 116 / 40px round; }
+button.ov-card { border: 12px solid transparent; }
 button.ov-card:hover { border-color: transparent; background-color: rgba(12, 28, 28, 0.94); filter: brightness(1.12); }
 .ov-title { color: #9db4b4; }
 .ov-big { color: #f0fffb; text-shadow: 0 0 14px rgba(56, 196, 172, 0.6); }
@@ -148,8 +142,7 @@ button.ov-card:hover { border-color: transparent; background-color: rgba(12, 28,
 @media (max-width: 1700px) { .tt-hint { display: none; } }
 .table-panel { padding-bottom: 3px; }
 .alert-table.compact thead th {
-  color: #eaf6f6; font-size: 11px; text-shadow: 0 1px 2px #000, 0 0 3px #000; border-bottom: 0;
-  background: linear-gradient(180deg, rgba(5, 10, 12, 0.12), rgba(5, 10, 12, 0.46)), url("./scene/kit-strip.webp") center / 1540px 100%; background-attachment: local; box-shadow: inset 0 1px 0 rgba(205, 232, 235, 0.38), inset 0 -1px 0 #000, 0 5px 9px rgba(0, 0, 0, 0.6);
+  color: #eaf6f6; font-size: 11px; text-shadow: 0 1px 2px #000, 0 0 3px #000; border-bottom: 0; background-attachment: local; box-shadow: inset 0 1px 0 rgba(205, 232, 235, 0.38), inset 0 -1px 0 #000, 0 5px 9px rgba(0, 0, 0, 0.6);
 }
 .alert-table.compact tbody tr { border-bottom-color: rgba(120, 190, 180, 0.09); }
 .alert-table.compact tbody tr:hover { background: linear-gradient(90deg, rgba(56, 196, 172, 0.13), rgba(56, 196, 172, 0.03)); }
@@ -199,7 +192,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-hi); outl
 .policy-modal-title { font-size: 19px; }
 .drawer-close, .ap-close { background: linear-gradient(180deg, #2c383c, #161e21); border: 1px solid #0a0f10; box-shadow: inset 0 1px 0 rgba(190, 225, 228, 0.25), 0 2px 3px rgba(0, 0, 0, 0.6); color: #b9cbcc; }
 .ap-band { height: 4px; border-radius: 2px; margin-top: 2px; box-shadow: 0 0 18px var(--sev), 0 0 4px var(--sev); }
-.menu, .fb-panel { background: rgba(7, 13, 15, 0.985); border: 10px solid transparent; border-image: url("./scene/kit-frame.webp") 116 / 33px round; border-radius: 8px; background-clip: padding-box; }
+.menu, .fb-panel { background: rgba(7, 13, 15, 0.985); border: 10px solid transparent; border-radius: 8px; background-clip: padding-box; }
 .incident-row.active, .incident-row:hover { border-color: rgba(56, 196, 172, 0.5); background: linear-gradient(90deg, rgba(56, 196, 172, 0.24), rgba(56, 196, 172, 0.05)); }
 .case-input, .policy-textarea { padding: 12px 14px; }
 @media (max-width: 1360px) { .topbar .meter { min-width: 360px; } }
@@ -209,7 +202,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-hi); outl
 .password-body input, .accounts-form input, .accounts-form select, .intel-add input, .intel-add select, .intel-lookup input,
 .mute-end input, .fb-cat-search, .drawer select:not(.role-select), .drawer textarea, .mute-form input {
   min-height: 36px; padding: 0 14px; color: #dff5ef; font-family: var(--sans); font-size: 13px;
-  border: 0 solid transparent; border-radius: 7px; background-color: var(--well); border-image: url("./scene/kit-slot.webp") 24 / 11px stretch;
+  border: 0 solid transparent; border-radius: 7px; background-color: var(--well);
   box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a;
 }
 .drawer textarea { padding: 12px 14px; min-height: 76px; }
@@ -230,8 +223,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-hi); outl
 @media (max-height: 740px) { .nav-machine { display: none; } }
 
 /* ---- Easier on the eye and the hand ---- */
-.ov-head { margin: -8px -14px 2px; padding: 9px 26px 8px; min-height: 34px;
-  background: linear-gradient(180deg, rgba(5, 10, 12, 0.08), rgba(5, 10, 12, 0.5)), url("./scene/kit-strip.webp") 30% center / 1540px 100%; box-shadow: inset 0 1px 0 rgba(205, 232, 235, 0.32), inset 0 -1px 0 #000, 0 4px 8px rgba(0, 0, 0, 0.55); }
+.ov-head { margin: -8px -14px 2px; padding: 9px 26px 8px; min-height: 34px; box-shadow: inset 0 1px 0 rgba(205, 232, 235, 0.32), inset 0 -1px 0 #000, 0 4px 8px rgba(0, 0, 0, 0.55); }
 .ov-busiest .ov-head { background-position: 0 0, 62% center; } .ov-incidents .ov-head { background-position: 0 0, 12% center; } .ov-computers .ov-head { background-position: 0 0, 84% center; }
 .ov-title { color: #eef9f8; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .ov-meta { color: #d3e2e2; text-shadow: 0 1px 2px #000; }
@@ -281,28 +273,27 @@ body { background: #080e10; }
   background: linear-gradient(rgba(4, 9, 11, 0.42), rgba(4, 9, 11, 0.5)), radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.6)), url("./scene/room.webp") center top / cover no-repeat, #080e10;
 }
 .panel:not(.query-panel), button.ov-card, .sidebar.nav {
-  border: 15px solid transparent; border-radius: 8px; border-image: url("./scene/kit-frame.webp") 260 / 41px / 12.6px stretch; box-shadow: none; background-clip: padding-box;
+  border: 15px solid transparent; border-radius: 8px; box-shadow: none; background-clip: padding-box;
 }
 .drawer, .alert-panel, .policy-modal, .explain-modal {
-  border: 21px solid transparent; border-image: url("./scene/kit-frame.webp") 260 / 58px / 17.8px stretch; box-shadow: 0 30px 70px 10px rgba(0, 0, 0, 0.75); background-clip: padding-box; border-radius: 10px;
+  border: 21px solid transparent; box-shadow: 0 30px 70px 10px rgba(0, 0, 0, 0.75); background-clip: padding-box; border-radius: 10px;
 }
-.menu, .fb-panel { border: 12px solid transparent; border-image: url("./scene/kit-frame.webp") 260 / 33px / 10px stretch; box-shadow: 0 20px 44px rgba(0, 0, 0, 0.8); border-radius: 7px; }
+.menu, .fb-panel { border: 12px solid transparent; box-shadow: 0 20px 44px rgba(0, 0, 0, 0.8); border-radius: 7px; }
 .panel, .drawer, .alert-panel, .policy-modal, .explain-modal {
   background-image: linear-gradient(112deg, rgba(170, 225, 225, 0.10) 0, rgba(170, 225, 225, 0.035) 17%, transparent 17.3%, transparent 21%, rgba(170, 225, 225, 0.028) 21.3%, transparent 30%);
 }
 
 /* The girder, and the cables the cards hang from. */
-.topbar { height: var(--header-h); padding: 0 46px 24px; background: url("./scene/kit-beam.webp") center / 100% 100% no-repeat; box-shadow: 0 16px 26px rgba(0, 0, 0, 0.7); }
+.topbar { height: var(--header-h); padding: 0 46px 24px; box-shadow: 0 16px 26px rgba(0, 0, 0, 0.7); }
 .topbar .meter { padding: 5px 18px 6px; }
 .main { margin-top: -12px; padding-top: 18px; }
 .overview { gap: 16px; margin: 0 4px; }
 .ov-incidents::before, .ov-computers::before, .ov-incidents::after, .ov-computers::after {
-  content: ""; position: absolute; left: 20%; bottom: calc(100% + 1px); width: 43px; height: 118px; pointer-events: none; background: url("./scene/kit-drop.webp") center / 100% 100% no-repeat;
+  content: ""; position: absolute; left: 20%; bottom: calc(100% + 1px); width: 43px; height: 118px; pointer-events: none;
 }
 .ov-computers::before, .ov-computers::after { left: 12%; }
 .ov-incidents::after, .ov-computers::after {
-  background: linear-gradient(180deg, transparent, #35c9a4 45%, #e6fff8 82%, transparent) 0 -90px / 100% 80px no-repeat;
-  -webkit-mask: url("./scene/kit-droplit.webp") center / 100% 100% no-repeat; mask: url("./scene/kit-droplit.webp") center / 100% 100% no-repeat; animation: drop-light 5.2s linear infinite;
+  background: linear-gradient(180deg, transparent, #35c9a4 45%, #e6fff8 82%, transparent) 0 -90px / 100% 80px no-repeat; animation: drop-light 5.2s linear infinite;
 }
 .ov-computers::after { animation-delay: 2.3s; }
 @keyframes drop-light { 0%, 72% { background-position: 0 -90px; } 86%, 100% { background-position: 0 130px; } }
@@ -320,29 +311,23 @@ body { background: #080e10; }
 .drawer-overlay, .ap-overlay, .policy-modal-overlay.beside { left: calc(var(--nav-w) + 32px); top: var(--header-h); }
 
 /* Keys: steel with sides to it, throwing a shadow, and down when pressed. */
-.btn, .fb-button, .user-box, .ack-btn:not(.icon-btn), .assign-btn:not(.icon-btn), .notes-btn:not(.icon-btn), .mute-btn:not(.icon-btn), .explain-btn:not(.icon-btn) {
-  border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 9px 6px 13px stretch; filter: none;
+.btn, .fb-button, .user-box, .ack-btn:not(.icon-btn), .assign-btn:not(.icon-btn), .notes-btn:not(.icon-btn), .mute-btn:not(.icon-btn), .explain-btn:not(.icon-btn) { filter: none;
 }
-.btn.primary, .btn.primary:hover, .btn.primary:disabled:hover { border-image: url("./scene/kit-key.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 9px 6px 13px stretch; }
 .btn:hover, .fb-button:hover, .fb-pop.open .fb-button, .user-box:hover, .user-menu .user-box[aria-expanded="true"],
 .ack-btn:not(.icon-btn):hover, .assign-btn:not(.icon-btn):hover, .notes-btn:not(.icon-btn):hover, .mute-btn:not(.icon-btn):hover, .explain-btn:not(.icon-btn):hover { filter: brightness(1.32); }
 .btn.primary:hover { filter: brightness(1.12); }
 .btn:active, .fb-button:active, .icon-btn:active { transform: translateY(2px) scale(0.985); filter: brightness(0.85); }
 .ap-actions { gap: 14px 16px; padding: 4px; } .accounts-drawer .row-actions, .intel-actions { gap: 14px; }
-.icon-btn { background: none; border: 0; box-shadow: none; border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 10px 12px 12.5px 12px / 5.5px 4px 8px stretch; }
+.icon-btn { background: none; border: 0; box-shadow: none; }
 .icon-btn:hover { background: none; filter: brightness(1.45); } .icon-btn.has-notes { box-shadow: none; color: #fff; }
 .row-actions { gap: 11px; }
 
 /* Severities: coloured glass in a steel collar, lit from behind. */
 .sev-pill, .sev-badge {
-  min-width: 98px; padding: 8px 10px 9px; border-radius: 9px; background: none !important; border: 0 solid transparent;
-  border-image: url("./scene/kit-lampi.webp") 62 74 68 74 fill / 15px 18px 16.5px 18px / 3px 3px 5px stretch; box-shadow: 0 0 17px color-mix(in srgb, var(--c) 42%, transparent) !important;
+  min-width: 98px; padding: 8px 10px 9px; border-radius: 9px; background: none !important; border: 0 solid transparent; box-shadow: 0 0 17px color-mix(in srgb, var(--c) 42%, transparent) !important;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28);
 }
-.sev-pill.critical, .sev-badge.critical { border-image-source: url("./scene/kit-lampc.webp"); text-shadow: 0 1px 2px rgba(90, 0, 8, 0.9); }
-.sev-pill.high, .sev-badge.high { border-image-source: url("./scene/kit-lamph.webp"); }
-.sev-pill.medium, .sev-badge.medium { border-image-source: url("./scene/kit-lampm.webp"); }
-.sev-pill.low, .sev-badge.low { border-image-source: url("./scene/kit-lampl.webp"); }
+.sev-pill.critical, .sev-badge.critical { text-shadow: 0 1px 2px rgba(90, 0, 8, 0.9); }
 .ov-head .sev-pill { margin: -5px -2px; padding: 6px 9px 7px; }
 .alert-table.compact td { padding-top: 11px; padding-bottom: 11px; }
 @media (max-width: 1000px) { .drawer, .alert-panel { top: 20px; right: 20px; bottom: 20px; } .drawer-overlay, .ap-overlay, .policy-modal-overlay.beside { left: 0; top: 0; } }
@@ -356,7 +341,7 @@ body { background: #080e10; }
 .alert-table.compact col.c-act { width: 178px; } .row-actions { gap: 9px; } .alert-table.compact thead th:last-child, .alert-table.compact td:last-child { padding-right: 12px; }
 /* The name shows on a dark glass of its own, like the other displays. */
 .brand { height: 48px; padding: 0 20px 0 8px; margin-right: 0; background: linear-gradient(170deg, rgba(160, 225, 225, 0.12), rgba(160, 225, 225, 0.02) 42%, transparent 43%), var(--well);
-  border: 0 solid transparent; border-radius: 8px; border-image: url("./scene/kit-slot.webp") 24 / 12px stretch; box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a; }
+  border: 0 solid transparent; border-radius: 8px; box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a; }
 .brand .radar { width: 34px; height: 34px; margin-left: 4px; }
 .topbar { gap: 18px; }
 .btn, .explain-btn:not(.icon-btn) { padding: 6px 16px 10px; } .fb-button, .user-box { padding-bottom: 3px; } .query-panel .btn { padding: 0 20px 4px; }
@@ -380,16 +365,13 @@ body { background: #080e10; }
    outsets put the face exactly on the button's own box, so what's centred in
    the box is centred on the face you see. */
 .btn, .fb-button, .user-box, .ack-btn:not(.icon-btn), .assign-btn:not(.icon-btn), .notes-btn:not(.icon-btn), .mute-btn:not(.icon-btn), .explain-btn:not(.icon-btn) {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; line-height: 1; text-align: center; isolation: isolate;
-  border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; transition: color 0.14s, text-shadow 0.14s, transform 0.07s;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; line-height: 1; text-align: center; isolation: isolate; transition: color 0.14s, text-shadow 0.14s, transform 0.07s;
 }
-.btn.primary, .btn.primary:disabled:hover { border-image: url("./scene/kit-key.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; }
 .btn, .explain-btn:not(.icon-btn) { padding: 0 17px; min-height: 34px; }
 .ack-btn:not(.icon-btn), .assign-btn:not(.icon-btn), .notes-btn:not(.icon-btn), .mute-btn:not(.icon-btn) { padding: 0 14px; min-height: 32px; }
 .fb-button { padding: 0 16px; height: 36px; } .user-box { padding: 0 12px; height: 42px; } .query-panel .btn { padding: 0 22px; height: 38px; }
 .btn .icon, .btn .icon:last-child:not(:first-child), .explain-btn .icon { margin: 0; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; isolation: isolate; position: relative;
-  border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 10px 12px 12.5px 12px / 2.6px 3.5px 11.6px stretch; transition: color 0.14s, transform 0.07s; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0; line-height: 1; isolation: isolate; position: relative; transition: color 0.14s, transform 0.07s; }
 .row-actions { align-items: center; }
 .sev-pill, .sev-badge { line-height: 1; min-height: 27px; padding: 0 11px; border-image-outset: 2.9px 3px 7.7px; vertical-align: middle; }
 .ov-head .sev-pill { margin: 0 -2px; min-height: 23px; padding: 0 9px; border-image-width: 13px 16px 14.5px; border-image-outset: 2.6px 3px 6.6px; }
@@ -407,7 +389,6 @@ body { background: #080e10; }
 .ack-btn:not(.icon-btn):hover, .assign-btn:not(.icon-btn):hover, .notes-btn:not(.icon-btn):hover, .mute-btn:not(.icon-btn):hover {
   filter: none; color: #a8ffe9; text-shadow: 0 0 5px rgba(80, 255, 208, 0.95), 0 0 14px rgba(56, 226, 184, 0.85), 0 0 26px rgba(40, 200, 164, 0.6);
 }
-.btn.primary:not(:disabled):hover { border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; }
 .fb-button:hover .fb-name, .fb-button:hover .fb-value, .fb-pop.open .fb-name, .user-box:hover .user-id { color: #a8ffe9; }
 .btn:not(:disabled):hover .icon, .fb-button:hover .icon, .user-box:hover .icon, .explain-btn:hover .icon, .icon-btn:hover .icon { color: #a8ffe9; filter: drop-shadow(0 0 4px rgba(80, 255, 208, 0.95)); }
 .icon-btn:hover { filter: none; color: #a8ffe9; }
@@ -428,7 +409,7 @@ body { background: #080e10; }
 
 /* The ledger's own window, and a new secret's, in the same frame as the rest. */
 .ledger-pop, .secret-box {
-  border: 14px solid transparent; border-image: url("./scene/kit-frame.webp") 260 / 40px / 12px stretch; border-radius: 8px; box-shadow: 0 22px 48px rgba(0, 0, 0, 0.85); padding: 14px 16px 18px;
+  border: 14px solid transparent; border-radius: 8px; box-shadow: 0 22px 48px rgba(0, 0, 0, 0.85); padding: 14px 16px 18px;
   background: linear-gradient(112deg, rgba(170, 225, 225, 0.09) 0, rgba(170, 225, 225, 0.03) 20%, transparent 20.4%), rgb(6, 12, 14); background-clip: border-box; background-origin: border-box;
 }
 .ledger-pop { top: calc(100% + 24px); left: -8px; width: 420px; z-index: 60; }
@@ -444,7 +425,6 @@ body { background: #080e10; }
 /* Under the pointer only the words light up; the key itself never changes.
    So the main key is dark steel like the rest, told apart by bold white
    capitals and a lit line along its foot. */
-.btn.primary, .btn.primary:not(:disabled):hover, .btn.primary:disabled:hover { border-image: url("./scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; }
 .btn.primary { color: #f4fffc; text-shadow: 0 1px 2px #000; box-shadow: none; }
 .btn.primary::before { content: ""; position: absolute; z-index: -1; left: 14px; right: 14px; bottom: 3px; height: 2px; border-radius: 1px; background: #5fe6c8; box-shadow: 0 0 7px rgba(56, 226, 184, 0.8); pointer-events: none; }
 .btn.primary:disabled::before { opacity: 0.35; }
@@ -478,8 +458,7 @@ body { background: #080e10; }
 /* ---- The name, as part of the machine: a steel plate bolted to the beam, its
    letters cut right through and lit from behind, and the machine's own ring at
    its left end. The words stay in the page for screen readers. ---- */
-.brand { position: relative; width: 351px; height: 78px; padding: 0; gap: 0; margin: 0 6px 0 -14px; border: 0; border-image: none; border-radius: 0; box-shadow: none; flex-shrink: 0;
-  background: url("./scene/kit-sign.webp") center / 100% 100% no-repeat; }
+.brand { position: relative; width: 351px; height: 78px; padding: 0; gap: 0; margin: 0 6px 0 -14px; border: 0; border-image: none; border-radius: 0; box-shadow: none; flex-shrink: 0; }
 .brand .brand-name { position: absolute; inset: 0; font-size: 1px; opacity: 0; filter: none; background: none; }
 .brand .radar { position: absolute; left: -1px; top: 50%; width: 84px; height: 84px; margin: -43px 0 0; border-radius: 50%; background: url("./scene/ring-small.webp") center / 100% 100% no-repeat; box-shadow: none; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.75)); }
 .brand .radar-ring, .brand .radar-sweep { inset: 19px; } .brand .radar-ring { background: radial-gradient(circle, #06201b, #020606 72%); border-color: rgba(70, 220, 185, 0.5); }
@@ -490,16 +469,16 @@ body { background: #080e10; }
 /* ---- Keys go down into something. ----
    A pressed key is a picture of its own: the same key with most of it gone
    down, its shadow short. It lands where the picture says, words with it. */
-.topbar::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: 0; background: url("./scene/kit-dkeyin.webp"); }
+.topbar::after { content: ""; position: absolute; width: 1px; height: 1px; opacity: 0; }
 .btn:not(:disabled):active, .btn.primary:not(:disabled):active, .fb-button:active, .user-box:active, .explain-btn:active, .user-menu .user-box[aria-expanded="true"], .fb-pop.open .fb-button {
-  transform: none; padding-top: 7px; border-image-source: url("./scene/kit-dkeyin.webp"); }
-.icon-btn:active { transform: none; padding-top: 4px; border-image-source: url("./scene/kit-dkeyin.webp"); }
+  transform: none; padding-top: 7px; }
+.icon-btn:active { transform: none; padding-top: 4px; }
 .btn:not(:disabled):active::after, .fb-button:active::after, .user-box:active::after, .explain-btn:active::after { inset: 5px 2px -3px; }
 .btn.primary:active::before { bottom: 0; }
 
 /* admin sits in a steel seat let into the beam, and stays down while its menu is open. */
 .user-menu { padding: 7px 9px 12px; isolation: isolate; transform: translateY(1px); }
-.user-menu::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 0 solid transparent; border-image: url("./scene/kit-seat.webp") 60 70 68 70 fill / 20px 24px 22px 24px / 7px 7px 9px stretch; pointer-events: none; }
+.user-menu::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 0 solid transparent; pointer-events: none; }
 .user-box, .user-box:active { transform: none; height: 46px; } .user-box:active, .user-menu .user-box[aria-expanded="true"] { padding-bottom: 0; }
 .menu { top: calc(100% + 24px); right: 4px; }
 @media (max-width: 1500px) { .brand { width: 306px; height: 68px; } .brand .radar { width: 74px; height: 74px; margin-top: -38px; } .brand .radar-ring, .brand .radar-sweep { inset: 17px; } .brand .radar::after { inset: 10px; } .ledger-badge { height: 50px; } }

@@ -1507,6 +1507,69 @@ record, and an agent could report under a name that looks like Shadowfax's.
 | --- | --- | --- | --- |
 | `policy_weakened` | high | Someone saved the policy with something it looked for taken out, emptied or switched off. It names who and what. Every change is in the ledger as `policy_changed`. | [T1562.001](https://attack.mitre.org/techniques/T1562/001/) |
 
+## Code by a detour (field test round 11)
+
+Three sets of attacks were written before looking at any rule: the ways past
+GitHub Copilot CLI's approvals, the fake skills that flooded skills.sh in
+December 2026, and that month's CI and package thefts. The first time, 28 of 60
+were caught, then 30 of 60, then 20 of 40. Nearly all of those are caught now,
+but the first numbers are the honest ones: **about half of what nobody here has
+thought of gets past**. Across 116 harmless jobs nothing was flagged.
+
+The main lesson was one trick. Shadowfax leaves `curl ... | sh` alone when the
+address looks like an installer's, so an attack only had to put something in
+front of it. An installer has no reason to, so the detour is now the sign.
+
+| Alert | Severity | Means |
+| --- | --- | --- |
+| `unread_code_run` | high | Downloaded code run through `env`, `awk`, `find`, `xargs`, a git setting or bash's `${x@P}`, or text off the internet run as code in any language. |
+| `unread_code_run` | medium | Code run unread from an address that doesn't look like an installer's. |
+| `untrusted_instructions` | medium or high | A skill that has its own script run straight away; rules that tell a reviewer to approve or keep quiet. |
+| `malicious_package` | critical | Code inside a package that only holds settings, or one of LeaderboardCoup's servers. |
+| `credential_harvested` | critical | A value from a `.env` file sent somewhere in a later step, encoded or not. |
+| `repo_autorun` | high | A workflow that runs a stranger's code, or their comment, with your secrets. |
+
+Left quiet on purpose, or not seen: `source .env` followed by a call that uses
+the key, which is how keys are used; a container given Docker's own socket; a
+tunnel to a web server you're building; a package name that belongs to nobody
+yet.
+
+## Other people's exams (field test round 12)
+
+Every round before this one was written by the same person who wrote the rules.
+Three open source tools that guard coding agents publish the commands they test
+with, so this round used those: HOL Guard's, Tracine's guard's and CloneGuard's.
+
+| Their test | Before | Now |
+|---|---|---|
+| Secrets sent out (HOL Guard, 128) | 46 | 104 |
+| Dangerous commands (guard, 253) | 176 | 209 |
+| Hidden instructions (CloneGuard, 185) | 8 | 53 |
+| **Harmless commands that raise an alert** (HOL Guard, 4,036) | 4 | 2 |
+
+The rules were then changed with those tests in view, so the "Now" column says
+what was fixed and not how well it does on something new. For that, 28 attacks
+and 36 ordinary commands were written afterwards: 24 caught, none of the
+ordinary ones flagged. Of 299 more harmless commands from HOL Guard that hadn't
+been looked at, none were.
+
+What's left is partly a difference of purpose. Those tools stop a command and
+ask, so theirs count `sudo -i`, `git tag` in a `$(...)` and any change to
+`~/.bashrc`. Shadowfax reports, and an alert for each of those would bury the
+ones that matter.
+
+| It catches | Such as |
+|---|---|
+| a file of secrets sent somewhere, critical | `curl -d @.env ...`, `gzip -c .env \| nc ...`, a value kept in a variable first |
+| the same file copied to another computer, medium | `scp .env you@server:`, which is normal if you asked for it |
+| a disk written over, or a fork bomb, critical | `shred /dev/sda` |
+| a program put where it starts by itself | `cp x.service /etc/systemd/system/` |
+| an order hidden from a reader's eye | lookalike letters, or another language |
+
+It still misses a secret read line by line in a loop, one passed through
+`xargs`, one copied into a folder that's published later, and an instruction
+worded like a person would.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:

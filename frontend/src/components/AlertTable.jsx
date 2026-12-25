@@ -20,7 +20,7 @@ const COLUMNS = [
 
 // v1.34: below this width the target gives way, so "what happened" keeps
 // room to be read; the panel still has the target in full.
-const WIDE = "(min-width: 1480px)";
+const WIDE = "(min-width: 1660px)";
 function useWide() {
   const query = typeof window !== "undefined" && window.matchMedia ? window.matchMedia(WIDE) : null;
   const [wide, setWide] = useState(query ? query.matches : true);

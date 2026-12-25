@@ -45,6 +45,7 @@ const PATHS = {
   arrow: "M3 8h10M9.5 4.5 13 8l-3.5 3.5",
   external: "M6.5 3.5h-3v9h9v-3M9 3h4v4M13 3 7.5 8.5",
   copy: "M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3",
+  settings: "M2.5 4.5h5M10.5 4.5h3M7.5 3h3v3h-3zM2.5 11.5h2M7.5 11.5h6M4.5 10h3v3h-3z",
   sound: "M2 6h2.5L8 3v10L4.5 10H2zM10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.4 6.4 0 0 1 0 9",
   soundOff: "M2 6h2.5L8 3v10L4.5 10H2zM10.5 6l4 4m0-4-4 4",
 };

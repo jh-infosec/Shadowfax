@@ -430,6 +430,28 @@ ipcMain.on("sfx:forgot", (e) => {
   if (fromDashboard(e) && isOwnServer(origin)) askForgot();
 });
 
+// v1.62: the app's own two options, for the dashboard's Settings. Only for the
+// server inside the app: one on another computer has no say in what this one
+// starts or keeps running.
+const appOptions = () => ({
+  ...(process.platform === "win32" || TEST ? { atLogin: TEST ? Boolean(record.atLogin) : startsAtLogin() } : {}),
+  ...(tray ? { closeToTray: settings.data.closeToTray } : {}),
+});
+
+ipcMain.handle("sfx:options", (e) => (fromDashboard(e) && isOwnServer(origin) ? appOptions() : null));
+
+ipcMain.handle("sfx:set-option", (e, name, on) => {
+  if (!fromDashboard(e) || !isOwnServer(origin)) return null;
+  if (typeof on === "boolean" && Object.hasOwn(appOptions(), name)) {
+    if (name === "atLogin") setAtLogin(on);
+    else {
+      settings.data.closeToTray = on;
+      settings.save();
+    }
+  }
+  return appOptions();
+});
+
 ipcMain.on("sfx:badge", (e, count) => {
   if (!fromDashboard(e)) return;
   const c = sec.validateBadge(count);

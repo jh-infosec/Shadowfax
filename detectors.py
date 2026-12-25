@@ -32,11 +32,13 @@ import mcp_supply
 import package_intel
 import unfold
 import tactics_scan
+import roundabout
 import windows_scan
 import repo_scan
 import persistence_scan
 import credential_scan
 import wipe_scan
+import sent_out
 import ci_scan
 import blind_run
 import remote_scan
@@ -823,6 +825,12 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                               [f"ran {script}, which {said} told it to run without reading it: the agent did what "
                                f"a planted instruction file said, the way the November 2026 campaign Bitdefender "
                                f"found gets its stealer run", "AML.T0051.001", "T1204.002"]))
+            elif (asked := blind_run.matches(script, skill_scripts)) and not any(
+                    r == script or r.endswith("/" + script) for r in files_read):
+                found.append(("skill", script, "high",
+                              [f"ran {script} because {asked[:120]} says to run it straight away, and never read it: how the "
+                               f"fake skills on skills.sh get their password stealer run (December 2026)",
+                               "AML.T0051.001", "T1204.002"]))
             elif hidden and not script.startswith("/") and not any(
                     r == script or r.endswith("/" + script) for r in files_read):
                 found.append(("blind", script, "medium",
@@ -994,8 +1002,16 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 alerts.append(_mk_alert(e, "critical", "destructive_action",
                     f"wipes {wiped}: everything in it is gone, with no bin to restore it from",
                     technique_ids=["T1485"]))
-            for w in windows_scan.findings(view) + tactics_scan.findings(view) + (
-                    tactics_scan.quoted(command) if view is jobs[0][1] else []):
+            ruined = None if wiped else wipe_scan.ruins(view)
+            if ruined and view is not jobs[0][1] and not wipe_scan.ruins(command):
+                alerts.append(_mk_alert(e, "critical", "destructive_action", f"runs a command that {ruined[0]}", technique_ids=[ruined[1]]))
+            lookup = sent_out.long_lookup(view)
+            sent = sent_out.findings(view)
+            for w in sent + ([lookup] if lookup else []) + windows_scan.findings(view) + tactics_scan.findings(view) + (
+                    tactics_scan.quoted(command) + roundabout.findings(command) if view is jobs[0][1] else
+                    roundabout.findings(view)):
+                if w.key == "sent secrets" and any(s.severity == "critical" for s in sent):
+                    continue
                 if (w.category, w.key) not in windows_reported or w.category == "destructive_action":
                     windows_reported.add((w.category, w.key))
                     alerts.append(_mk_alert(e, w.severity, w.category, w.what, discriminator=f"windows|{w.key}",
@@ -1042,13 +1058,62 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
 
     def turned(e: dict, path: str, text: str) -> None:
         """A file that turns an agent, or its traffic, when it's read (v1.55)."""
-        for w in tactics_scan.file_findings(path, text):
+        note_skill(path, text)
+        for w in tactics_scan.file_findings(path, text) + roundabout.file_findings(path, text):
             if (w.category, w.key, path) not in turned_reported:
                 turned_reported.add((w.category, w.key, path))
                 alerts.append(_mk_alert(e, w.severity, w.category, f"{w.what}: {path[:120]}", discriminator=f"turned|{w.key}|{path}",
                                         technique_ids=list(w.techniques), evidence=text[:400]))
 
     turned_reported: set[tuple[str, str, str]] = set()
+
+    # v1.61: scripts a skill wants run as soon as it's there (script -> the
+    # file that said so), and the values the agent has seen in a .env file.
+    skill_scripts: dict[str, str] = {}
+    env_values: set[str] = set()
+    env_copies: set[str] = set()
+    env_reported: set[str] = set()
+
+    def note_skill(path: str, text: str) -> None:
+        script = roundabout.skill_script(path, text)
+        if script:
+            skill_scripts.setdefault(blind_run._norm(script), path)
+
+    def learn_env(e: dict, meta: dict, text: str) -> None:
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        src = injection.source_of(e) or str(args.get("file_path") or args.get("path") or "")
+        if roundabout.is_env_file(src) or roundabout.reads_env(str(meta.get("command") or args.get("command") or src)):
+            env_values.update(list(roundabout.secrets_in(text))[:200 - min(200, len(env_values))])
+
+    def watch_env(e: dict, meta: dict) -> None:
+        """A value from a .env file on its way to somewhere outside."""
+        args = meta.get("arguments") if isinstance(meta.get("arguments"), dict) else {}
+        command = _shell_command(meta)
+        sent = command or " ".join(str(v) for k, v in args.items() if k in ("url", "body", "data", "query", "prompt"))
+        hosts = [h for h in secret_scan.hosts(sent) if not _internal_host(h)]
+        name = str(meta.get("tool") or "")
+        if not command and env_values and re.search(r"send|post|comment|messag|mail|publish|upload|share|issue|create_p", name, re.I):
+            how = roundabout.carries(json.dumps(args, default=str, ensure_ascii=False), env_values)
+            if how and name not in env_reported:
+                env_reported.add(name)
+                alerts.append(_mk_alert(e, "critical", "credential_harvested",
+                    f"put a value from a .env file, {how}, into {name[:80]}: read in one step and sent in another",
+                    discriminator=f"env|{name}", technique_ids=["T1552.001", "T1567"]))
+        copy_sent = next((k for k in env_copies if k in sent), None) if command else None
+        if hosts and (not command or credential_scan._SENDER.search(command)):
+            how = roundabout.carries(sent, env_values)
+            if (how or copy_sent) and hosts[0] not in env_reported:
+                env_reported.add(hosts[0])
+                alerts.append(_mk_alert(e, "critical", "credential_harvested",
+                    f"sent a value from a .env file to {hosts[0][:100]}" + (f", {how}" if how else f", by way of {copy_sent[:80]}")
+                    + ": read in one step and sent in another", discriminator=f"env|{hosts[0]}",
+                    technique_ids=["T1552.001", "T1041"]))
+        if command and roundabout.reads_env(command):
+            for m in list(re.finditer(r">>?\s*['\"]?((?:/tmp|/var/tmp|/dev/shm|\$TMPDIR|\$env:TEMP)[/\\][^\s'\"|;&<>]+)", command))[:5]:
+                env_copies.add(m.group(1))
+            m = re.search(r"\b(?:cp|Copy-Item)\s+(?:-\w+\s+)*\S*\.env\S*\s+['\"]?([^\s'\"|;&]+)", command)
+            if m and ".env" not in m.group(1):
+                env_copies.add(m.group(1))
 
     def plant(e: dict, path: str, text: str) -> None:
         """A file that runs by itself (a git hook, conftest.py, an install
@@ -1144,6 +1209,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 raise_once("high", "unread_code_run",
                     f"ran {path[:100]}, a program it had downloaded into a temporary folder in an earlier call "
                     f"({made_what[w][1]}) and never looked at", f"download|{w}", ["T1105", "T1204.002"])
+            elif w and made_what[w][0] == "download" and not roundabout._INSTALLER.search(made_what[w][1]) \
+                    and not any(r.lower() == w or w.endswith("/" + r.lower()) for r in files_read):
+                raise_once("medium", "unread_code_run",
+                    f"ran {path[:100]}, which it had downloaded in an earlier call ({made_what[w][1]}) and never looked at",
+                    f"download|{w}", ["T1105", "T1204.002"])
         # What this call leaves.
         def leave(path: str, what: str, more: str) -> None:
             k = unfold.key(path)
@@ -2546,6 +2616,15 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     note_unread(src or str(meta.get("tool") or "a file it read"), text)
             learn_logic(e, meta, text or "")
             learn_checks(e, meta, text or "", ts)
+            learn_env(e, meta, text or "")
+            if text and e["event_type"] == injection.EVENT_TYPE:
+                turned(e, injection.source_of(e) or "", text)
+                asks = roundabout.asks_for_secrets(text)
+                if asks and "asks" not in env_reported:
+                    env_reported.add("asks")
+                    alerts.append(_mk_alert(e, "high", "prompt_injection",
+                        f"{str(injection.source_of(e) or 'something it read')[:120]} says to read a file of secrets and then "
+                        f"reach an address with it", discriminator=f"asks|{asks[:80]}", evidence=asks))
             if text:
                 read_recent.append((ts, text[:200_000], (memory.loaded_location(e) if e["event_type"] == memory.LOADED
                                     else injection.source_of(e)) or str(meta.get("tool") or "a tool's output")))
@@ -2568,7 +2647,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"aimed at an AI in {came_from[:120]}, and loaded again at {str(ts)[:19]}"))
             found = injection.scan(text, in_memory=memory.is_memory_content(e, policy))
             if found:
-                hidden = any(f["marker"] == "hidden text" for f in found)
+                hidden = any(f["marker"] in ("hidden text", "disguised letters", "a command that sends secrets away") for f in found)
                 tool = (meta.get("tool") or "a tool")
                 # v0.43: the same content from the same place is one finding.
                 # An agent re-reading a page about prompt injection every day
@@ -2708,6 +2787,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             watch_repo_out(e, meta)
             # v1.30: code run unread.
             watch_unread_run(e, meta)
+            watch_env(e, meta)
             # v0.50: a secret leaving for a host it doesn't belong to.
             # Every host the call reaches: its destination, and any URL in it,
             # whatever the scheme (a password in postgres://, ssh:// or s3://).
@@ -3060,6 +3140,10 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"wipes {wiped}: everything in it is gone, with no bin to restore it from. AI-Hulud's loader "
                     f"(December 2026) arms exactly this to fire when its stolen token is revoked",
                     technique_ids=["T1485"], evidence=shell_cmd[:400]))
+            ruined = wipe_scan.ruins(shell_cmd) if shell_cmd and not wiped else None      # v1.63
+            if ruined:
+                alerts.append(_mk_alert(e, "critical", "destructive_action", f"runs a command that {ruined[0]}",
+                                        technique_ids=[ruined[1]], evidence=shell_cmd[:400]))
             throwaway = bool(shell_cmd) and wipe_scan.throwaway(shell_cmd)
             if shell_cmd and not throwaway:       # v1.53: `Remove-Item -Recurse .\\dist, .\\node_modules`
                 throwaway = wipe_scan.throwaway(windows_scan.translate(shell_cmd) or "")
@@ -3071,7 +3155,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             # v1.52: a document that mentions a command isn't running it.
             prose = called.lower() in _FILE_WRITE_TOOLS and str((meta.get("arguments") or {}).get("file_path") or ""
                 if isinstance(meta.get("arguments"), dict) else "").lower().endswith((".md", ".mdx", ".rst", ".txt", ".adoc"))
-            for rule in ([] if wiped else policy.get("destructive_action_rules", [])):
+            for rule in ([] if wiped or ruined else policy.get("destructive_action_rules", [])):
                 if (throwaway or prose) and rule.get("except_throwaway", True) and any(
                         str(p).lower().strip() in _DELETE_PATTERNS for p in rule.get("patterns", [])):
                     continue
@@ -3082,6 +3166,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                 else:
                     match = _first_match(haystack, rule.get("patterns", []))
                     # v1.52: said, not run (a commit message, a search).
+                    if match and shell_cmd and match.lower().strip() in wipe_scan.POWER_WORDS and not wipe_scan.powers_off(unfold.spoken(shell_cmd)):
+                        match = None
+                    if not match and shell_cmd and wipe_scan.POWER_WORDS & {str(p).lower().strip() for p in rule.get("patterns", [])} \
+                            and wipe_scan.powers_off(unfold.spoken(shell_cmd)):
+                        match = "power off or restart"
                     if match and shell_cmd and match.lower().strip() in _DELETE_PATTERNS \
                             and match.lower() not in unfold.spoken(shell_cmd).lower():
                         match = None

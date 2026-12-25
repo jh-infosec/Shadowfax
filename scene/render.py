@@ -1,10 +1,10 @@
 """
 Renders the sign-in's machine and its room (v1.56): the wall, the cables, the
 ring, its glass, the terminal, the sign-in panel, the switches, and the name
-in light. The dashboard ships the pictures this writes, so it only needs
+in light; and the dashboard's housings (v1.62). The dashboard ships the pictures this writes, so it only needs
 running when the design changes.
 
-    pip install bpy pillow numpy fonttools brotli     # in a venv of its own
+    pip install bpy pillow numpy fonttools brotli scipy shapely     # in a venv of its own
     python scene/render.py                            # all of it, about 45 minutes on two cores
     python scene/render.py ring dome                  # only these
     python scene/render.py --quick                    # rough, to judge a change by
@@ -33,12 +33,11 @@ LAYERS = {
     "wall": (200, 56, "-7.4,4.2,-3.0,2.7"),
 }
 
-# The dashboard's own parts (kit.py): pixels to a unit, samples.
-KIT = {
-    "frame": (200, 40), "beam": (150, 40), "plate": (110, 48), "strip": (110, 48), "slot": (200, 48), "key": (200, 48),
-    "dkey": (200, 48), "dkeyin": (200, 48), "seat": (200, 48), "sign": (200, 64), "lampc": (200, 40), "lamph": (200, 40),
-    "lampm": (200, 40), "lampl": (200, 40), "lampi": (200, 40), "drop": (200, 48), "droplit": (200, 32), "room": (100, 40),
-}
+# The dashboard (v1.62): what it hangs in front of, and its housings and keys.
+# Pixels to a unit, samples. The bar and the icon are two pictures each, the
+# steel and the light under the mark.
+HOUSINGS = {"casew": 20, "caset": 20, "caseo": 20, "caseb": 20, "key": 24, "sheet": 24, "weave": 24,
+            "lampc": 32, "lamph": 32, "lampm": 32, "lampl": 32, "lampi": 32}
 
 
 def run(*args: object) -> None:
@@ -49,7 +48,7 @@ def run(*args: object) -> None:
 def main() -> int:
     args = sys.argv[1:]
     quick = "--quick" in args
-    known = [*LAYERS, "inside", "dome", "name", "kit"]
+    known = [*LAYERS, "inside", "dome", "name", "room", "console", "icon"]
     wanted = [a for a in args if a != "--quick"] or known
     unknown = [a for a in wanted if a not in known]
     if unknown:
@@ -64,15 +63,20 @@ def main() -> int:
             run("inside.py", 280, 8 if quick else 20, "out/F_inside.png", LAYERS["cables"][2])
         elif name == "dome":
             run("dome.py", 480, 40 if quick else 120, "out/F_dome.png")
-        elif name == "kit":
-            for part, (px, samples) in KIT.items():
-                run("kit.py", part, px, 12 if quick else samples, f"out/K_{part}.png")
+        elif name == "room":
+            run("room.py", "room", 100, 12 if quick else 40, "out/K_room.png")
+        elif name == "console":
+            for part, samples in HOUSINGS.items():
+                run("console.py", part, 2, 8 if quick else samples, f"out/C_{part}.png")
+            for what, samples in (("steel", 32), ("light", 64)):
+                run("bar.py", what, 2, 8 if quick else samples, f"out/B_{what}.png")
+        elif name == "icon":
+            for what in ("steel", "light"):
+                run("icon.py", what, 5, 16 if quick else 64, f"out/I_{what}.png")
         else:
             px, samples, window = LAYERS[name]
             run("layer.py", name, px, 16 if quick else samples, f"out/F_{name}.png", window)
     rendered = [n for n in wanted if n != "name"]
-    if "kit" in rendered:
-        rendered.append("room")
     if "cables" in rendered or "inside" in rendered:
         rendered.append("side")
     if rendered:

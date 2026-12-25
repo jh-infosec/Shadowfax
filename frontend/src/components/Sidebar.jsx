@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
 import Core from "./Core.jsx";
 import side from "../scene/side.js";
+import { usePref } from "../prefs.js";
 
 const LEVELS = ["critical", "high", "medium", "low", "info"];
 
@@ -38,9 +39,10 @@ function NavItem({ icon, label, hint, onClick, active, count, primary, className
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings }) {
   const pulse = useAlertPulse(alertCounts);
   const machine = useRef(null);
+  const [motion] = usePref("motion");
   return (
     <nav className="sidebar nav" aria-label="Shadowfax">
       <div className="nav-section">
@@ -59,6 +61,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && <NavItem icon="policy" active={view === "policy"} hint="What each agent is allowed to do" label="Edit policy" onClick={onOpenPolicy} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="door" active={view === "door"} hint="Failed sign-ins, and who is locked out" label="Front door" onClick={onOpenLockouts} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" active={view === "accounts"} hint="People, roles and API keys" label="Accounts" onClick={onOpenAccounts} />}
+        <NavItem icon="settings" active={view === "settings"} hint="Sound, motion, notifications and your account" label="Settings" onClick={onOpenSettings} />
       </div>
       <div className="nav-world" title="Agent traffic runs green along the cables; a warm packet and a wave through the orb is a new alert">
         {/* v1.57: the sign-in's machine, bolted to the panel: its pictures, and
@@ -66,7 +69,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         <div className="nav-machine">
           <img className="nm-cables" src={side.cables} alt="" />
           <img className="nm-ring" src={side.ring} alt="" />
-          <Core className="nav-core" calm world art={side.lit} anchor={machine} fps={20} pulse={pulse} interactive />
+          <Core className="nav-core" calm world art={side.lit} anchor={machine} fps={20} pulse={pulse} hold={motion === "off"} interactive />
           <img className="nm-dome" src={side.dome} alt="" />
           <span className="nm-spot" ref={machine} />
         </div>

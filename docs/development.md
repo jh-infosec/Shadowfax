@@ -168,16 +168,17 @@ The sign-in's machine, its room and the name are rendered pictures in
 materials and the lights) or `scene/name.py`, and render again:
 
 ```bash
-pip install bpy pillow numpy fonttools brotli   # in a venv of its own
+pip install bpy pillow numpy fonttools brotli scipy shapely   # in a venv of its own
 python scene/render.py --quick                  # rough, to judge a change by
 python scene/render.py                          # the real thing, about 45 minutes
-python scene/render.py kit                      # only the dashboard's parts
+python scene/render.py console icon             # only the dashboard's parts and the app's icon
 ```
 
 Every layer shares the same lights, so change a light and render them all.
-The dashboard's frames, keys, lamps and the wall behind them are
-`scene/kit.py`, put to size by `frontend/src/machine.css`; the light inside
-the cables is `scene/inside.py`. The connect window has copies of the ones it
+The dashboard's housings, keys and lamps are `scene/console.py`, the bar is
+`scene/bar.py`, Shadowfax's mark is `scene/mark.py` and the wall behind them is
+`scene/room.py`, put to size by `frontend/src/console.css`; the light inside the
+cables is `scene/inside.py`. The connect window has copies of the ones it
 uses in `desktop/scene/`, so copy those over too.
 
 The frequency core (on the sign-in screen, while the console connects, in
@@ -191,7 +192,7 @@ second, so keep anything new that doesn't move in `build()`. The fonts are in
 `frontend/src/fonts/` (and the few the desktop app's connect window needs
 in `desktop/fonts/`), from the Fontsource packages, under the SIL Open Font
 License in `LICENSE.txt` beside them. The desktop icons are drawn by
-`python desktop/make_icons.py`.
+`python desktop/make_icons.py`, from two pictures `scene/icon.py` renders.
 
 The script adds a bit of data of its own (two scanners reporting on one host, a
 few accounts and a user with two-factor on) so every screen has something on

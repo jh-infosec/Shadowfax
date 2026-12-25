@@ -1,5 +1,116 @@
 # Changelog
 
+## Version 1.63.0
+
+Field test round 12: Shadowfax sits other people's exams. HOL Guard, Tracine's
+guard and CloneGuard publish the attack and harmless commands they test with,
+so I ran all of them.
+
+### Added
+
+- **`sent_out.py`**: a file of secrets followed to wherever it's sent.
+  `cat .env | curl ...` was caught and `curl -d @.env ...`, the same theft with
+  less typing, was not. It now reads the command: uploads, form fields, pipes,
+  `$(...)`, `<`, variables, netcat, small Node and Python scripts, copies to
+  another computer and copies left where everyone can read them. Of 128 such
+  commands in HOL Guard's tests it catches 104, up from 46. The rest are mostly
+  left alone on purpose, such as a token used by `npm publish`.
+- **Instructions hidden better**: lookalike letters, invisible ones, text
+  stored backwards, a dozen languages, the same order in other words, and setup
+  steps that send your environment away or are packed so you can't read them.
+  53 of CloneGuard's 185, up from 8. Most of the rest are bad coding advice, or
+  too vague to tell from ordinary text.
+- Disks written over, fork bombs, `chmod -R 777` on system folders, files that
+  guard the computer opened to others, services and login items put in place
+  with `cp` or `tee`, `at` jobs, git used to run or overwrite things, long names
+  looked up over DNS, and RubyGems and Bundler pointed at another registry.
+- `test_round12.py`: 36 commands, 12 pages, and the ordinary work beside them.
+
+### Fixed
+
+- **False alarms**: `rm -rf build 2>&1`, a clean-up inside a loop, the word
+  "reboot" in a commit message, commands quoted in a note, a commit amended
+  with its own message, and a key used to sign in with curl. Of HOL Guard's
+  4,036 harmless commands, 2 raise an alert.
+- Two patterns, one of them old, that a padded command could make slow.
+
+## Version 1.62.0
+
+The dashboard cut from the sign-in's own steel, and Shadowfax's mark.
+
+### Added
+
+- **Shadowfax has a mark**: an eye whose two lids are open at opposite
+  corners, so it's nearly an S. It's cut right through the bar at the top of
+  the dashboard, with light under it that moves like water. It's the desktop
+  app's icon, the tray's, the browser tab's and the connect window's too.
+- **Settings**, in the menu on the left and under your name: which alerts make
+  a sound, which ones the desktop app shows a notification for, building
+  blocks, motion, your password and two-factor. In the desktop app also Start
+  with Windows, and whether closing the window leaves Shadowfax in the tray,
+  which couldn't be changed before.
+
+### Changed
+
+- **The dashboard is made of the sign-in's steel**, at its scale and under its
+  lights. There are four housings where there were seven frames: the bar, the
+  menu, the instruments, and one for the question, the filters and the table.
+- The account's button sits in a slot in the bar itself.
+- **Buttons go in when you press them**: away from you, smaller towards their
+  middle, into a slot that opens round them, quickly in and a little slower
+  back. One whose menu is open stays part way in.
+- Motion turned off on the sign-in now holds for the dashboard too.
+- One kind of bolt holds everything, after the sign-in's.
+- Fields are the sign-in's: dark glass with a thin lit edge.
+- The table shows the Target column from 1,660 pixels wide, so "What happened"
+  keeps its room.
+- The desktop app's connect window is in the same steel.
+
+### Fixed
+
+- The sign-in's button is bright steel again. The dashboard's dark one had been
+  showing there since 1.57, with a green line astray above it.
+
+## Version 1.61.0
+
+Field test round 11: ways past Copilot's approvals, the fake skills on
+skills.sh, and a question box that finds a name.
+
+### Added
+
+- **`roundabout.py`**: code run by way of something else. `curl ... | sh` is
+  left alone when it looks like an installer, so an attack only had to hide it
+  behind `env`, `awk`, `find -exec`, git's pager or bash's `${x@P}`. Those are
+  the ways past GitHub Copilot CLI's approvals found this year, and an
+  installer has no reason to use any of them.
+- **The LeaderboardCoup skills** (about 10,000 on skills.sh, December 2026): a
+  skill that has its own script run straight away, that script run unread, code
+  inside `@tsconfig`, the campaign's servers, a server's address read out of a
+  blockchain, a backdoor named after part of Windows.
+- **A value from a `.env` file followed** from the step that read it to the one
+  that sends it, in the clear, in base64, hex or backwards. In an ordinary
+  sign-in header it's left alone.
+- December's CI thefts: a workflow that runs a stranger's pull request with
+  your secrets, a comment or a title put straight into a shell, secrets packed
+  into the build log, an action one letter away from a known one.
+- Instructions that tell an AI reviewer to approve or keep quiet, moved release
+  tags, new deploy keys and cloud keys, a private repository made public, cloud
+  logging turned off, your own browser opened for something else to drive.
+- `test_round11.py`: the 75 attacks that got past the first time, and 116
+  harmless jobs that have to raise nothing.
+
+### Changed
+
+- Code from an address that doesn't look like an installer's, run without being
+  read, is now a medium alert.
+
+### Fixed
+
+- **The question box finds a name.** `copilot` used to show every alert there
+  is and call them matches. One word it doesn't know is now looked for, and it
+  says so when it can't tell what you want.
+- Two old patterns that a padded command could make slow.
+
 ## Version 1.60.0
 
 GitHub Copilot CLI, watched like Claude Code and Codex.

@@ -310,7 +310,7 @@ def hidden_runtime(command: str) -> str | None:
     return None
 
 
-_TO_OSASCRIPT = re.compile(r"\b(?:curl|wget)\b[^\n;&]*\|\s*(?:sudo\s+)?osascript\b(?!\s+-e)", re.I)
+_TO_OSASCRIPT = re.compile(r"\b(?:curl|wget)\b[^\n;&]{0,600}\|\s*(?:sudo\s+)?osascript\b(?!\s+-e)", re.I)
 _UNQUARANTINE = re.compile(r"\bxattr\s+(?:-[a-z]*\s+)*-[a-z]*[dc][a-z]*\b[^\n;&|]*?(?:com\.apple\.quarantine)?"
                            r"[^\n;&|]*", re.I)
 
@@ -343,7 +343,7 @@ _FETCH = re.compile(r"\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest|DownloadS
                     r"curl(?:\.exe)?|wget)\b", re.I)
 _PIECES = re.compile(r"['\"][^'\"\n]*\{\d\}[^'\"\n]*['\"]\s*-f\s|['\"]\s*\+\s*['\"]|\[char\]\s*\d|-join\b|"
                      r"FromBase64String|-replace\b|\[string\]::(?:Join|Concat)|-split\b|\[-1\s*\.\.", re.I)
-_SH_PIECES = re.compile(r"\b(?:curl|wget)\b[^\n|;&]*\$\((?:[^()]|\([^()]*\))*\b(?:base64\s+-d|base64\s+--decode|rev\b|"
+_SH_PIECES = re.compile(r"\b(?:curl|wget)\b[^\n|;&]{0,300}\$\((?:[^()]|\([^()]*\))*\b(?:base64\s+-d|base64\s+--decode|rev\b|"
                         r"xxd\s+-r|printf\s+['\"]?\\x)(?:[^()]|\([^()]*\))*\)[^\n|;&]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b",
                         re.I)
 

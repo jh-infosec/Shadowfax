@@ -2,7 +2,8 @@
 //
 // Sandboxed: it can't reach Node.js or the file system. It offers the page
 // three functions and nothing else (a fourth, for a forgotten password, when
-// the server is the app's own), and only when the page is the Shadowfax server
+// the server is the app's own, and since v1.62 two
+// options of the app's), and only when the page is the Shadowfax server
 // this window was opened for. main.js checks every call again.
 
 "use strict";
@@ -30,7 +31,9 @@ if (expected && window.location.origin === expected) {
       });
     },
     setBadge: (count) => ipcRenderer.send("sfx:badge", Number(count)),
-    ...(local ? { forgotPassword: () => ipcRenderer.send("sfx:forgot") } : {}),
+    ...(local ? { forgotPassword: () => ipcRenderer.send("sfx:forgot"),
+      options: () => ipcRenderer.invoke("sfx:options"),
+      setOption: (name, on) => ipcRenderer.invoke("sfx:set-option", String(name), Boolean(on)) } : {}),
     onOpenAlert: (fn) => { opener = typeof fn === "function" ? fn : null; },
   }));
 }

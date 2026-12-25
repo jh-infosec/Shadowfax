@@ -40,27 +40,6 @@ main { padding: 32px 36px; }
 .sub { color: var(--muted); font: 500 10.5px var(--mono); letter-spacing: 0.3em; text-transform: uppercase; margin-top: 4px; }
 .tagline { margin: -14px 0 26px; color: var(--muted); font-size: 13px; }
 h1 + form, .hint { max-width: 100%; }
-/* v1.31: the radar in a viewfinder's corner brackets, as on the dashboard. */
-.radar { position: relative; width: 38px; height: 38px; --b: var(--accent);
-  background:
-    linear-gradient(var(--b), var(--b)) top left / 9px 1.5px no-repeat,
-    linear-gradient(var(--b), var(--b)) top left / 1.5px 9px no-repeat,
-    linear-gradient(var(--b), var(--b)) top right / 9px 1.5px no-repeat,
-    linear-gradient(var(--b), var(--b)) top right / 1.5px 9px no-repeat,
-    linear-gradient(var(--b), var(--b)) bottom left / 9px 1.5px no-repeat,
-    linear-gradient(var(--b), var(--b)) bottom left / 1.5px 9px no-repeat,
-    linear-gradient(var(--b), var(--b)) bottom right / 9px 1.5px no-repeat,
-    linear-gradient(var(--b), var(--b)) bottom right / 1.5px 9px no-repeat; }
-.radar::before { content: ""; position: absolute; inset: 5px; border-radius: 50%;
-  border: 1px solid rgba(47, 209, 138, 0.5); }
-.radar .ring { position: absolute; inset: 12px; border-radius: 50%; border: 1px solid rgba(47, 209, 138, 0.35); }
-.radar .sweep { position: absolute; inset: 5px; border-radius: 50%;
-  background: conic-gradient(from 0deg, rgba(47, 209, 138, 0.45), transparent 25%);
-  animation: spin 3s linear infinite; }
-.radar .dot { position: absolute; top: 11px; left: 23px; width: 5px; height: 5px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 6px var(--accent); }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .radar .sweep { animation: none; } }
 h1 { font-family: var(--display); font-size: 21px; font-weight: 700; letter-spacing: 0.01em; margin: 0 0 18px; }
 h2 { font: 500 11px var(--mono); color: var(--muted); letter-spacing: 0.24em;
   text-transform: uppercase; margin: 28px 0 8px; }
@@ -99,9 +78,9 @@ li { display: flex; gap: 6px; margin-bottom: 6px; }
 .warning button, .forget { font-family: "Sora", "Segoe UI", sans-serif; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .forget:hover:not(:disabled) { color: var(--bad); border-color: var(--bad); background: #2b1926; }
 /* ---------------------------------------------------------------------------
-   v1.57: the dashboard's look (frontend/src/machine.css, the parts rendered by
-   scene/kit.py): the wall behind, the name cut from steel, the machine beside
-   it, the form in a steel frame, fields as slots and buttons as keys.
+   v1.62: the dashboard's look (frontend/src/console.css, the parts rendered by
+   scene/console.py): the wall behind, the mark and the name in light, the
+   machine beside them, the form in the same steel housing, the same keys.
    --------------------------------------------------------------------------- */
 body { background: linear-gradient(rgba(4, 9, 11, 0.45), rgba(4, 9, 11, 0.62)), url("scene/room.webp") center / cover no-repeat fixed, #040606; }
 main { position: relative; z-index: 1; padding: 0 16px 16px; }
@@ -112,29 +91,37 @@ main { position: relative; z-index: 1; padding: 0 16px 16px; }
 #core-spot { position: absolute; left: 50%; top: 50%; width: calc(var(--r) / 0.42); height: calc(var(--r) / 0.42); transform: translate(-50%, -50%); }
 
 .brand { position: relative; height: 146px; margin: 0; }
-.brand > div:last-child { position: absolute; left: 0; top: 32px; width: 324px; height: 72px; background: url("scene/kit-sign.webp") center / 100% 100% no-repeat; }
-.name { position: absolute; inset: 0; opacity: 0; font-size: 1px; }
-.sub { position: absolute; left: 78px; top: 78px; color: #b5c6c7; text-shadow: 0 1px 3px #000; }
-.radar { position: absolute; z-index: 1; left: -6px; top: 28px; width: 78px; height: 78px; border-radius: 50%; background: url("scene/ring-small.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.75)); }
-.radar::before { inset: 18px; background: radial-gradient(circle, #06201b, #020606 72%); border-color: rgba(70, 220, 185, 0.5); }
-.radar .ring { inset: 27px; } .radar .sweep { inset: 18px; } .radar .dot { left: 50%; top: 50%; margin: -2.5px 0 0 -2.5px; background: #d8fff4; }
 
-.panel { border: 16px solid transparent; border-image: url("scene/kit-frame.webp") 260 / 46px / 13px stretch; border-radius: 8px; padding: 16px 18px 20px; margin: 0 8px;
-  background: linear-gradient(112deg, rgba(170, 225, 225, 0.09) 0, rgba(170, 225, 225, 0.03) 20%, transparent 20.3%), rgba(5, 11, 13, 0.965); background-clip: border-box; background-origin: border-box; }
-.tagline { margin: 0 0 14px; color: #b9c7c8; }
+.mark { position: absolute; left: 6px; top: 26px; width: 84px; height: 84px; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.7)); }
+.name { position: absolute; left: 108px; top: 44px; font-size: 34px; letter-spacing: -0.015em; color: transparent; background: linear-gradient(180deg, #f2fffb 18%, #a6f6e2 52%, #4fd8ba 88%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 5px rgba(70, 235, 195, 0.55)) drop-shadow(3px 6px 5px rgba(28, 150, 122, 0.38)); }
+.name .hl { color: transparent; background: linear-gradient(180deg, #a5f5e2 18%, #46cfb0 60%, #23a487 92%); -webkit-background-clip: text; background-clip: text; }
+.sub { position: absolute; left: 111px; top: 84px; margin: 0; color: #b5c6c7; text-shadow: 0 1px 3px #000; }
+
+.panel { border: 17px solid transparent; border-image: url("scene/con-box.webp") 84 / 42px / 14px stretch; border-radius: 12px; padding: 13px 16px 15px; margin: 0 8px;
+  background: linear-gradient(rgba(4, 9, 11, 0.30), rgba(4, 9, 11, 0.30)), url("scene/con-weave.webp") 0 0 / 64px 64px, #070d0f; background-clip: padding-box; background-origin: padding-box; }
+.tagline { margin: 0 0 12px; color: #b9c7c8; font-size: 13px; }
 h1 { margin: 0 0 16px; font-size: 23px; color: transparent; -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 7px rgba(56, 196, 172, 0.55));
   background-image: repeating-linear-gradient(180deg, rgba(3, 28, 28, 0) 0 2px, rgba(3, 28, 28, 0.24) 2px 3px), linear-gradient(180deg, #7fecd6 12%, #c9fbf0 52%, #f4fffc 88%); }
 h2 { margin: 22px 0 10px; } label { color: #b5c6c7; }
 .row { gap: 18px; align-items: center; }
-input { height: 42px; padding: 0 16px; color: #dff5ef; border: 0 solid transparent; border-radius: 7px; background: #04080a; border-image: url("scene/kit-slot.webp") 24 / 11px stretch; box-shadow: inset 0 5px 12px #000, inset 0 0 0 4px #04080a; }
-input:focus { box-shadow: inset 0 5px 12px #000, inset 0 0 0 5px rgba(56, 196, 172, 0.38), 0 0 16px rgba(56, 196, 172, 0.22); }
+input { height: 40px; padding: 0 14px; color: #dff5ef; border: 1px solid rgba(70, 190, 164, 0.42); border-radius: 6px; background: linear-gradient(180deg, #020506, #070d10); box-shadow: inset 0 3px 8px #000; }
+input:focus { border-color: #5fe6c8; box-shadow: inset 0 3px 8px #000, 0 0 12px rgba(56, 226, 184, 0.32); }
 button, .server, .forget, .warning button { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; line-height: 1; background: none; box-shadow: none; border: 0 solid transparent; border-radius: 6px;
-  border-image: url("scene/kit-dkey.webp") 46 54 58 54 fill / 16px 19px 20px 19px / 4px 5.6px 18.6px stretch; color: #c4fbee; text-shadow: 0 1px 2px #000; transition: color 0.14s, text-shadow 0.14s; }
+  border-image: url("scene/con-key.webp") 40 54 60 54 fill / 20px 27px calc(30px - 13px * var(--in)) 27px / 11px 19px calc(25.5px - 11.05px * var(--in)) 19.5px stretch; color: #c4fbee; text-shadow: 0 1px 2px #000;
+  --in: 0; --far: 0.042; position: relative; isolation: isolate; transform: translateY(calc(2px * var(--in))) scale(calc(1 - var(--far) * var(--in)));
+  box-shadow: 0 0 0 calc(1px + 4px * var(--in)) #010405, 0 calc(1px * var(--in)) 0 calc(1px + 4.6px * var(--in)) rgba(168, 214, 214, calc(0.30 * var(--in)));
+  transition: --in 0.26s cubic-bezier(0.22, 1.35, 0.42, 1), color 0.14s, text-shadow 0.14s; }
 #connect { color: #f4fffc; }
 button:hover:not(:disabled), .server:hover:not(:disabled), .warning button:hover:not(:disabled) { background: none; color: #a8ffe9; text-shadow: 0 0 5px rgba(80, 255, 208, 0.95), 0 0 14px rgba(56, 226, 184, 0.85), 0 0 26px rgba(40, 200, 164, 0.6); }
 .forget:hover:not(:disabled) { background: none; color: #ffc4c0; text-shadow: 0 0 5px rgba(255, 90, 90, 0.95), 0 0 16px rgba(255, 60, 60, 0.8); }
-button:active:not(:disabled), .server:active:not(:disabled) { padding-top: 7px; border-image-source: url("scene/kit-dkeyin.webp"); }
-li { gap: 18px; margin-bottom: 16px; } .server { height: 36px; justify-content: flex-start; display: block; line-height: 36px; } .server:active:not(:disabled) { padding-top: 3px; } .forget { height: 36px; padding: 0 14px; font-size: 16px; }
+/* Pressed, the cap goes away from you into its slot (--in, from 0 to 1), as on
+   the dashboard: smaller towards its middle, its front edge gone, in shade. */
+@property --in { syntax: "<number>"; inherits: true; initial-value: 0; }
+button:active:not(:disabled), .server:active:not(:disabled) { --in: 1; transition: --in 0.075s cubic-bezier(0.3, 0, 0.6, 1); }
+button::after { content: ""; position: absolute; z-index: -1; inset: -7px; border: 7px solid transparent; border-radius: 13px; opacity: var(--in); background: linear-gradient(180deg, rgba(0, 3, 4, 0.82), rgba(0, 3, 4, 0.42) 28%, rgba(0, 3, 4, 0.20) 70%, rgba(0, 3, 4, 0.34)) padding-box; }
+.text::after { content: none; }
+@media (prefers-reduced-motion: reduce) { button { transition: none !important; } }
+li { gap: 18px; margin-bottom: 16px; } .server { height: 36px; justify-content: flex-start; display: block; line-height: 36px; } .forget { height: 36px; padding: 0 14px; font-size: 16px; }
 .hint { color: #a6b4b6; margin-top: 14px; }
 .status, .warning { background: #070d0f; } .warning button { margin-bottom: 8px; }
 .machine { -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%); mask-image: linear-gradient(90deg, transparent, #000 22%); }
@@ -151,10 +138,10 @@ html, body { overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2a5a50
 #pw-go, #own-start, #reset-go { color: #f4fffc; }
 #own-start { flex: 1; }
 .tick { display: flex; align-items: center; gap: 10px; margin: 16px 4px 0; color: #dfe6e2; font-size: 13px; cursor: pointer; }
-.tick input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; border-image: none; box-shadow: none; accent-color: #38c4ac; color-scheme: dark; }
-.text, .text:hover:not(:disabled), .text:active:not(:disabled) { display: inline; height: auto; padding: 0; border: 0; border-image: none; font: inherit; letter-spacing: 0; text-transform: none; color: #7fecd6; text-decoration: underline; text-underline-offset: 3px; }
+.tick input { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; border: 0; box-shadow: none; accent-color: #38c4ac; color-scheme: dark; }
+.text, .text:hover:not(:disabled), .text:active:not(:disabled) { display: inline; box-shadow: none; transform: none; height: auto; padding: 0; border: 0; border-image: none; font: inherit; letter-spacing: 0; text-transform: none; color: #7fecd6; text-decoration: underline; text-underline-offset: 3px; }
 /* A signal running along a slot, the same light as in the cables. */
-.bar { position: relative; height: 26px; overflow: hidden; border: 0 solid transparent; border-image: url("scene/kit-slot.webp") 24 / 11px stretch; background: #04080a; border-radius: 7px; }
+.bar { position: relative; height: 26px; overflow: hidden; border: 1px solid rgba(70, 190, 164, 0.42); background: #04080a; border-radius: 7px; box-shadow: inset 0 3px 8px #000; }
 .bar i { position: absolute; top: 10px; bottom: 10px; left: 8px; right: 8px; overflow: hidden; }
 .bar i::before { content: ""; position: absolute; inset: 0; width: 38%; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(56, 196, 172, 0.55) 60%, #d8fff4); box-shadow: 0 0 12px rgba(56, 226, 184, 0.8); animation: run 1.5s linear infinite; }
 @keyframes run { from { transform: translateX(-105%); } to { transform: translateX(270%); } }

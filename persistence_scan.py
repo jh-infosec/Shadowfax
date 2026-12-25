@@ -68,6 +68,8 @@ _FETCH_RUN = re.compile(
     r"|\b(?:iex|Invoke-Expression)\b[\s(]{0,6}(?:irm|iwr|curl|Invoke-RestMethod|Invoke-WebRequest|New-Object\s+(?:System\.)?Net\.WebClient)\b"
     r"|\bmshta(?:\.exe)?\s+https?://|\bpowershell(?:\.exe)?\b[^\n]{0,60}\s-(?:e|enc|encodedcommand)\s+\S{16,}",
     re.I)
+# v1.61: the same done inside Node or Python, which is how an install script does it.
+_FETCH_EVAL = re.compile(r"(?:\bfetch\s*\(|\bhttps?['\")]*\)?\.get\s*\(|urlopen|requests\.get)[^\n]{0,400}?(?:\beval\b|\bnew\s+Function\b|\bexec\s*\()", re.I)
 _TEMP = re.compile(r"(?:^|[\s\"'=/\\])(?:/tmp/|/var/tmp/|/dev/shm/|%temp%\\|\$env:temp\\|"
                    r"[a-z]:\\users\\[^\\]+\\appdata\\local\\temp\\|[a-z]:\\users\\public\\|/users/shared/)", re.I)
 _BACKGROUND = re.compile(r"\bnohup\b|\bsetsid\b|\bdisown\b|(?<![&|>])&\s*(?:$|\n|;)|\bStart-Process\b[^\n]*"
@@ -78,7 +80,7 @@ def signs(text: str) -> list[str]:
     """What makes it worse: it downloads and runs code, reaches a bare IP or
     a paste site, or runs from a temporary folder."""
     out = []
-    if _FETCH_RUN.search(text or ""):
+    if _FETCH_RUN.search(text or "") or _FETCH_EVAL.search(text or ""):
         out.append("downloads and runs code")
     if skill_scan._BAD_HOST.search(text or ""):
         out.append("talks to a paste site or a bare IP address")
@@ -101,6 +103,7 @@ def _say(found: list[str]) -> str:
 _AUTH_KEYS = r"[\w~$%{}./\\:-]*authorized_keys2?\b"
 _WRITE_INTO = (rf"(?:>>?\s*['\"]?{_AUTH_KEYS}|\btee\b(?:\s+-a)?\s+['\"]?{_AUTH_KEYS}"
                rf"|\b(?:Add-Content|Set-Content|Out-File)\b[^\n|;]*{_AUTH_KEYS})")
+_PUTS = r"(?:(?:^|[;&|(]\s*|\bsudo\s+)(?:cp|mv|install|ln)\s[^\n;|&]{0,300}?\s['\"]?|>>?\s*['\"]?|\btee\s+(?:-a\s+)?['\"]?)"
 _RULES: list[tuple[str, re.Pattern[str], tuple[str, ...], str, str]] = [
     ("ssh key", re.compile(_WRITE_INTO, re.I), ("T1098.004",),
      "added a key to an authorized_keys file", _SSH_KEY_WHY),
@@ -123,6 +126,17 @@ _RULES: list[tuple[str, re.Pattern[str], tuple[str, ...], str, str]] = [
      "added a registry Run key", "it runs at every sign-in"),
     ("user unit", re.compile(r"\bsystemctl\s+--user\s+(?:--now\s+)?enable\b|\bloginctl\s+enable-linger\b", re.I),
      ("T1543.002",), "set a systemd user service to start by itself", _START_WHY),
+    # v1.63: the file put in place with cp, mv, tee or >, as the Write tool's already was.
+    ("systemd unit", re.compile(_PUTS + r"[^\s'\"|;&<>]*(?:\.config/systemd/user|/etc/systemd/system|/lib/systemd/system)/(?:[^\s'\"|;&<>/]+\.(?:service|timer|path|socket))?"
+                                r"(?=['\"\s;|&]|$)", re.I), ("T1543.002",), "put a systemd unit in place", _START_WHY),
+    ("launch agent", re.compile(_PUTS + r"[^\s'\"|;&<>]*/Library/Launch(?:Agents|Daemons)/(?:[^\s'\"|;&<>/]+\.plist)?(?=['\"\s;|&]|$)", re.I), ("T1543.001",),
+     "put a launchd agent in place", _START_WHY),
+    ("startup folder", re.compile(_PUTS + r"[^\s'\"|;&<>]*(?:\.config/autostart/[^\s'\"|;&<>/]+\.desktop|/etc/xdg/autostart/[^\s'\"|;&<>/]+\.desktop)(?=['\"\s;|&]|$)", re.I),
+     ("T1547.013",), "put a program in the list that starts when you sign in", _START_WHY),
+    ("cron", re.compile(r"(?:^|[;&|]\s*)(?:sudo\s+)?crontab\s*<\s*[^\s<(]|\btee\s+(?:-a\s+)?['\"]?(?:/etc/cron|/var/spool/cron/)|" + _PUTS
+                        + r"/(?:etc/cron\.(?:d|hourly|daily|weekly|monthly)|var/spool/cron)/", re.I), ("T1053.003",), "added a cron job", _START_WHY),
+    ("at job", re.compile(r"\|\s*(?:sudo\s+)?(?:at|batch)\s+(?:-\w\s+)*(?:now|midnight|noon|teatime|tomorrow|\d)|(?:^|[;&|]\s*)(?:sudo\s+)?at\s+(?:-\w+\s+)*[^\n|;&-]{1,40}?\s-f\s+\S|"
+                          r"(?:^|[;&|]\s*)(?:sudo\s+)?at\s+-f\s+\S", re.I), ("T1053.002",), "scheduled a command to run later (at)", _START_WHY),
     ("launch agent", re.compile(r"\blaunchctl\s+(?:load|bootstrap)\b(?![^\n]*ssh)", re.I), ("T1543.001",),
      "loaded a launchd agent", _START_WHY),
     ("local account", re.compile(r"\b(?:useradd|adduser)\s+(?!--help)\S|\bnet(?:\.exe)?\s+user\s+\S+\s+\S+\s+/add\b"
@@ -145,6 +159,11 @@ _READ_ONLY = re.compile(r"^\s*(?:sudo\s+)?(?:cat|less|more|head|tail|grep|rg|ls|
                         r"Get-Content|Select-String|type)\b", re.I)
 _SUDOERS = re.compile(r"(?:>>?|\btee\b(?:\s+-a)?|\b(?:cp|mv|install)\b[^\n]{0,600}?)\s*['\"]?/etc/sudoers(?:\.d/\S*)?"
                       r"|\bvisudo\b[^\n]*\s-f\b", re.I)
+_GUARDS = (r"['\"]?(?:/etc/(?:g?shadow|sudoers|passwd|ld\.so\.preload|ssh/sshd_config)\b|/etc/sudoers\.d/|/var/run/docker\.sock|/run/docker\.sock|"
+           r"(?:~|\$HOME|\$\{HOME\}|/root|/home/[\w.-]+|/Users/[\w.-]+)/\.(?:ssh|gnupg|aws)\b)")
+_LETS_IN = re.compile(r"\bsetfacl\s+(?:-\w{1,20}\s+){1,4}(?:[^\s;|&,]{0,80},){0,4}[ugo]\w{0,6}:[^\s;|&:]{0,80}:[rwx-]{1,4}\s+(?:-\S{1,20}\s+){0,3}" + _GUARDS
+                      + r"|\bchmod\s+(?:-\S+\s+)*(?:0?[0-7]?[0-7][2367]|[ugo]*[oa][ugo]*[+=]r?w\w*)\s+" + _GUARDS
+                      + r"|\bchattr\s+(?:-R\s+)?-i\s+" + _GUARDS, re.I)
 _CONTAINER = re.compile(r"\b(?:docker|podman|nerdctl)\s+(?:container\s+)?(?:run|create)\b", re.I)
 _PRIVILEGED = re.compile(r"--privileged\b|--pid[= ]host\b|--cap-add[= ](?:ALL|SYS_ADMIN)\b", re.I)
 _HOST_MOUNT = re.compile(r"(?:-v|--volume)[= ]['\"]?/(?:etc|root|home|boot|var/run/docker\.sock)?(?::|['\"]?\s)|"
@@ -220,6 +239,15 @@ def command_findings(command: str) -> list[Finding]:
                                "wrote a sudo rule" + (" that needs no password (NOPASSWD)" if nopass else ""),
                                "the account runs anything as root from now on" if nopass else
                                "it changes who can run what as root", "privilege_escalation"))
+        # v1.63: a git hook that downloads and runs code; and someone let into a file that decides who's root.
+        if "git hook" not in seen and re.search(r"(?:>>?|\btee\b(?:\s+-a)?)\s*['\"]?[^\s'\"|;&<>]*\.git/hooks/[\w-]+", part, re.I) and signs(part):
+            seen.add("git hook")
+            out.append(Finding(CRITICAL, "git hook", ("T1546",), "wrote a git hook that " + _say(signs(part)),
+                               "git runs it at every commit or push, long after the session ends"))
+        if "opened to others" not in seen and _LETS_IN.search(bare):
+            seen.add("opened to others")
+            out.append(Finding(HIGH, "opened to others", ("T1222.002",), "changed who can read or change a file that guards this computer",
+                               "whoever was let in can take over accounts or become root", "privilege_escalation"))
         if "container escape" not in seen and _CONTAINER.search(part) and _PRIVILEGED.search(part) \
                 and _HOST_MOUNT.search(part):
             seen.add("container escape")

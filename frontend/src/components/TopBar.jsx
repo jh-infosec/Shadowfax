@@ -1,20 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import Icon from "./icons.jsx";
+import Mark from "./Mark.jsx";
 import LedgerBadge from "./LedgerBadge.jsx";
 import ThreatMeter from "./ThreatMeter.jsx";
 
 export default function TopBar({ stats, connected, onReset, canReset, user, onLogout, onChangePassword,
-                                 onTwoFactor }) {
+                                 onTwoFactor, onSettings }) {
   return (
     <div className="topbar">
       <div className="brand">
-        <div className="radar">
-          <div className="radar-ring" />
-          <div className="radar-sweep" />
-          <div className="radar-dot" />
-        </div>
+        <Mark />
         <div>
-          <div className="brand-name">SHADOWFAX</div>
+          <div className="brand-name">Shadow<span className="hl">fax</span></div>
           <div className="brand-sub">actor-agnostic intrusion detection</div>
         </div>
       </div>
@@ -36,7 +33,7 @@ export default function TopBar({ stats, connected, onReset, canReset, user, onLo
 
       {user && (
         <UserMenu user={user} canReset={canReset} onReset={onReset} onLogout={onLogout}
-                  onChangePassword={onChangePassword} onTwoFactor={onTwoFactor} />
+                  onChangePassword={onChangePassword} onTwoFactor={onTwoFactor} onSettings={onSettings} />
       )}
     </div>
   );
@@ -45,7 +42,7 @@ export default function TopBar({ stats, connected, onReset, canReset, user, onLo
 
 // The account (v1.33): who is signed in, and what they can do to their own
 // account, in one menu, the way Elastic keeps it in the header's corner.
-function UserMenu({ user, canReset, onReset, onLogout, onChangePassword, onTwoFactor }) {
+function UserMenu({ user, canReset, onReset, onLogout, onChangePassword, onTwoFactor, onSettings }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -73,6 +70,7 @@ function UserMenu({ user, canReset, onReset, onLogout, onChangePassword, onTwoFa
       {open && (
         <div className="menu" role="menu">
           <div className="menu-head">Signed in as <b>{user.username}</b> · {user.role}</div>
+          {item("settings", "Settings", onSettings)}
           {/* The shared demo visitor (v0.44) can't change either. */}
           {!visitor && item("key", "Change password", onChangePassword)}
           {!visitor && item("shield", "Two-factor", onTwoFactor)}

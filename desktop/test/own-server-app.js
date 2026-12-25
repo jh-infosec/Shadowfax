@@ -39,10 +39,11 @@ async function main() {
   const settingsFile = path.join(userData, "shadowfax-desktop.json");
   fs.mkdirSync(userData);
   fs.writeFileSync(settingsFile, JSON.stringify({ port: PORT }));
+  let tray = "";
   const launch = () => electron.launch({
     executablePath: require("electron"),
     args: [...(process.env.SFX_NO_SANDBOX === "1" ? ["--no-sandbox"] : []), path.join(__dirname, "..")],
-    env: { ...process.env, HOME: home, LOCALAPPDATA: home, SHADOWFAX_DESKTOP_TEST: "1", SHADOWFAX_DESKTOP_SERVER: "",
+    env: { ...process.env, HOME: home, LOCALAPPDATA: home, SHADOWFAX_DESKTOP_TEST: "1", SHADOWFAX_DESKTOP_TRAY: tray, SHADOWFAX_DESKTOP_SERVER: "",
            SHADOWFAX_ADMIN_PASSWORD: "", SHADOWFAX_DB: "", SHADOWFAX_DESKTOP_USER_DATA: userData, SHADOWFAX_DESKTOP_RUNTIME: RUNTIME },
   });
   const shot = async (win, name) => {
@@ -121,6 +122,27 @@ async function main() {
   await win.click("#own-start");
   await (await next).waitForSelector("#root");
   check("and Open Shadowfax goes back to it", true);
+
+  console.log("\n== settings ==");
+  await app.close();
+  await until(false);
+  tray = "1";
+  app = await launch();
+  await until(true);
+  for (let i = 0; i < 50 && !(dash = app.windows().find((w) => w.url().startsWith(AT))); i += 1) await sleep(200);
+  await dash.waitForSelector("#root");
+  const opts = await dash.evaluate(() => window.shadowfaxDesktop.options());
+  check("the dashboard is told the app's own two options", opts.atLogin === false && opts.closeToTray === true);
+  const after = await dash.evaluate(async () => {
+    await window.shadowfaxDesktop.setOption("port", true);
+    await window.shadowfaxDesktop.setOption("__proto__", true);
+    await window.shadowfaxDesktop.setOption("atLogin", true);
+    return window.shadowfaxDesktop.setOption("closeToTray", false);
+  });
+  const kept = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
+  check("it can change those two, which are kept, and nothing else", after.atLogin === true && after.closeToTray === false
+    && Object.keys(after).length === 2 && kept.closeToTray === false && kept.port === PORT
+    && (await app.evaluate(() => global.__sfxTest.atLogin)) === true);
 
   console.log("\n== leaving ==");
   await app.close();

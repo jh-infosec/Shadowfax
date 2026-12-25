@@ -615,5 +615,11 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] The dashboard's sign-in split between the page and a cookie its own
       scripts can't read (`v1.59.0`).
 - [x] GitHub Copilot CLI watched through its hooks (`v1.60.0`).
+- [x] Field test round 11 (`v1.61.0`): ways past Copilot's approvals, the fake
+  skills on skills.sh, secrets followed from one step to the next.
+- [x] Shadowfax's mark, and the dashboard cut from the sign-in's own steel
+  (`v1.62.0`).
+- [x] Field test round 12 (`v1.63.0`): the published tests of three other tools,
+  secrets followed to wherever they're sent, fewer false alarms.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

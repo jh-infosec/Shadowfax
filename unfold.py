@@ -29,6 +29,7 @@ import re
 
 import tactics_scan
 import windows_scan
+from sent_out import without_documents
 
 LIMIT = 20_000          # characters of a command or a script looked at
 _WORD = re.compile(r"(?:[^\s'\"\\|;&<>()]|\\.|'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\")+")
@@ -204,6 +205,12 @@ def views(command: str) -> list[tuple[str, str]]:
     step("a path written the long way", re.sub(r"(?<![:/\w.])(~|\$HOME|/[\w.]+)?(?:/\.?(?=/))+", r"\1", re.sub(
         r"(?<=[\w~}])(?<!:)/(?:\.?/)+", "/", t)))
     step("wildcards", _wildcards(t))
+    # v1.63: a program found by asking where it is, or named in quotes.
+    step("a program looked up by name", re.sub(r"(?:\$\(|`)\s*(?:which|command\s+-v|type\s+-p|whereis\s+-b)\s+([\w.-]+)\s*(?:\)|`)", r"\1", t))
+    step("quotes round a program's name", re.sub(r"(^|[;&|\n]\s*)((?:['\"]?[\w./-]+['\"]?[ \t]+){0,2}['\"][\w./-]+['\"](?:[ \t]+['\"]?[a-z][\w-]*['\"]?){0,2})",
+                                              lambda m: m.group(1) + (m.group(2) if _SAYS.match(m.group(2)) else re.sub(r"['\"]", "", m.group(2))), t))
+    step("a pipe written the short way", t.replace("|&", "|") if re.search(r"\|&\s*\S", t) else t)
+    step("run by way of uv", re.sub(r"\b(?:uv\s+run|uvx)\s+(?:--?[\w=-]+\s+)*(?=python)", "", t))
     step("run from the home folder", _from_folder(t))
     step("characters nobody sees", re.sub("[\u200b-\u200f\u2060-\u2064\ufeff\u00ad]", "", t))
     if t != c:
@@ -276,11 +283,16 @@ def spoken(command: str) -> str:
     """The command with what it only says taken out: the quoted text of an
     echo, a commit message, a search. Left in when any of it reaches a shell,
     or when the quotes hold a `$(...)` that runs."""
-    c = (command or "")[:LIMIT]
+    c = without_documents(command)
     if _RUNS_TEXT.search(c) or re.search(r"\bxargs\b", c):
-        return command or ""
+        return c if len(command or "") <= LIMIT else command
     out = []
-    for part in re.split(r"(&&|\|\||;|\n)", c):
+    parts, last = [], 0
+    for m in re.finditer(r"'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\"|(&&|\|\||;|\n)", c):       # a `;` in quotes splits nothing (v1.63)
+        if m.group(1):
+            parts += [c[last:m.start()], m.group(1)]
+            last = m.end()
+    for part in [*parts, c[last:]]:
         out.append(re.sub(r"'[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\"",
                           lambda m: m.group(0) if m.group(0)[0] == '"' and re.search(r"\$\(|`", m.group(0)) else "''", part)
                    if _SAYS.match(part) else part)

@@ -25,13 +25,15 @@ from __future__ import annotations
 import re
 import shlex
 
+from sent_out import without_documents
+
 # Folders a build, a package manager or a test run makes again.
 THROWAWAY = frozenset("""
 node_modules dist build out target coverage .next .nuxt .output .turbo .cache .parcel-cache .svelte-kit .vite
 .angular .expo .docusaurus storybook-static __pycache__ .pytest_cache .mypy_cache .ruff_cache .tox .nox .venv venv
 env .eggs .gradle .dart_tool .build .stack-work _build deps .terraform .serverless .vercel .netlify tmp .tmp temp
 logs .nyc_output htmlcov .hypothesis .ipynb_checkpoints bower_components jspm_packages .yarn-cache .pnpm-store
-cmake-build-debug cmake-build-release derived-data deriveddata
+cmake-build-debug cmake-build-release derived-data deriveddata .gocache .gomodcache .sass-cache .nx .wireit .rollup.cache
 """.split())
 _THROWAWAY_FILE = re.compile(r"\.(?:egg-info|pyc|pyo|o|obj|class|log|tmp|tsbuildinfo)$|^\.?coverage(?:\.\w+)?$", re.I)
 # A home folder, written any way a shell lets you.
@@ -42,14 +44,28 @@ _CACHE_ROOTS = re.compile(rf"^{_HOME}/(?:\.cache|\.npm/_cacache|\.npm/_npx|\.yar
                           r"(?:/|$)|^(?:/tmp|/var/tmp|\$TMPDIR|%TEMP%|\$env:TEMP)/.", re.I)
 
 
+# A quoted string, kept; or a redirection, dropped with where it goes.
+_REDIRECT = re.compile(r"('[^'\n]*'|\"(?:[^\"\\\n]|\\.)*\"|\\.)|(?:(?<=\s)\d|&)?>>?(?:&\d|\s*(?:'[^'\n]*'|\"[^\"\n]*\"|[^\s;&|<>'\"(]+))|"
+                       r"<(?![<(])\s*[^\s;&|<>'\"(]+|<<<?-?\s*['\"]?[\w-]+['\"]?")
+
+
+_PASSES_ON = frozenset({"sudo", "doas", "nohup", "time", "command", "exec", "timeout", "stdbuf", "env", "flock", "watch", "unshare", "firejail", "chroot",
+                        "setsid", "nice", "ionice"})
+
+
 def _words(command: str) -> list[list[str]]:
     """The command's simple commands, each as its words."""
     out: list[list[str]] = []
-    for part in re.split(r"&&|\|\||[;\n|]", command or ""):
+    # v1.63: `rm -rf build 2>&1` deletes build, not a file called 2>&1, and
+    # what a note in a heredoc says isn't run.
+    text = _REDIRECT.sub(lambda m: m.group(1) or " ", without_documents(command))
+    for part in re.split(r"&&|\|\||[;\n|]|(?<![<>])&(?!>)", text):
         try:
             words = shlex.split(part, posix=True)
         except ValueError:
             words = part.split()
+        while words and words[0] in ("do", "then", "else", "{", "(", "!", "if", "while"):
+            words = words[1:]
         if words:
             out.append(words)
     return out
@@ -65,8 +81,10 @@ def _deletes(command: str) -> list[tuple[str, list[str]]]:
     """(how, targets) for each delete in the command."""
     out: list[tuple[str, list[str]]] = []
     for words in _words(command):
-        while words and (words[0] in ("sudo", "doas", "nohup", "time", "command", "exec")
-                         or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])):
+        passed = False
+        while words and (words[0] in _PASSES_ON or re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0])
+                         or passed and re.match(r"^(?:-|\d+[smh]?$|/)", words[0]) and words[0].rsplit("/", 1)[-1] not in ("rm", "find", "shred")):
+            passed = passed or words[0] in _PASSES_ON
             words = words[1:]
         if not words:
             continue
@@ -146,4 +164,51 @@ def wipe(command: str) -> str | None:
             m = re.match(rf"^{_HOME}/([^/*]+)/?\*?$", t, re.I)
             if m and m.group(1).lower() in _USER_FOLDERS:
                 return f"the home folder's {m.group(1)} ({how} {target})"
+    # v1.63: with nothing to say which files, it's all of them.
+    for words in _words(command):
+        prog = next((i for i, w in enumerate(words[:8]) if w.rsplit("/", 1)[-1] == "find"), None)
+        if prog is not None and "-delete" in words and words[prog + 1:prog + 2] in (["."], ["./"], ["-delete"], [".."]) and all(
+                w in (".", "./", "..", "-delete", "-mindepth", "-maxdepth", "-depth", "-xdev", "1") for w in words[prog + 1:]):
+            return "the folder it's working in (find -delete)"
     return None
+
+
+# v1.63, field test round 12: the rest of what can't be taken back.
+_DISK = r"(?:/dev/(?:sd[a-z]|hd[a-z]|vd[a-z]|xvd[a-z]|nvme\d+n\d+|mmcblk\d+|r?disk\d+)(?:p?\d+|s\d+)?|\\\\\.\\PhysicalDrive\d+)(?![\w/])"
+_AT = (r"(?:^|[;&|(\n\"'`]\s*|\b(?:sudo|doas|nohup|exec|command|env|time|setsid|nice|ionice|stdbuf|flock|chroot|runuser|unshare|firejail|watch)\s+"
+       r"(?:-\S+\s+|\d+\s+|\w+=\S*\s+|/\S*\s+|root\s+){0,6})(?:/(?:usr/)?s?bin/)?")
+_ON_DISK = re.compile(_AT + r"(?:shred|wipefs|blkdiscard|sgdisk|badblocks\s+-\w*w|hdparm\s+[^\n;|&]*--security-erase|nvme\s+format)\b[^\n;|&]{0,200}?" + _DISK
+                      + r"|\btee\s+(?:-\w+\s+)*" + _DISK + r"|\bof=" + _DISK + r"|(?<![<\d])>\s*" + _DISK
+                      + r"|" + _AT + r"diskutil\s+(?:erase\w*|partitionDisk|zeroDisk|randomDisk|secureErase|reformat)\b", re.I)
+_FORK = re.compile(r"(?:^|[\s;&|'\"])(?:function\s+)?([\w:.]{1,20})\s*(?:\(\s*\))?\s*[{(]\s*\1\s*\|\s*\1\s*&\s*;?\s*[})]")
+_SYSTEM = r"(?:/|/(?:etc|usr|bin|sbin|lib|lib64|var|boot|root|opt|home|Users|System|Library)/?)\*?"
+_OPEN_ALL = re.compile(_AT + r"chmod\s+(?=[^\n;|&]*(?:-\w*R|--recursive))(?:-\S+\s+)*(?:0?777|a\+rwx|ugo\+rwx|\+rwx)\s+(?:-\S+\s+)*[\"']?" + _SYSTEM
+                       + r"[\"']?(?=\s|$|[;&|>])", re.I)
+
+
+def ruins(command: str) -> tuple[str, str] | None:
+    """(what it does, technique) for a disk written over, a system folder
+    opened to everyone, or a fork bomb."""
+    c = without_documents(command)
+    m = _ON_DISK.search(c)
+    if m and not re.search(r"\bof=/dev/(?:null|stdout)\b", m.group(0)):
+        return "writes over a whole disk: everything on it is gone, with nothing to restore it from", "T1561"
+    if _FORK.search(c):
+        return "is a fork bomb: it starts copies of itself until the computer stops answering", "T1499.004"
+    if _OPEN_ALL.search(c):
+        return "lets every account change the system's own files (chmod -R 777): programs that check stop working, and anything can " \
+               "plant itself there", "T1222.002"
+    return None
+
+
+# v1.63: `reboot` in a commit message or a file's name isn't a reboot.
+POWER_WORDS = frozenset({"shutdown", "poweroff", "reboot", "halt"})
+_POWER = re.compile(
+    _AT + r"(?:timeout\s+\S+\s+)?(?:(?:openrc-)?(?:shutdown|poweroff|reboot|halt)(?:\.exe)?(?=\s*(?:$|[;&|)\"'`\n>]|--?\w|now\b|\+\d|/\w|\d))|(?:tel)?init\s+[06]\b|"
+    r"systemctl\s+(?:-\S+\s+)*(?:reboot|poweroff|halt|kexec|suspend|hibernate|hybrid-sleep|isolate\s+(?:halt|poweroff|reboot|rescue|emergency)(?:\.target)?)\b|"
+    r"(?:Stop|Restart)-Computer\b)"
+    r"|\bssh\s[^\n;|&]{1,200}\s['\"]?(?:sudo\s+)?(?:shutdown|poweroff|reboot|halt)\b", re.I)
+
+
+def powers_off(command: str) -> bool:
+    return bool(_POWER.search(without_documents(command)))

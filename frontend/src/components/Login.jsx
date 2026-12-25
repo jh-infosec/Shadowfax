@@ -12,8 +12,8 @@ import panelArt from "../scene/panel.webp";
 import plateArt from "../scene/plate.webp";
 import nameArt from "../scene/name.webp";
 import inside from "../scene/inside.webp";
-import switchOn from "../scene/switch-on.webp";
-import switchOff from "../scene/switch-off.webp";
+import Toggle from "./Toggle.jsx";
+import { usePref } from "../prefs.js";
 
 // Set round the core's rim, and the lines in the panel beside it: what it
 // does, never anything from this server (nobody has signed in yet).
@@ -26,26 +26,6 @@ const TERMINAL = [
   ["ok", "explain  every alert, in plain words"],
   ["warn", "alert    raised and routed to you"],
 ];
-
-// v1.55: the panel's two switches. They work: MOTION holds the core still
-// (remembered in this browser), SHOW shows the password while it's up.
-function Toggle({ label, on, onChange }) {
-  return (
-    <button type="button" className={`toggle ${on ? "on" : ""}`} role="switch" aria-checked={on} aria-label={label}
-            onClick={() => onChange(!on)}>
-      <span className="toggle-word">{label}</span>
-      <span className="toggle-seat" aria-hidden="true">
-        <img src={switchOff} alt="" style={{ opacity: on ? 0 : 1 }} /><img src={switchOn} alt="" style={{ opacity: on ? 1 : 0 }} />
-      </span>
-      <span className="toggle-word">{on ? "ON" : "OFF"}</span>
-    </button>
-  );
-}
-
-const MOTION = "shadowfax.motion";
-function savedMotion() {
-  try { return localStorage.getItem(MOTION) !== "off"; } catch { return true; }
-}
 
 export default function Login({ onAuthenticated }) {
   const [username, setUsername] = useState("");
@@ -95,12 +75,11 @@ export default function Login({ onAuthenticated }) {
     look.current.tx = (e.clientX / window.innerWidth) * 2 - 1;
     look.current.ty = (e.clientY / window.innerHeight) * 2 - 1;
   };
-  const [motion, setMotion] = useState(savedMotion);
+  // v1.62: the same choice as in Settings.
+  const [motionPref, setMotionPref] = usePref("motion");
+  const motion = motionPref === "on";
   const [show, setShow] = useState(false);
-  const switchMotion = (on) => {
-    setMotion(on);
-    try { localStorage.setItem(MOTION, on ? "on" : "off"); } catch { /* private window: this visit only */ }
-  };
+  const switchMotion = (on) => setMotionPref(on ? "on" : "off");
   useEffect(() => {
     api.getDemo().then((d) => d && d.enabled && setDemo(d)).catch(() => {});
   }, []);

@@ -292,8 +292,11 @@ makes a new one and shows it once. Anyone who can use your Windows account can d
 this, as they could already read the data file, so it raises an alert and is
 written in the ledger. Two-factor stays on unless you say you lost that too.
 
-**Start with Windows** is in the File menu and in the tray icon's menu. Shadowfax
-then starts quietly in the tray, and keeps watching.
+**Settings**, in the dashboard's menu, has the app's options beside the rest:
+which alerts pop up, whether Shadowfax starts with Windows (quietly, in the
+tray), and whether closing the window leaves it running there. Start with
+Windows is in the File menu and the tray icon's menu too. The dashboard of a
+server on another computer isn't offered the last two.
 
 **Where things are.** The data is in `%LOCALAPPDATA%\Shadowfax\shadowfax.db`
 unless you already had some elsewhere. What the server prints is in `server.log`,
@@ -310,8 +313,9 @@ can only visit one site:
   browser, and only if it's a web link: a link that would start a program
   (`file:`, `ms-msdt:` and the like) goes nowhere.
 - The dashboard can ask the app for a few things (show a notification, set the
-  count, open an alert, and help with a forgotten password), only from your server's page, and every request is
-  checked and its text cleaned.
+  count, open an alert). For the server inside the app it can also ask for help
+  with a forgotten password and change two options. All of it only from your
+  server's page, with every request checked and its text cleaned.
 - HTTPS certificate errors are never overridden, and a plain `http://` address
   on another computer gets a warning before your password crosses the network,
   whether it's typed in, or given with `--server=` or

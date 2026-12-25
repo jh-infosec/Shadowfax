@@ -13,6 +13,7 @@ import DigestDrawer from "./components/DigestDrawer.jsx";
 import LockoutsDrawer from "./components/LockoutsDrawer.jsx";
 import AccountsDrawer from "./components/AccountsDrawer.jsx";
 import IntelDrawer from "./components/IntelDrawer.jsx";
+import SettingsDrawer from "./components/SettingsDrawer.jsx";
 import MuteDrawer from "./components/MuteDrawer.jsx";
 import DemoBanner from "./components/DemoBanner.jsx";
 import TwoFactorModal from "./components/TwoFactorModal.jsx";
@@ -29,6 +30,7 @@ import Room from "./components/Room.jsx";
 import small from "./scene/small.js";
 import { SEVERITIES, ACTOR_TYPES } from "./constants.js";
 import * as api from "./api.js";
+import { usePref } from "./prefs.js";
 import { createAlertWatcher, desktopBridge } from "./desktop.js";
 
 // How long to wait after the last keystroke before searching, so typing
@@ -95,13 +97,13 @@ export default function App() {
   // v1.34: building blocks (an agent with no declared profile) are context
   // for the alerts beside them, hidden from the table unless asked for, as
   // Elastic hides its building-block alerts. The meter still counts them.
-  const [showBlocks, setShowBlocks] = useState(() => {
-    try { return window.localStorage.getItem("shadowfax.blocks") === "on"; } catch { return false; }
-  });
-  const toggleBlocks = (on) => {
-    setShowBlocks(on);
-    try { window.localStorage.setItem("shadowfax.blocks", on ? "on" : "off"); } catch { /* this visit only */ }
-  };
+  const [blocksPref, setBlocksPref] = usePref("blocks");
+  const showBlocks = blocksPref === "on";
+  const toggleBlocks = (on) => setBlocksPref(on ? "on" : "off");
+  // v1.62: one panel for what you can choose for yourself.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [motion] = usePref("motion");
+  useEffect(() => { document.documentElement.classList.toggle("still", motion === "off"); }, [motion]);
   // v0.44: whether this server is a public demo, and when it next resets.
   const [demo, setDemo] = useState(null);
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
@@ -331,6 +333,7 @@ export default function App() {
       else if (notesAlert) setNotesAlert(null);
       else if (explainAlert) setExplainAlert(null);
       else if (panelAlertId) setPanelAlertId(null);
+      else if (settingsOpen) setSettingsOpen(false);
       else if (accountsOpen) setAccountsOpen(false);
       else if (intelOpen) setIntelOpen(false);
       else if (muteOpen) setMuteOpen(false);
@@ -346,7 +349,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, accountsOpen, intelOpen, muteOpen, subjectsOpen, inventoryOpen, agentMapOpen, lockoutsOpen, digestOpen,
+  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, settingsOpen, accountsOpen, intelOpen, muteOpen, subjectsOpen, inventoryOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
   const BUILDING_BLOCKS = new Set(["undeclared_agent"]);
@@ -382,13 +385,13 @@ export default function App() {
   const closeViews = () => {
     if (policyOpen && policyGuard.current && !policyGuard.current()) return false;
     [setIncidentsOpen, setDigestOpen, setSubjectsOpen, setInventoryOpen, setAgentMapOpen, setIntelOpen, setMuteOpen,
-     setLockoutsOpen, setAccountsOpen].forEach((set) => set(false));
+     setLockoutsOpen, setAccountsOpen, setSettingsOpen].forEach((set) => set(false));
     setPanelAlertId(null);
     setSelectedActorId(null);
     setPolicyOpen(false);
     return true;
   };
-  const view = (policyOpen && "policy") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
+  const view = (policyOpen && "policy") || (settingsOpen && "settings") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
     || (subjectsOpen && "subjects") || (inventoryOpen && "inventory") || (agentMapOpen && "map") || (lockoutsOpen && "door")
     || (digestOpen && "digest") || (incidentsOpen && "incidents") || "alerts";
   const show = (name, set) => () => {
@@ -504,8 +507,9 @@ export default function App() {
         onLogout={handleLogout}
         onChangePassword={() => setPasswordOpen(true)}
         onTwoFactor={() => setTwoFactorOpen(true)}
+        onSettings={() => { if (closeViews()) setSettingsOpen(true); }}
       />
-      {twoFactorOpen && <TwoFactorModal onClose={() => setTwoFactorOpen(false)} />}
+      {twoFactorOpen && <TwoFactorModal onClose={() => { setTwoFactorOpen(false); api.getMe().then(setUser).catch(() => {}); }} />}
       {passwordOpen && (
         <PasswordModal
           user={user}
@@ -534,6 +538,7 @@ export default function App() {
           onOpenMuted={() => { setMuteDraft(null); show("muted", setMuteOpen)(); }}
           mutedCount={stats ? stats.muted_count : 0}
           onOpenLockouts={show("door", setLockoutsOpen)}
+          onOpenSettings={show("settings", setSettingsOpen)}
           onOpenAccounts={show("accounts", setAccountsOpen)}
           canSeeLockouts={canAdmin}
         />
@@ -555,6 +560,8 @@ export default function App() {
                          onOpenIncidents={() => setIncidentsOpen(true)}
                          onOpenInventory={() => setInventoryOpen(true)}
                          onFilterSeverity={(s) => setFilters({ ...filters, severity: new Set([s]) })} />
+          {/* v1.62: the question, the filters and the table are one housing. */}
+          <div className="console">
           <section className="panel query-panel" aria-label="Ask about the alerts">
             <NLSearch
               result={nlResult}
@@ -596,6 +603,7 @@ export default function App() {
             />
           </div>
           </section>
+          </div>
         </main>
       </div>
 
@@ -657,6 +665,10 @@ export default function App() {
       {muteOpen && (
         <MuteDrawer onClose={() => setMuteOpen(false)} canAnalyst={canAnalyst} draft={muteDraft}
                     onChanged={() => refreshRef.current()} />
+      )}
+      {settingsOpen && (
+        <SettingsDrawer user={user} version={stats ? stats.version : null} onClose={() => setSettingsOpen(false)}
+                        onChangePassword={() => setPasswordOpen(true)} onTwoFactor={() => setTwoFactorOpen(true)} />
       )}
       {accountsOpen && (
         <AccountsDrawer me={user.username} onClose={() => setAccountsOpen(false)} />

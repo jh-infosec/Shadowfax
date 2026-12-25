@@ -1,114 +1,64 @@
 """
-Draw Shadowfax Desktop's icons (v0.38; ShadowSnip's frame since v1.31; the
-JHinfosec frequency core since v1.42; the rendered steel ring and glass
-since v1.58).
+Draw Shadowfax Desktop's icons (v0.38; its own mark since v1.62).
 
     python desktop/make_icons.py
 
-The app icon is the machine from the sign-in: the ring and the glass are the
-pictures scene/render.py made, with the core's signal lines between them. The
-tray icon stays a simple drawing, since steel turns to mud at 16 pixels. The
-same headless browser the screenshots use draws them all, so the icons are
-regenerated rather than hand-edited. Writes desktop/build/icon.png (512 px; electron-builder makes the
-Windows .ico from it), tray.png and badge.png.
+The app icon is Shadowfax's mark cut through a square of steel, with its light
+on: two pictures made by scene/icon.py, kept in desktop/art, put together here
+with the light the dashboard's bar has. The tray icon is the mark alone, since
+steel turns to mud at 16 pixels. The same headless browser the screenshots use
+draws them, so the icons are regenerated rather than hand-edited. Writes
+desktop/build/icon.png (512 px; electron-builder makes the Windows .ico from
+it), tray.png and badge.png.
 """
 
 import base64
-import math
 from pathlib import Path
 
 OUT = Path(__file__).parent / "build"
+ART = Path(__file__).parent / "art"
 
-# v1.42: the frequency core from the JHinfosec profile: a dark ring with green
-# ticks round an orb made of signal lines, pale at the top and green below,
-# in the profile's corner brackets.
-GREEN, MINT, PALE = "#2fd18a", "#7dffc0", "#e6fff3"
-
-
-def orb(rows: int, width: float, dots: float) -> str:
-    """The orb's rows of signal: each a line across the sphere at its
-    latitude, jittering more toward the top. A fixed pattern, so drawing the
-    icons again changes nothing."""
-    out = []
-    for j in range(rows):
-        f = j / (rows - 1)
-        lat = math.radians(70 - f * 140)
-        hw, yc = 150 * math.cos(lat), 256 - 150 * math.sin(lat)
-        n = max(4, round(hw / 18))
-        pts = []
-        for i in range(n + 1):
-            u = i / n
-            amp = (6 + 10 * max(0.0, 1 - f * 2)) * math.sin(math.pi * u)
-            y = yc + amp * math.sin(u * 11 + j * 1.9) * (0.6 + 0.4 * math.cos(u * 23 + j))
-            pts.append((256 - hw + 2 * hw * u, y))
-        colour = PALE if f < 0.34 else MINT if f < 0.67 else GREEN
-        alpha = 0.95 - 0.45 * f
-        line = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
-        out.append(f'<polyline points="{line}" fill="none" stroke="{colour}" stroke-opacity="{alpha * 0.7:.2f}" '
-                   f'stroke-width="{width}" stroke-linejoin="round"/>')
-        if dots:
-            out.extend(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{dots}" fill="{colour}" fill-opacity="{alpha:.2f}"/>'
-                       for x, y in pts)
-    return "".join(out)
-
-
-def ticks(width: float) -> str:
-    """Green ticks round the ring, one in each of its segments."""
-    out = []
-    for i in range(24):
-        a = 2 * math.pi * (i + 0.5) / 24
-        x1, y1 = 256 + 196 * math.cos(a), 256 + 196 * math.sin(a)
-        x2, y2 = 256 + 214 * math.cos(a), 256 + 214 * math.sin(a)
-        out.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{GREEN}" '
-                   f'stroke-opacity="0.8" stroke-width="{width}"/>')
-    return "".join(out)
-
-
-ICON_SVG = """
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="{size}" height="{size}">
-  <defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
-      <stop offset="0" stop-color="#0c1714"/><stop offset="1" stop-color="#040606"/>
-    </radialGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0.75" stop-color="#2fd18a" stop-opacity="0.18"/><stop offset="1" stop-color="#2fd18a" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  {background}
-  {frame}
-  <circle cx="256" cy="256" r="246" fill="url(#glow)"/>
-  <circle cx="256" cy="256" r="224" fill="#0a0c0d" stroke="#3c4043" stroke-width="{ring}"/>
-  <circle cx="256" cy="256" r="186" fill="#050607" stroke="#25292c" stroke-width="{ring}"/>
-  {ticks}
-  {orb}
-</svg>
-"""
-
-# v1.58: the app icon. The ring's rim is at 45% of its picture's width and the
-# glass covers its middle, as on the sign-in (Login.jsx).
-SCENE = OUT.parents[1] / "frontend" / "src" / "scene"
+# scene/mark.py's outline, a little heavier, in a square of 512. The
+# dashboard's favicon has the same one.
+MARK = (
+    "M373.7 340.4L347.9 355.5L329.2 363.6L303.2 371.5L283.1 375.2L262.8 376.8L242.4 376.5L222.1 "
+    "374.2L195.7 368.0L176.5 361.1L158.0 352.4L140.5 341.9L119.0 325.4L104.3 311.2L91.1 295.6L79.5 "
+    "278.9L67.2 256.0L129.8 256.0L139.5 267.4L150.7 278.3L163.0 288.1L176.2 296.6L190.1 303.7L204.7 "
+    "309.5L219.7 313.8L235.2 316.6L261.2 317.9L276.8 316.6L292.3 313.8L317.1 305.8L343.3 291.9ZM309.0 "
+    "259.5L307.3 269.7L303.6 279.5L298.1 288.3L291.0 295.9L282.6 302.0L273.1 306.3L262.9 308.6L252.5 "
+    "309.0L242.3 307.3L232.5 303.6L223.7 298.1L216.1 291.0L210.0 282.6L205.7 273.1L203.4 262.9L203.0 "
+    "252.5L204.7 242.3L208.4 232.5L213.9 223.7L221.0 216.1L229.4 210.0L238.9 205.7L249.1 203.4L259.5 "
+    "203.0L269.7 204.7L279.5 208.4L288.3 213.9L295.9 221.0L302.0 229.4L306.3 238.9L308.6 249.1ZM152.1 "
+    "162.9L176.5 150.9L195.7 144.0L215.5 139.0L235.6 136.1L256.0 135.1L276.4 136.1L296.5 139.0L316.3 "
+    "144.0L335.5 150.9L354.0 159.6L371.5 170.1L393.0 186.6L407.7 200.8L420.9 216.4L432.5 233.1L444.8 "
+    "256.0L382.2 256.0L372.5 244.6L361.3 233.7L349.0 223.9L335.8 215.4L321.9 208.3L307.3 202.5L292.3 "
+    "198.2L276.8 195.4L261.2 194.1L245.6 194.4L219.7 198.2L194.9 206.2L168.7 220.1L138.3 171.6Z"
+)
 
 
 def picture(name: str) -> str:
-    return "data:image/webp;base64," + base64.b64encode((SCENE / name).read_bytes()).decode()
+    return "data:image/webp;base64," + base64.b64encode((ART / name).read_bytes()).decode()
 
 
-def machine() -> str:
-    r = 219    # the ring's radius in the 512 square
-    ring, dome = 2.24 * r, 1.6 * r
+def app_icon() -> str:
+    """The steel, and the light under it: brightest in a band that slants
+    across, as when a ripple passes on the dashboard."""
     return f"""
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
-  <defs>
-    <radialGradient id="well"><stop offset="0" stop-color="#0b3a31"/><stop offset="0.7" stop-color="#04120f"/><stop offset="1" stop-color="#020404"/></radialGradient>
-    <filter id="lit" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="7" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <circle cx="256" cy="256" r="{0.8 * r}" fill="url(#well)"/>
-  <image href="{picture("ring.webp")}" x="{256 - ring / 2}" y="{256 - ring / 2}" width="{ring}" height="{ring}"/>
-  <g filter="url(#lit)" transform="translate(256 256) scale({0.62 * r / 150}) translate(-256 -256)">{orb(8, 7, 0)}</g>
-  <image href="{picture("dome.webp")}" x="{256 - dome / 2}" y="{256 - dome / 2}" width="{dome}" height="{dome}"/>
-</svg>"""
+<div id="i" style="position:relative;width:512px;height:512px">
+  <img src="{picture("icon-steel.webp")}" style="position:absolute;inset:0;width:512px;height:512px" />
+  <div style="position:absolute;inset:0;filter:drop-shadow(0 0 7px rgba(72,240,198,.55)) drop-shadow(0 0 26px rgba(48,220,176,.45))">
+    <div style="position:absolute;inset:0;background:linear-gradient(112deg,#1fb488 12%,#4be0b2 34%,#e6fff6 50%,#4be0b2 66%,#1fae84 88%);
+      -webkit-mask:url({picture("icon-light.webp")}) 0 0 / 100% 100%"></div>
+  </div>
+</div>"""
 
+
+TRAY_SVG = f"""
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="32" height="32">
+  <rect width="512" height="512" rx="112" fill="#0b1314"/>
+  <path d="{MARK}" fill="#7dffd2" stroke="#7dffd2" stroke-width="10" stroke-linejoin="round"/>
+</svg>
+"""
 
 BADGE_SVG = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
@@ -121,22 +71,14 @@ def main() -> None:
     from playwright.sync_api import sync_playwright
 
     OUT.mkdir(parents=True, exist_ok=True)
-    shapes = {
-        "icon.png": (512, machine()),
-        # The tray icon has no tile behind it and thicker lines, so it reads at
-        # 16 to 32 pixels on a light or a dark taskbar.
-        "tray.png": (32, ICON_SVG.format(
-            size=32, ring=22, frame="", ticks="", orb=orb(5, 26, 0),
-            background='<circle cx="256" cy="256" r="250" fill="#040606"/>')),
-        "badge.png": (16, BADGE_SVG),
-    }
+    shapes = {"icon.png": (512, app_icon()), "tray.png": (32, TRAY_SVG), "badge.png": (16, BADGE_SVG)}
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        for name, (size, svg) in shapes.items():
+        for name, (size, body) in shapes.items():
             page = browser.new_page(viewport={"width": size, "height": size})
-            page.set_content(f'<html><body style="margin:0;background:transparent">{svg}</body></html>')
+            page.set_content(f'<html><body style="margin:0;background:transparent">{body}</body></html>')
             page.wait_for_timeout(300)
-            page.locator("svg").first.screenshot(path=str(OUT / name), omit_background=True)
+            page.locator("body > *").first.screenshot(path=str(OUT / name), omit_background=True)
             page.close()
         browser.close()
     print("wrote " + ", ".join(str(OUT / n) for n in shapes))

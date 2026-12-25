@@ -1,8 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#040606"/>
-  <g fill="none" stroke="#7dffc0" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M72 152V72h80M440 152V72h-80M72 360v80h80M440 360v80h-80"/>
-  </g>
-  <circle cx="256" cy="256" r="176" fill="#0a0c0d" stroke="#3c4043" stroke-width="16"/>
-  <g transform="translate(256 256) scale(0.95) translate(-256 -256)"><polyline points="204.7,115.0 230.3,119.1 256.0,106.1 281.7,121.2 307.3,115.0" fill="none" stroke="#e6fff3" stroke-opacity="0.66" stroke-width="22" stroke-linejoin="round"/><polyline points="133.1,170.0 168.2,169.3 203.3,164.2 238.4,171.9 273.6,176.0 308.7,168.1 343.8,167.8 378.9,170.0" fill="none" stroke="#e6fff3" stroke-opacity="0.59" stroke-width="22" stroke-linejoin="round"/><polyline points="106.0,256.0 143.5,254.6 181.0,256.7 218.5,258.5 256.0,256.6 293.5,254.5 331.0,254.0 368.5,256.4 406.0,256.0" fill="none" stroke="#7dffc0" stroke-opacity="0.51" stroke-width="22" stroke-linejoin="round"/><polyline points="133.1,342.0 168.2,344.2 203.3,342.6 238.4,337.2 273.6,341.3 308.7,345.7 343.8,342.5 378.9,342.0" fill="none" stroke="#2fd18a" stroke-opacity="0.43" stroke-width="22" stroke-linejoin="round"/><polyline points="204.7,397.0 230.3,396.2 256.0,397.6 281.7,396.8 307.3,397.0" fill="none" stroke="#2fd18a" stroke-opacity="0.35" stroke-width="22" stroke-linejoin="round"/></g>
+  <!-- v1.62: Shadowfax's mark, an eye with its lids open at opposite corners
+       (scene/mark.py), lit as it is on the dashboard's bar. -->
+  <defs>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22302f"/><stop offset="1" stop-color="#0a1112"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2fd18a"/><stop offset="0.5" stop-color="#e2fff5"/><stop offset="1" stop-color="#2fd1a0"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="496" height="496" rx="96" fill="url(#s)" stroke="#6d8487" stroke-width="14"/>
+  <path d="M373.7 340.4L347.9 355.5L329.2 363.6L303.2 371.5L283.1 375.2L262.8 376.8L242.4 376.5L222.1 374.2L195.7 368.0L176.5 361.1L158.0 352.4L140.5 341.9L119.0 325.4L104.3 311.2L91.1 295.6L79.5 278.9L67.2 256.0L129.8 256.0L139.5 267.4L150.7 278.3L163.0 288.1L176.2 296.6L190.1 303.7L204.7 309.5L219.7 313.8L235.2 316.6L261.2 317.9L276.8 316.6L292.3 313.8L317.1 305.8L343.3 291.9ZM309.0 259.5L307.3 269.7L303.6 279.5L298.1 288.3L291.0 295.9L282.6 302.0L273.1 306.3L262.9 308.6L252.5 309.0L242.3 307.3L232.5 303.6L223.7 298.1L216.1 291.0L210.0 282.6L205.7 273.1L203.4 262.9L203.0 252.5L204.7 242.3L208.4 232.5L213.9 223.7L221.0 216.1L229.4 210.0L238.9 205.7L249.1 203.4L259.5 203.0L269.7 204.7L279.5 208.4L288.3 213.9L295.9 221.0L302.0 229.4L306.3 238.9L308.6 249.1ZM152.1 162.9L176.5 150.9L195.7 144.0L215.5 139.0L235.6 136.1L256.0 135.1L276.4 136.1L296.5 139.0L316.3 144.0L335.5 150.9L354.0 159.6L371.5 170.1L393.0 186.6L407.7 200.8L420.9 216.4L432.5 233.1L444.8 256.0L382.2 256.0L372.5 244.6L361.3 233.7L349.0 223.9L335.8 215.4L321.9 208.3L307.3 202.5L292.3 198.2L276.8 195.4L261.2 194.1L245.6 194.4L219.7 198.2L194.9 206.2L168.7 220.1L138.3 171.6Z" fill="url(#g)"/>
 </svg>

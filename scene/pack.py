@@ -43,12 +43,6 @@ for n in sys.argv[1:]:
         for i in range(8): m.paste(int(255*i/8),(i,0,i+1,im.size[1]))
         im.paste(soft,(x,0),m); a=np.asarray(im).astype(float); a+=np.random.default_rng(7).normal(0,1.5,a.shape[:2])[...,None]; save(Image.fromarray(np.clip(a,0,255).astype("uint8")),"wall.webp",88)
 for n in sys.argv[1:]:
-    if n=="kit":
-        for k,w in (("frame",1360),("beam",2400),("plate",550),("strip",1540),("slot",600),("key",480),("dkey",480),("lampc",480),("lamph",480),("lampm",480),("lampl",480),("lampi",480),("drop",124),("seat",640),("dkeyin",480),("sign",900)):
-            im=Image.open("out/K_"+k+".png")
-            if k=="beam": im=im.crop((0,0,im.size[0],round(im.size[1]*.825)))      # the page draws the shadow under it
-            save(im,"kit-"+k+".webp",88,(w,round(im.size[1]*w/im.size[0])) if w!=im.size[0] else None)
-        a=np.asarray(Image.open("out/K_droplit.png").convert("L").resize((124,340),Image.LANCZOS)); Image.fromarray(np.dstack([np.full(a.shape+(3,),255,"uint8"),a])).save(O+"kit-droplit.webp",quality=60,method=6,alpha_quality=85)
     if n=="room":
         a=np.asarray(Image.open("out/K_room.png").convert("RGB")).astype(float); a+=np.random.default_rng(5).normal(0,1.4,a.shape[:2])[...,None]; save(Image.fromarray(np.clip(a,0,255).astype("uint8")),"room.webp",80)
     if n=="side":
@@ -56,3 +50,20 @@ for n in sys.argv[1:]:
         for src,name,al in (("cables","cables-side",88),("inside","inside-side",80)):
             im=Image.open(O+src+".webp").convert("RGBA"); p=im.size[0]/11.6; im.crop((round(5.4*p),round(.7*p),round(9.4*p),round(4.7*p))).resize((560,560),Image.LANCZOS).save(O+name+".webp",quality=84,method=6,alpha_quality=al); print(name,os.path.getsize(O+name+".webp")//1024,"KB")
 for n,size in (("ring",420),("dome",300)): save(Image.open(O+n+".webp"),n+"-small.webp",86,(size,size))
+def light(src,box,name,blur,power,q):
+    """The light under the mark, as a mask: brightest along the middle of the cut, less towards its walls."""
+    im=Image.open(src).convert("L"); im=im.crop(box) if box else im; l=np.asarray(im).astype(float)/255; n=np.asarray(im.filter(ImageFilter.GaussianBlur(blur))).astype(float)/255
+    l=np.clip(l**power*np.clip(.30+.95*n,0,1),0,1); l[l<.02]=0; l=(l*255).astype("uint8"); Image.fromarray(np.dstack([np.full(l.shape+(3,),255,"uint8"),l]),"RGBA").save(name,quality=q,method=6,alpha_quality=95)
+if "console" in sys.argv[1:]:
+    for part,to in (("bar","bar"),("casew","wide"),("caset","tall"),("caseo","strip"),("caseb","box"),("key","key"),("sheet","sheet"),("weave","weave"),*[("lamp"+k,"lamp"+k) for k in "chmli"]):
+        im=Image.open("out/B_steel.png" if part=="bar" else f"out/C_{part}.png")
+        if part in("sheet","weave"): im=im.convert("RGB")
+        if part=="bar" or part.startswith("case"):      # the shadow fades out before the picture ends
+            a=np.asarray(im).astype(float); h,w=a.shape[:2]; yy,xx=np.mgrid[0:h,0:w]; k=np.clip(np.minimum(np.minimum(xx,w-1-xx),np.minimum(yy,h-1-yy))/26,0,1)**1.3; a[...,3]=np.where(a[...,:3].max(2)<9,a[...,3]*k,a[...,3]); im=Image.fromarray(a.astype("uint8"),"RGBA")
+        if part=="weave": im=im.resize((128,128),Image.LANCZOS)
+        if part=="sheet":      # even from end to end, so every cell of a table's head matches
+            a=np.asarray(im).astype(float); a*=a.mean((0,2))[a.shape[1]//2]/a.mean((0,2),keepdims=True); im=Image.fromarray(np.clip(a,0,255).astype("uint8"))
+        save(im,f"con-{to}.webp",{"key":90,"sheet":82,"weave":80,"bar":88}.get(part,90 if part.startswith("lamp") else 86))
+    light("out/B_light.png",(0,0,280,252),O+"con-mark.webp",4.2,2.3,60)
+if "icon" in sys.argv[1:]:
+    A="../desktop/art/"; Image.open("out/I_steel.png").save(A+"icon-steel.webp",quality=92,method=6); light("out/I_light.png",None,A+"icon-light.webp",9,2.1,80)
