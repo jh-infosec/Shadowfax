@@ -21,6 +21,7 @@
 
 "use strict";
 
+const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const {
@@ -48,7 +49,7 @@ const BADGE_ICON = path.join(__dirname, "build", "badge.png");
 
 // In test mode, what the app would have shown or opened is recorded here
 // instead, so the end-to-end tests can check it without real pop-ups.
-const record = { notifications: [], external: [], blocked: [], badge: null, copied: null, atLogin: null };
+const record = { notifications: [], external: [], blocked: [], badge: null, copied: null, atLogin: null, pdfTo: null };
 if (TEST) global.__sfxTest = record;
 
 let settings = null;
@@ -450,6 +451,28 @@ ipcMain.handle("sfx:set-option", (e, name, on) => {
     }
   }
   return appOptions();
+});
+
+// v1.65: the report as a PDF. The page can only ask for itself to be printed;
+// where the file goes, and whether there is one, is up to the person.
+ipcMain.handle("sfx:save-pdf", async (e, name) => {
+  if (!fromDashboard(e) || !isOwnServer(origin)) return null;
+  const safe = String(name).replace(/[^\w .-]/g, "").replace(/^[. ]+/, "").trim().slice(0, 100) || "Shadowfax report";
+  try {
+    // The window's own black shows through in a PDF's margins.
+    dashboard.setBackgroundColor("#ffffff");
+    const pdf = await dashboard.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, generateTaggedPDF: true })
+      .finally(() => dashboard && dashboard.setBackgroundColor("#040606"));
+    const target = TEST ? { filePath: record.pdfTo } : await dialog.showSaveDialog(dashboard, {
+      title: "Save the report", defaultPath: path.join(app.getPath("documents"), `${safe}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (target.canceled || !target.filePath) return "cancelled";
+    await fs.promises.writeFile(target.filePath, pdf);
+    if (!TEST) shell.showItemInFolder(target.filePath);
+    return "saved";
+  } catch {
+    return "failed";
+  }
 });
 
 ipcMain.on("sfx:badge", (e, count) => {

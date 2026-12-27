@@ -443,6 +443,17 @@ def main(argv: list[str] | None = None) -> int:
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 
+        # v1.65: the report, short, for a customer.
+        page.get_by_role("button", name="Report", exact=True).click()
+        page.wait_for_selector(".rp", timeout=10000)
+        page.fill(".rd-field:has-text('For') input", "Example Software Ltd")
+        page.get_by_role("button", name="Short, for customers").click()
+        page.wait_for_timeout(1000)
+        page.locator(".report-drawer").screenshot(path=str(OUT / "report.png"))
+        shots.append("report.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
         # v1.11: what v1.7 to v1.10 added, from Acts 3, 6 and 7 of the
         # scripted attack: rows of the alert table, and a second opinion.
         def rows(term: str, name: str, keep: int) -> None:

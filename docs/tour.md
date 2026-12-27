@@ -196,6 +196,11 @@ the ledger.
 
 ![Accounts drawer with users, roles, status and API keys](screenshots/accounts.png)
 
+**A report for a customer,** saved as a PDF, with a number that's kept in the
+ledger.
+
+![The Report panel, with the short version for a customer](screenshots/report.png)
+
 **Two-factor sign-in.**
 
 ![Sign-in asking for the authenticator code](screenshots/two-factor-sign-in.png)

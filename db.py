@@ -625,6 +625,30 @@ def latest_events_for_actor(conn: sqlite3.Connection, actor_id: str, limit: int)
     return [_row_to_event(r) for r in reversed(rows)]
 
 
+def activity(conn: sqlite3.Connection, since: str, before: str) -> list[dict[str, Any]]:
+    """Every event from `since` up to `before`, as little of each as a report needs (v1.65)."""
+    return [dict(r) for r in conn.execute("SELECT id, timestamp, actor_id, actor_type, event_type, target FROM events "
+                                          "WHERE timestamp >= ? AND timestamp < ? ORDER BY timestamp, id", (since, before))]
+
+
+def tool_calls(conn: sqlite3.Connection, since: str, before: str) -> list[dict[str, Any]]:
+    """The tool calls in a period: who, when, which tool and on what (v1.65)."""
+    out = []
+    for r in conn.execute("SELECT id, timestamp, actor_id, event_type, target, metadata FROM events WHERE event_type = 'tool_call' "
+                          "AND timestamp >= ? AND timestamp < ? ORDER BY timestamp, id", (since, before)):
+        try:
+            tool = json.loads(r["metadata"] or "{}").get("tool")
+        except (ValueError, AttributeError):
+            tool = None
+        out.append({**{k: r[k] for k in ("id", "timestamp", "actor_id", "event_type", "target")}, "tool": tool})
+    return out
+
+
+def first_event_at(conn: sqlite3.Connection, skip: int = 0) -> list[dict[str, Any]]:
+    """The oldest events by time, enough of them to look past the sample data (v1.65)."""
+    return [dict(r) for r in conn.execute("SELECT timestamp, actor_id, event_type, target FROM events ORDER BY timestamp, id LIMIT ?", (skip + 1,))]
+
+
 def events_of_types(conn: sqlite3.Connection, types: list[str], since: str | None = None,
                     limit: int = 20_000) -> list[dict[str, Any]]:
     """The newest `limit` events of these types (from `since` on, when given),

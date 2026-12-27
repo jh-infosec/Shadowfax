@@ -144,6 +144,44 @@ async function main() {
     && Object.keys(after).length === 2 && kept.closeToTray === false && kept.port === PORT
     && (await app.evaluate(() => global.__sfxTest.atLogin)) === true);
 
+  console.log("\n== the report as a file ==");
+  const pdfTo = path.join(home, "report.pdf");
+  // The reset password has to be replaced first: made here, never written down.
+  const third = require("crypto").randomBytes(15).toString("hex");
+  await dash.locator('input[type="password"]').first().waitFor();
+  await dash.locator('input[type="password"]').nth(0).fill(second);
+  await dash.locator('input[type="password"]').nth(1).fill(third);
+  await dash.locator('input[type="password"]').nth(2).fill(third);
+  await dash.locator('button[type="submit"]').click();
+  // Behind another window nothing is painted, and Playwright waits for paint.
+  const press = async (selector, text = "") => {
+    for (let i = 0; i < 100; i += 1) {
+      const done = await dash.evaluate(([q, t]) => {
+        const el = [...document.querySelectorAll(q)].find((e) => e.textContent.includes(t) && !e.disabled);
+        if (el) el.click();
+        return Boolean(el);
+      }, [selector, text]);
+      if (done) return;
+      await sleep(200);
+    }
+    throw new Error(`no ${selector} ${text}`);
+  };
+  check("with nowhere chosen, nothing is written", (await dash.evaluate(() => window.shadowfaxDesktop.savePdf("x"))) === "cancelled");
+  await app.evaluate((_e, to) => { global.__sfxTest.pdfTo = to; }, pdfTo);
+  check("the app writes the page as a PDF where the person said", (await dash.evaluate(() => window.shadowfaxDesktop.savePdf("../../x"))) === "saved"
+    && fs.readFileSync(pdfTo).subarray(0, 5).toString() === "%PDF-");
+  if (await dash.evaluate(() => Boolean(document.querySelector(".password-screen")))) await press(".password-screen .btn", "Continue");
+  await press(".nav-item", "Report");
+  const blank = fs.statSync(pdfTo).size;
+  await press(".rd-save", "Save as PDF");
+  await press(".rd-said");
+  if (process.env.SFX_KEEP_PDF) fs.copyFileSync(pdfTo, process.env.SFX_KEEP_PDF);
+  check("Save as PDF in the Report panel writes the report", (await dash.textContent(".rd-said")) === "Saved." && fs.statSync(pdfTo).size > blank + 10000);
+  check("and the window is black again after", (await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows().every((w) => /040606$/i.test(w.getBackgroundColor())))));
+  await app.evaluate((_e, to) => { global.__sfxTest.pdfTo = to; }, path.join(home, "no", "such", "folder.pdf"));
+  check("and says so when it can't", (await dash.evaluate(() => window.shadowfaxDesktop.savePdf("x"))) === "failed");
+
   console.log("\n== leaving ==");
   await app.close();
   check("closing the app stops its server", await until(false));
@@ -156,7 +194,7 @@ async function main() {
   app.process().kill("SIGKILL");
   check("if the app is killed, its server still stops", await until(false));
   const written = [settingsFile, path.join(userData, "server.log")].map((f) => fs.readFileSync(f, "utf8")).join();
-  check("neither password is in the settings or the log", !written.includes(first) && !written.includes(second));
+  check("neither password is in the settings or the log", !written.includes(first) && !written.includes(second) && !written.includes(third));
   console.log(`\nAll ${passed} checks on the app with its own server passed.`);
 }
 

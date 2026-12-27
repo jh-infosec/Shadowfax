@@ -455,6 +455,20 @@ export function getPolicy() {
   return request("/policy");
 }
 
+// v1.65: the activity report. A preview is worked out; making one numbers it
+// and writes it into the ledger.
+export function previewReport(ask) {
+  return request("/report/preview", { method: "POST", body: JSON.stringify(ask) });
+}
+
+export function makeReport(ask) {
+  return request("/report", { method: "POST", body: JSON.stringify(ask) });
+}
+
+export function getReports() {
+  return request("/reports");
+}
+
 // v1.64: whether a critical command waits for a yes.
 export function getAskFirst() {
   return request("/ask-first");

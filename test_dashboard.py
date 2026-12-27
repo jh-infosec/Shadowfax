@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import time
 import os
@@ -123,6 +124,7 @@ def run(url: str, headed: bool) -> int:
             _run_pointer_checks(browser, url)
             _run_unsaved_checks(browser, url)
             _run_settings_checks(browser, url)
+            _run_report_checks(browser, url)
             _run_reset_checks(browser, url)
             _run_two_factor_checks(browser, url)
             _run_rotation_checks(browser, url)
@@ -1500,6 +1502,42 @@ def _run_settings_checks(browser, url: str) -> None:
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)
     check("Escape closes Settings", page.locator(".settings-drawer").count() == 0)
+    context.close()
+
+
+def _run_report_checks(browser, url: str) -> None:
+    """v1.65: a report is previewed, saved with a number, and printed on its own."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    page.add_init_script("window.print = () => { window.__printed = document.title; }")
+    page.goto(url, wait_until="networkidle")
+    page.fill('input[autocomplete="username"]', USERNAME)
+    page.fill('input[type="password"]', PASSWORD)
+    page.click('button[type="submit"]')
+    page.wait_for_selector(".table-wrap", timeout=20000)
+    page.get_by_role("button", name="Report", exact=True).click()
+    page.wait_for_selector(".rp", timeout=15000)
+    check("the report shows as a sheet of paper, says whether the record holds and what it can't tell",
+          "the record is intact" in page.inner_text(".rp").lower() and "what this report can't tell you" in page.inner_text(".rp").lower())
+    page.click(".rd-field:has-text('For') input")
+    page.keyboard.type("Example Ltd")
+    page.wait_for_function("() => document.querySelector('.rp-about')?.textContent.includes('Example Ltd')")
+    page.get_by_role("button", name="Short, for customers").click()
+    page.wait_for_function("() => document.querySelector('.rp').textContent.includes('short version')")
+    check("the short one has no list of single alerts", "one by one" not in page.inner_text(".rp h2 >> nth=2").lower())
+    page.click(".rd-save")
+    page.wait_for_selector(".rd-said", timeout=15000)
+    number = page.inner_text(".rp-about .rp-code")
+    check("saving gives it a number that's in the list of reports made, and opens the print window with a name for the file",
+          re.fullmatch(r"\d{4}-\d\d(-[0-9A-F]{4}){3}", number) is not None and number in page.inner_text(".rd-earlier")
+          and page.evaluate("window.__printed").startswith("Shadowfax report 20"))
+    page.click(".rd-save")
+    page.wait_for_timeout(600)
+    check("saving the same one again keeps its number", page.locator(f".rd-earlier td:has-text('{number}')").count() == 1)
+    page.emulate_media(media="print")
+    check("only the report is printed, on white",
+          page.evaluate("() => getComputedStyle(document.getElementById('root')).display === 'none' && document.querySelector('.print-root').offsetHeight > 400"
+                        " && getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)'"))
     context.close()
 
 

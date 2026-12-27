@@ -1323,6 +1323,18 @@ caller. It stores nothing unless the call has to wait, and then a
 `tool_call_held` event. `answer` in `shadowfax_agent.py` puts it the way each
 agent understands, which `test_ask_first.py` checks on the real programs.
 
+#### report.py
+
+The activity report (v1.65). Pure: `build` takes the period's tool calls,
+actors, alerts, case updates, held calls, changes, ledger check and inventory,
+and returns the document `ReportPaper.jsx` lays out. A subagent is counted under
+its session, sample data and muted alerts are left out (the second is said),
+and who dealt with an alert comes from the ledger's case updates. `number`
+hashes the whole document. `POST /report` stores the number, period and figures
+as a `report_made` event; a preview stores nothing. `short` empties the lists
+that hold paths, commands and names on the server, so they never reach the
+page that's printed.
+
 #### sent_out.py
 
 What field test round 12 found (v1.63). Pure. `findings(command)` splits a
@@ -2097,6 +2109,13 @@ is told it is flagged for it.
 Raw JSON editing of the live policy. Saving calls `PUT /policy`, which
 rebuilds every alert in the database. A refused policy (v0.16) shows each
 problem the server listed, one per line.
+
+#### src/components/ReportDrawer.jsx and ReportPaper.jsx
+
+The report (v1.65). `ReportPaper` lays the document out and is drawn twice: in
+the panel, and once saved in a `print-root` beside the app, the only thing
+`@media print` in `report.css` shows. A browser prints it with `window.print()`;
+the desktop app's own server has `savePdf` in the bridge.
 
 #### src/components/IncidentsDrawer.jsx
 

@@ -982,11 +982,16 @@ body {
 .mute-end input:focus { outline: none; border-color: var(--accent); }
 
 /* Scrollbars in the accent, thin, as ShadowSnip's lists have. */
-* { scrollbar-width: thin; scrollbar-color: #1f5c43 transparent; }
+/* v1.65: Chromium ignores the styling below once either of these is set, and
+   drew Windows' own bar in flat green. Only a browser without the other way
+   gets them. */
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #33464a transparent; } }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #1f5c43; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #4d6468, #2b3b3f 45%, #1a2528) padding-box; border-radius: 5px; border: 2px solid transparent; box-shadow: none; }
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #7d979b, #4b6166 45%, #314246) padding-box; }
 
 @media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }
 

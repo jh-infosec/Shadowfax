@@ -13,6 +13,7 @@ import DigestDrawer from "./components/DigestDrawer.jsx";
 import LockoutsDrawer from "./components/LockoutsDrawer.jsx";
 import AccountsDrawer from "./components/AccountsDrawer.jsx";
 import IntelDrawer from "./components/IntelDrawer.jsx";
+import ReportDrawer from "./components/ReportDrawer.jsx";
 import SettingsDrawer from "./components/SettingsDrawer.jsx";
 import MuteDrawer from "./components/MuteDrawer.jsx";
 import DemoBanner from "./components/DemoBanner.jsx";
@@ -102,6 +103,7 @@ export default function App() {
   const toggleBlocks = (on) => setBlocksPref(on ? "on" : "off");
   // v1.62: one panel for what you can choose for yourself.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [motion] = usePref("motion");
   useEffect(() => { document.documentElement.classList.toggle("still", motion === "off"); }, [motion]);
   // v0.44: whether this server is a public demo, and when it next resets.
@@ -334,6 +336,7 @@ export default function App() {
       else if (explainAlert) setExplainAlert(null);
       else if (panelAlertId) setPanelAlertId(null);
       else if (settingsOpen) setSettingsOpen(false);
+      else if (reportOpen) setReportOpen(false);
       else if (accountsOpen) setAccountsOpen(false);
       else if (intelOpen) setIntelOpen(false);
       else if (muteOpen) setMuteOpen(false);
@@ -349,7 +352,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, settingsOpen, accountsOpen, intelOpen, muteOpen, subjectsOpen, inventoryOpen, agentMapOpen, lockoutsOpen, digestOpen,
+  }, [passwordOpen, policyOpen, twoFactorOpen, draftAgent, notesAlert, explainAlert, panelAlertId, settingsOpen, reportOpen, accountsOpen, intelOpen, muteOpen, subjectsOpen, inventoryOpen, agentMapOpen, lockoutsOpen, digestOpen,
       incidentsOpen, selectedActorId]);
 
   const BUILDING_BLOCKS = new Set(["undeclared_agent"]);
@@ -385,13 +388,13 @@ export default function App() {
   const closeViews = () => {
     if (policyOpen && policyGuard.current && !policyGuard.current()) return false;
     [setIncidentsOpen, setDigestOpen, setSubjectsOpen, setInventoryOpen, setAgentMapOpen, setIntelOpen, setMuteOpen,
-     setLockoutsOpen, setAccountsOpen, setSettingsOpen].forEach((set) => set(false));
+     setLockoutsOpen, setAccountsOpen, setSettingsOpen, setReportOpen].forEach((set) => set(false));
     setPanelAlertId(null);
     setSelectedActorId(null);
     setPolicyOpen(false);
     return true;
   };
-  const view = (policyOpen && "policy") || (settingsOpen && "settings") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
+  const view = (policyOpen && "policy") || (settingsOpen && "settings") || (reportOpen && "report") || (accountsOpen && "accounts") || (intelOpen && "intel") || (muteOpen && "muted")
     || (subjectsOpen && "subjects") || (inventoryOpen && "inventory") || (agentMapOpen && "map") || (lockoutsOpen && "door")
     || (digestOpen && "digest") || (incidentsOpen && "incidents") || "alerts";
   const show = (name, set) => () => {
@@ -538,6 +541,7 @@ export default function App() {
           onOpenMuted={() => { setMuteDraft(null); show("muted", setMuteOpen)(); }}
           mutedCount={stats ? stats.muted_count : 0}
           onOpenLockouts={show("door", setLockoutsOpen)}
+          onOpenReport={show("report", setReportOpen)}
           onOpenSettings={show("settings", setSettingsOpen)}
           onOpenAccounts={show("accounts", setAccountsOpen)}
           canSeeLockouts={canAdmin}
@@ -666,6 +670,7 @@ export default function App() {
         <MuteDrawer onClose={() => setMuteOpen(false)} canAnalyst={canAnalyst} draft={muteDraft}
                     onChanged={() => refreshRef.current()} />
       )}
+      {reportOpen && <ReportDrawer onClose={() => setReportOpen(false)} />}
       {settingsOpen && (
         <SettingsDrawer user={user} version={stats ? stats.version : null} onClose={() => setSettingsOpen(false)}
                         onChangePassword={() => setPasswordOpen(true)} onTwoFactor={() => setTwoFactorOpen(true)} />

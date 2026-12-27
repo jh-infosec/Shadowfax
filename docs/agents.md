@@ -321,6 +321,9 @@ any other.
 
 It isn't a wall:
 
+- **Only agents on a watched computer.** A chat with Claude or ChatGPT in a
+  browser, or an agent in a cloud session, runs its commands somewhere else, and
+  Shadowfax can neither see nor stop them.
 - **If Shadowfax can't be reached, the command runs.** So does one that takes
   the hook longer than its time limit.
 - It sees commands and file edits. In Claude Code and Codex, MCP tools are still

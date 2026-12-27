@@ -1,0 +1,85 @@
+/* The activity report (v1.65): a sheet of paper in the panel, and the same sheet
+   for the printer. Paper is white and prints on any printer; the machine is the
+   dashboard's, and only its mark goes along. */
+.report-drawer { width: min(940px, 96vw); }
+.rd-controls { margin-bottom: 18px; }
+.rd-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-bottom: 14px; }
+.rd-row .set-choice { flex-wrap: wrap; }
+.set-choice .btn[aria-pressed="true"] { --in: 0.7; color: #8ff5d6; text-shadow: 0 0 9px rgba(72, 240, 198, 0.55); }
+.rd-field { display: flex; flex-direction: column; gap: 5px; flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: 12px; }
+.rd-field.rd-date { flex: 0 0 138px; }
+.rd-field input { height: 36px; padding: 0 11px; border: 1px solid rgba(90, 170, 160, 0.4); border-radius: 6px; background: rgba(2, 7, 8, 0.85); color: var(--text); font: 13px var(--sans, "Sora"), sans-serif; color-scheme: dark; }
+.rd-field input:focus-visible { outline: none; border-color: #4fe0b8; box-shadow: 0 0 10px rgba(72, 240, 198, 0.25); }
+.rd-save { height: 36px; }
+.rd-agents { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; padding: 0; border: 0; }
+.rd-agents legend { padding: 0; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.rd-said { margin: 8px 0 0; color: #7df0cc; font-size: 13px; }
+.rd-paper { padding: 26px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.8); }
+.rd-paper .rp { max-width: 794px; margin: 0 auto; padding: 0 0 26px; box-shadow: 0 10px 34px rgba(0, 0, 0, 0.75); }
+.rd-paper .rp > :not(.rp-head) { margin-left: 44px; margin-right: 44px; }
+.rd-earlier { margin-top: 26px; }
+.rd-earlier table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 12px; }
+.rd-earlier th { text-align: left; color: var(--muted); font-weight: 500; }
+.rd-earlier th, .rd-earlier td { padding: 6px 10px 6px 0; border-bottom: 1px solid rgba(140, 200, 200, 0.12); }
+.rd-code { font-family: var(--mono); }
+.print-root { display: none; }
+
+.rp { --ink: #14211f; --soft: #55655f; --line: #d5dedb; --green: #0b6b50; background: #fff; color: var(--ink); font: 400 12.5px/1.55 "Sora", sans-serif; }
+.rp * { text-shadow: none; }
+.rp-head { display: flex; align-items: center; gap: 16px; padding: 20px 44px; background: #0b1414; color: #e9fff8; border-bottom: 3px solid #2fd1a0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rp-head svg { width: 56px; height: 39px; flex: none; }
+.rp-head path { fill: #6ff0cb; }
+.rp-brand { font-size: 22px; font-weight: 700; line-height: 1.15; color: #dffff5; }
+.rp-kind { font-size: 13px; color: #a9c9c1; }
+.rp-dates { margin-left: auto; text-align: right; font-size: 12.5px; color: #d6ece6; }
+.rp-about { display: flex; flex-wrap: wrap; gap: 10px 34px; margin-top: 20px; margin-bottom: 0; }
+.rp-about div { min-width: 0; }
+.rp-about dt { color: var(--soft); font-size: 10.5px; }
+.rp-about dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rp-summary { margin-top: 20px; margin-bottom: 18px; font-size: 16px; line-height: 1.5; }
+.rp-figures { display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid var(--line); border-radius: 6px; }
+.rp-figures div { padding: 11px 6px 10px; text-align: center; border-left: 1px solid var(--line); }
+.rp-figures div:first-child { border-left: 0; }
+.rp-figures b { display: block; font-size: 19px; line-height: 1.2; font-weight: 700; }
+.rp-figures span { color: var(--soft); font-size: 10px; }
+.rp-figures .bad b { color: #b3141d; } .rp-figures .warn b { color: #a34b00; } .rp-figures .good b { color: var(--green); }
+.rp-section { margin-top: 26px; }
+.rp h2 { margin: 0 0 3px; font-size: 15.5px; font-weight: 700; color: var(--ink); break-after: avoid; }
+.rp h3 { margin: 14px 0 4px; font-size: 12.5px; font-weight: 600; break-after: avoid; }
+.rd-hint { flex: 1 1 200px; align-self: center; color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.rp-intro { break-after: avoid; margin: 0 0 8px; color: var(--soft); font-size: 11.5px; }
+.rp-none { margin: 4px 0 0; }
+.rp table { width: 100%; border-collapse: collapse; font-size: 11.5px; line-height: 1.4; }
+.rp thead { display: table-header-group; }
+.rp th { padding: 5px 10px 5px 0; text-align: left; font-size: 10.5px; font-weight: 600; color: var(--soft); border-bottom: 1.5px solid var(--ink); background: none; }
+.rp td { padding: 7px 10px 7px 0; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rp tr { break-inside: avoid; }
+.rp .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp td:first-child { white-space: nowrap; }
+.rp td.rp-code:first-child { white-space: normal; }
+.rp small { display: block; color: var(--soft); font-size: 10.5px; }
+.rp-what { display: block; }
+.rp-code { font-family: "JetBrains Mono", monospace; font-size: 0.94em; }
+.rp-hash { overflow-wrap: anywhere; }
+.rp-open { color: #b3141d; font-weight: 600; }
+.rp-sev { display: inline-flex; align-items: flex-end; gap: 2px; font-weight: 600; white-space: nowrap; color: #44524e; }
+.rp-sev i { width: 3px; border-radius: 1px; background: #cfd8d5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rp-sev i:nth-child(1) { height: 4px; } .rp-sev i:nth-child(2) { height: 6px; } .rp-sev i:nth-child(3) { height: 8px; } .rp-sev i:nth-child(4) { height: 10px; margin-right: 4px; }
+.rp-sev.critical { color: #b3141d; } .rp-sev.critical i { background: #c9202a; }
+.rp-sev.high { color: #a34b00; } .rp-sev.high i:nth-child(-n+3) { background: #d06a12; }
+.rp-sev.medium i:nth-child(-n+2) { background: #a88a12; }
+.rp-sev.low i:nth-child(1) { background: #3a78a8; }
+.rp-seal { margin: 6px 0 10px; padding: 11px 14px; border-left: 4px solid var(--green); background: #eef7f3; -webkit-print-color-adjust: exact; print-color-adjust: exact; break-inside: avoid; }
+.rp-seal.broken { border-left-color: #b3141d; background: #fbeeee; }
+.rp ul { margin: 0 0 12px; padding-left: 18px; }
+.rp li { margin-bottom: 4px; break-inside: avoid; }
+.rp-foot { margin-top: 18px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--soft); font-size: 10.5px; }
+
+@page { size: A4; margin: 14mm 15mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8.5pt "Sora", sans-serif; color: #55655f; } @bottom-left { content: "Shadowfax, AI agent activity report"; font: 8.5pt "Sora", sans-serif; color: #55655f; } }
+@media print {
+  html, body { color-scheme: light; height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(.print-root) { display: none !important; }
+  body > .print-root { display: block; }
+  .print-root .rp { font-size: 9.6pt; }
+  .print-root .rp-head { padding: 6mm; border-radius: 2mm 2mm 0 0; }
+}

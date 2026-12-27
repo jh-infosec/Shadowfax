@@ -39,7 +39,7 @@ function NavItem({ icon, label, hint, onClick, active, count, primary, className
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings, onOpenReport }) {
   const pulse = useAlertPulse(alertCounts);
   const machine = useRef(null);
   const [motion] = usePref("motion");
@@ -61,6 +61,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         {canEditPolicy && <NavItem icon="policy" active={view === "policy"} hint="What each agent is allowed to do" label="Edit policy" onClick={onOpenPolicy} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="door" active={view === "door"} hint="Failed sign-ins, and who is locked out" label="Front door" onClick={onOpenLockouts} />}
         {canEditPolicy && canSeeLockouts && <NavItem icon="accounts" active={view === "accounts"} hint="People, roles and API keys" label="Accounts" onClick={onOpenAccounts} />}
+        {canEditPolicy && <NavItem icon="report" active={view === "report"} hint="A PDF of what your agents did, for a customer or an auditor" label="Report" onClick={onOpenReport} />}
         <NavItem icon="settings" active={view === "settings"} hint="Sound, motion, notifications and your account" label="Settings" onClick={onOpenSettings} />
       </div>
       <div className="nav-world" title="Agent traffic runs green along the cables; a warm packet and a wave through the orb is a new alert">

@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import "./styles.css";
 import "./machine.css";
 import "./console.css";
+import "./report.css";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

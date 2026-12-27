@@ -9398,7 +9398,7 @@ check("the app's options are read and changed only by the dashboard of the serve
       and "if (!fromDashboard(e) || !isOwnServer(origin)) return null;" in _mainjs162
       and "Object.hasOwn(appOptions(), name)" in _mainjs162)
 check("the sidebar shows which panel is open, one panel at a time, and stays in reach",
-      _side135.count("active={view === ") == 12 and "const closeViews = () =>" in _appsrc134
+      _side135.count("active={view === ") == 13 and "const closeViews = () =>" in _appsrc134
       and ".drawer-overlay, .ap-overlay { background: rgba(1, 4, 5, 0.66); z-index: 50; left: calc(var(--nav-w)" in _mach157)
 _dcss157 = (_root131 / "desktop/connect.css").read_text(encoding="utf-8") + (_root131 / "desktop/connect.html").read_text(
     encoding="utf-8") + (_root131 / "desktop/connect.js").read_text(encoding="utf-8")
@@ -11563,6 +11563,76 @@ check("Copilot stops every tool when that hook fails, so it goes through a shell
       and "exec" in _ch164[False]["PostToolUse"][0] and "exec" not in _ch164[False]["PreToolUse"][0])
 client.put("/ask-first", json={"enabled": False})
 check("turned off again, nothing waits", _check164(_theft164).json() == {"ask_first": False, "wait": False})
+
+
+print("\n== the activity report (v1.65) ==")
+import report as _rp165
+from datetime import date as _date165, datetime as _dt165
+def _ev165(i, at, who, kind="tool_call", target="x", tool="Bash", type_="ai_agent"):
+    return {"id": i, "timestamp": at, "actor_id": who, "actor_type": type_, "event_type": kind, "target": target, "tool": tool}
+def _al165(i, ev, who, sev="critical", cat="credential_harvested", at="2026-11-03T10:00:00", ack=False, **more):
+    return {"id": i, "event_id": ev, "actor_id": who, "severity": sev, "category": cat, "timestamp": at, "message": "sent .env to x.example. Change the keys.",
+            "acknowledged": ack, "acknowledged_by": "jo" if ack else None, "suppressed_by": None, **more}
+def _up165(alert, at, *changes, who="jo"):
+    return {"event_type": "case_update", "timestamp": at, "metadata": {"subject_kind": "alert", "subject_id": alert, "author": who, "changes": list(changes)}}
+def _build165(**more):
+    given = dict(start=_date165(2026, 11, 1), end=_date165(2026, 11, 30), now=_dt165(2026, 12, 2, 9, 0), version="t",
+                 calls=[_ev165(1, "2026-11-03T10:00:00", "laptop"), _ev165(2, "2026-11-04T10:00:00", "laptop", tool="Write"),
+                        _ev165(3, "2026-11-05T10:00:00", "laptop:Explore", tool="Read"), _ev165(4, "2026-11-06T10:20:00", "bot", target="curl x")],
+                 seen=[{"actor_id": w, "actor_type": k, "n": 2, "first": "2026-11-03T10:00:00", "last": "2026-11-06T10:00:00"}
+                       for w, k in (("laptop", "ai_agent"), ("laptop:Explore", "ai_agent"), ("bot", "ai_agent"), ("jo", "human"))],
+                 alerts=[_al165("a", 1, "laptop", ack=True), _al165("b", 2, "laptop", "high"), _al165("c", 3, "laptop:Explore", "low"),
+                         _al165("d", 4, "bot", suppressed_by=7), _al165("e", 4, "bot", "medium", "undeclared_agent"), _al165("f", 9, "bot", "high")],
+                 held=[{"id": 9, "timestamp": "2026-11-06T10:00:00", "actor_id": "bot", "target": "curl x", "metadata": {"why": "this would send .env"}}],
+                 updates=[_up165("a", "2026-11-03T10:30:00", "acknowledged")], changes=[], ledger={"ok": True, "entries": 9, "head": "ab"}, archives=[],
+                 inventory=[], first_event="2026-10-01T00:00:00")
+    return _rp165.build(**{**given, **more})
+_d165 = _build165()
+check("the report counts agents, what they did and what was found: a subagent under its session, people left out, a muted alert and context apart",
+      _d165["figures"] == {"agents": 2, "actions": 4, "alerts": 3, "critical": 1, "high": 1, "medium": 0, "low": 1, "serious_open": 1, "waited": 1}
+      and [(a["id"], a["actions"], a["subagents"]) for a in _d165["agents"]] == [("laptop", 3, 1), ("bot", 1, 0)]
+      and [k["kind"] for k in _d165["agents"][0]["kinds"]] == ["commands", "files changed", "files read"]
+      and [a["profile"] for a in _d165["agents"]] == [True, False] and any("1 alert was muted" in x for x in _d165["limits"]))
+check("who dealt with an alert and how soon comes from the ledger; reopened, it's nobody",
+      [(a["open"], a["by"], a["took"]) for a in _d165["serious"]] == [(False, "jo", "30 minutes"), (True, None, None)] and _d165["usual_time"] == "30 minutes"
+      and _rp165._dealt_with([_up165("a", "1", "acknowledged"), _up165("a", "2", "reopened (unacknowledged)")]) == {})
+check("a command that waited is there once, with whether it ran after all, and its own alert isn't counted twice",
+      [(w["agent"], w["ran"]) for w in _d165["waited"]] == [("bot", True)] and _build165(calls=[])["waited"][0]["ran"] is False)
+_short165 = _build165(short=True, inventory=[{"host": "JO-PC", "ais": [{"name": "Cursor", "can_act": True, "watched": "not watched"}]}],
+                      changes=[{"event_type": "policy_changed", "timestamp": "2026-11-02T10:00:00", "metadata": {"attempted_username": "jo", "changed": ["ask_first"]}}])
+_text165 = json.dumps(_short165)
+check("the short one has every figure and none of the paths, commands, people or computers", _short165["figures"] == _d165["figures"]
+      and not any(x in _text165 for x in (".env", "curl", '"jo"', "JO-PC")) and _short165["changes_total"] == 1 and "Cursor" in _text165)
+_said165 = " ".join(_build165(leave_out=["bot"], end=_date165(2026, 12, 2), first_event="2026-11-10T00:00:00", archives=[{"cutoff": "2026-11-05T00:00:00", "events": 40}],
+                              inventory=[{"host": "JO-PC", "ais": [{"name": "Cursor", "can_act": True, "watched": "not watched"}]}])["limits"])
+check("it says what it can't know: agents left out, a period not over, days before it was there, events archived, an AI that isn't watched, the cloud",
+      all(x in _said165 for x in ("Left out by whoever made this report: bot", "wasn't over", "first record is from 10 November 2026", "40 older events",
+                                  "Cursor on JO-PC", "cloud session", "not proof that nothing happened", "rebuild the whole record")))
+check("a number follows from everything in it", _rp165.number(_d165) == _rp165.number(_build165()) != _rp165.number(_build165(leave_out=["bot"]))
+      and re.fullmatch(r"2026-11(-[0-9A-F]{4}){3}", _rp165.number(_d165)) is not None)
+def _bad165(**more):
+    return client.post("/report/preview", json={"start": "2026-12-01", "end": "2026-12-02", **more})
+check("dates that can't be used are refused in words",
+      [_bad165(**x).status_code for x in ({"start": "yesterday"}, {"end": "2026-11-01"}, {"start": "2024-01-01"}, {"start": "2099-01-01", "end": "2099-01-02"})] == [400] * 4
+      and "before the first" in _bad165(end="2026-11-01").json()["detail"])
+check("Shadowfax's own sample data is never counted as anybody's agents",
+      _bad165(start="2026-07-20", end="2026-08-20").json()["figures"]["agents"] == 0
+      and any(e["actor_type"] == "ai_agent" and e["timestamp"].startswith("2026-08") for e in _seed41.SAMPLE_EVENTS))
+_span165 = {"start": "2026-12-01", "end": "2026-12-27", "prepared_for": "  Example\n Ltd \u0007", "leave_out": ["r164", "nobody"]}
+_n165 = client.get("/ledger/verify").json()["entries"]
+_pre165 = client.post("/report/preview", json=_span165).json()
+check("a preview keeps nothing", client.get("/ledger/verify").json()["entries"] == _n165 and _pre165["number"] is None and _pre165["prepared_for"] == "Example Ltd")
+_made165 = client.post("/report", json=_span165).json()
+_kept165 = client.get("/reports").json()[0]
+check("a saved one is in the ledger with its number, its main figures and what was left out, and the ledger still holds",
+      _kept165["number"] == _made165["number"] and _kept165["figures"] == _made165["figures"] and _kept165["left_out"] == ["r164"]
+      and _made165["ledger"]["ok"] is True and client.get("/ledger/verify").json()["ok"] is True and client.get("/ledger/verify").json()["entries"] == _n165 + 1)
+check("a viewer can check a number but not make a report, an agent's key can do neither, and nothing can write that event itself",
+      viewer.get("/reports").status_code == 200 and viewer.post("/report", json=_span165).status_code == 403
+      and viewer.post("/report/preview", json=_span165).status_code == 403
+      and client.post("/report", json=_span165, headers={"X-API-Key": _key37, "Authorization": ""}).status_code in (401, 403)
+      and client.post("/events", json=[{**_calls164("ls")[0], "event_type": "report_made"}], headers={"X-API-Key": _key37}).status_code == 400)
+check("every kind of alert Shadowfax raises has words a customer can read", all("_" not in _rp165.title_of(c) for c in _detectors.NATIVE_CATEGORIES))
 
 print("\n== reset ==")
 r = client.post("/reset")

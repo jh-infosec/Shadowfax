@@ -1,6 +1,6 @@
 # Evidence and history
 
-The hash-chained ledger, and keeping it fast and manageable as history grows. Back to the [README](../README.md).
+The hash-chained ledger, a report to hand to a customer, and keeping it fast and manageable as history grows. Back to the [README](../README.md).
 
 ## Evidence integrity
 
@@ -45,6 +45,40 @@ later, `GET /ledger/head?at=63` returns the head as it was at entry 63. If it no
 longer matches what you saved, history before that point was rewritten, even
 if `verify` passes. The [deployment guide](deployment.md#6-keep-a-copy-of-the-ledger-head-somewhere-else)
 has the exact commands.
+
+## A report for a customer or an auditor
+
+**Report** in the dashboard's menu shows what your AI agents did in a period you
+choose, what was found and who dealt with it, laid out as it will be on paper.
+**Save as PDF** keeps it. The desktop app asks where to put the file; in a
+browser, choose "Save as PDF" in the print window.
+
+There are two lengths:
+
+| | What's in it |
+|---|---|
+| Everything | every critical and high alert one by one, with who dealt with it and how long it took, the commands that were made to wait, and who changed Shadowfax's settings |
+| Short, for customers | the same counts, with no file names, commands, computers or people's names |
+
+Agents are listed under the names they report with, in both. You can leave agents
+out, for example another customer's, and the report names the ones you left out.
+So read it before you send it.
+
+![The Report panel, with the short version for a customer](screenshots/report.png)
+
+Saving gives the report a number, such as `2026-12-1FC2-4CE4-91A5`, worked out
+from everything in it. The number and the main figures go into the ledger. If
+somebody sends you a copy and you want to know whether it was changed, find its
+number under "Reports already made" (or `GET /reports`) and compare the figures.
+That shows a changed number of agents, actions or alerts. It doesn't show a
+changed sentence, because the sentences aren't stored.
+
+It's a record of what Shadowfax saw, not a certificate, and it says so. It also
+says what it can't know: days before Shadowfax was installed, AI tools on the
+same computers that nobody is watching, chats in a browser or the cloud, and
+that no alert isn't proof that nothing happened.
+
+Analysts and admins can make one. Viewers can look a number up.
 
 ## Long histories
 

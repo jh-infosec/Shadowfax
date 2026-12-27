@@ -1,5 +1,32 @@
 # Changelog
 
+## Version 1.65.0
+
+A report you can hand to a customer, and scrollbars that fit.
+
+### Added
+
+- **Report**, in the menu: what your AI agents did in a period, what was found,
+  who dealt with it and how fast, which commands were made to wait, who changed
+  Shadowfax's settings, and whether the record still holds. Save it as a PDF.
+- It comes in two lengths: everything, for an auditor or yourself, and a short
+  one for customers with the counts but no file names, commands or people's
+  names.
+- Each saved report gets a number that goes into the ledger with its main
+  figures, so a copy with other figures in it can be told from the real one.
+- It says what it can't know: agents that were left out, days before Shadowfax
+  was there, AI tools nobody is watching, chats in the cloud. No AI writes any
+  of it, and Shadowfax's own sample data is never counted.
+- `POST /report/preview` and `POST /report` for analysts, `GET /reports` for
+  everyone who can sign in.
+
+### Changed
+
+- Scrollbars are thin, dark steel. On Windows they were flat green strips with
+  arrows.
+- Settings and the guide say that Ask me first only covers agents on a watched
+  computer, not a chat in a browser or a cloud session.
+
 ## Version 1.64.0
 
 Ask me first: an agent can be made to wait for your yes.

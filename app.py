@@ -69,6 +69,7 @@ from shadowfax_agent import mask_secrets, mask_secrets_in
 import permissions
 import profile_draft
 import ratelimit
+import report
 import subjects
 import throttle
 import totp
@@ -80,7 +81,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.64.0"
+VERSION = "1.65.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -134,6 +135,8 @@ RESERVED_EVENT_TYPES = {
     "alerts_retired": "nothing -- Shadowfax records these itself",
     # v1.64: a call that was made to wait for a yes.
     ask_first.EVENT_TYPE: "POST /check",
+    # v1.65: a report somebody saved, with its number and figures.
+    report.EVENT_TYPE: "POST /report",
     "forward_failed": "nothing -- Shadowfax records these itself",
     # v0.35: case notes and triage changes, written by the notes endpoints.
     cases.NOTE: "POST /alerts/{alert_id}/notes or POST /incidents/{incident_id}/notes",
@@ -1691,6 +1694,77 @@ def ai_inventory(identity: dict = Depends(require_role("viewer"))):
         latest[host] = {"host": host, "platform": meta.get("platform"), "actor_id": e["actor_id"],
                         "reported_at": e["timestamp"], "ais": ais, **risks}
     return sorted(latest.values(), key=lambda r: r["reported_at"], reverse=True)
+
+
+class ReportRequest(BaseModel):
+    start: str = Field(max_length=10)
+    end: str = Field(max_length=10)
+    prepared_for: str = Field("", max_length=400)
+    prepared_by: str = Field("", max_length=400)
+    leave_out: list[str] = Field(default_factory=list, max_length=500)
+    short: bool = False
+
+
+def _build_report(conn: sqlite3.Connection, req: ReportRequest) -> dict[str, Any]:
+    now = _naive_utc_now()
+    try:
+        start, end = report.period(req.start, req.end, now.date())
+    except report.Refused as why:
+        raise HTTPException(400, str(why)) from None
+    since, before = start.isoformat(), (end + timedelta(days=1)).isoformat()
+    events = [e for e in db.activity(conn, since, before) if not report.is_sample(e)]
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+    for e in events:
+        r = seen.setdefault((e["actor_id"], e["actor_type"]), {"actor_id": e["actor_id"], "actor_type": e["actor_type"], "n": 0,
+                                                               "first": e["timestamp"], "last": e["timestamp"]})
+        r["n"] += 1
+        r["last"] = e["timestamp"]
+    real = {e["id"] for e in events}
+    policy = db.get_policy(conn) or DEFAULT_POLICY
+    held = [e for e in db.events_of_types(conn, [ask_first.EVENT_TYPE], since, limit=100_000) if e["timestamp"] < before]
+    changes = [e for e in db.events_of_types(conn, list(report.CHANGE_TYPES), since, limit=100_000) if e["timestamp"] < before]
+    oldest = next((e["timestamp"] for e in db.first_event_at(conn, len(SAMPLE_EVENTS)) if not report.is_sample(e)), None)
+    return report.build(
+        start=start, end=end, now=now, version=VERSION, calls=[c for c in db.tool_calls(conn, since, before) if c["id"] in real],
+        seen=list(seen.values()), alerts=[a for a in db.query_alerts(conn, since=since, until=before, limit=1_000_000, suppressed="include")
+                                          if a["event_id"] in real],
+        held=held, updates=db.events_of_types(conn, [cases.UPDATE], since, limit=1_000_000), changes=changes,
+        ledger=verify_ledger({}), archives=db.ledger_archives(conn), inventory=ai_inventory({}), first_event=oldest,
+        profiles=None if not permissions.section(policy) else {a for (a, kind) in seen if kind == "ai_agent" and permissions.resolve(a, policy, a.split(":", 1)[0]).profile is not None},
+        leave_out=req.leave_out, prepared_for=req.prepared_for, prepared_by=req.prepared_by, short=req.short)
+
+
+@app.post("/report/preview")
+def preview_report(req: ReportRequest, identity: dict = Depends(require_role("analyst"))):
+    """The activity report for a period, worked out and not kept (v1.65)."""
+    with db.get_conn() as conn:
+        return _build_report(conn, req)
+
+
+@app.post("/report")
+def make_report(req: ReportRequest, identity: dict = Depends(require_role("analyst"))):
+    """The same, given a number and written into the ledger with its main
+    figures, so a copy that has been changed can be told from the real one."""
+    with db.get_conn() as conn:
+        doc = _build_report(conn, req)
+        doc["number"] = report.number(doc)
+        db.insert_event(conn, {
+            "timestamp": doc["made_at"], "actor_id": cases.CASE_ACTOR_ID, "actor_type": cases.CASE_ACTOR_TYPE, "task": "reporting",
+            "event_type": report.EVENT_TYPE, "target": f"report:{doc['number']}",
+            "metadata": {"by": identity["username"], "number": doc["number"], "period": doc["period"], "prepared_for": doc["prepared_for"],
+                         "figures": doc["figures"], "short": doc["short"], "left_out": [a for a in req.leave_out if a in doc["all_agents"]]}})
+        conn.commit()
+    bus.publish({"type": "change", "reason": "report"})
+    return doc
+
+
+@app.get("/reports")
+def list_reports(identity: dict = Depends(require_role("viewer"))):
+    """The reports that were saved, newest first, to check a copy against."""
+    with db.get_conn() as conn:
+        events = db.events_of_types(conn, [report.EVENT_TYPE], limit=200)
+    return [{"at": e["timestamp"], **{k: (e.get("metadata") or {}).get(k) for k in ("number", "by", "period", "prepared_for", "figures", "left_out")}}
+            for e in reversed(events)]
 
 
 @app.get("/subjects")
