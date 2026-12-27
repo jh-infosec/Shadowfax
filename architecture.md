@@ -89,9 +89,13 @@ persist state between runs breaks the invariant above.
 
 ### Observability, not enforcement
 
-Shadowfax analyses activity and produces alerts. It never blocks, modifies or
-rejects an event. It is not a security boundary and must not be positioned as
-one.
+Shadowfax analyses activity and produces alerts. It never modifies or rejects an
+event. It is not a security boundary and must not be positioned as one.
+
+The one thing it does beyond that is ask (v1.64), and only when someone has
+turned it on: a critical call waits for a person's yes, in the agent's own
+window. The person decides, not Shadowfax, and when Shadowfax can't be reached
+nothing waits. See `ask_first.py`.
 
 This held even when v0.16 gave it something an enforcer would want: a
 declaration of what each agent may do. `GET /actors/{id}/permissions` lets an
@@ -1309,6 +1313,15 @@ v1.61, on files read. `skill_script`, `secrets_in` and `carries` are what
 `note_skill`, `learn_env` and `watch_env` in `detectors` remember between
 calls: values from a `.env` file are held only while a scan runs and never go
 into an alert.
+
+#### ask_first.py
+
+Ask me first (v1.64). `judge` runs the detectors over a call that hasn't
+happened yet, once after the agent's last hundred events and once by itself,
+and returns the alert that makes it wait, if one does. `POST /check` is the only
+caller. It stores nothing unless the call has to wait, and then a
+`tool_call_held` event. `answer` in `shadowfax_agent.py` puts it the way each
+agent understands, which `test_ask_first.py` checks on the real programs.
 
 #### sent_out.py
 

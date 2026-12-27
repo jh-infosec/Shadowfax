@@ -187,5 +187,10 @@ input[type="checkbox"] { transition: transform 0.18s cubic-bezier(0.22, 1.35, 0.
 .set-choice .btn[aria-checked="true"] { --in: 0.7; color: #8ff5d6; text-shadow: 0 0 9px rgba(72, 240, 198, 0.55); }
 .set-foot { color: var(--muted); font: 11px var(--mono); }
 @media (max-width: 720px) { .set-row { flex-wrap: wrap; gap: 10px; } }
+.set-more { padding: 2px 80px 14px 2px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.set-more p { margin: 0 0 6px; }
+.set-ok { color: #7df0cc; } .set-wait { color: #f2b35e; }
+.set-said { color: var(--text); font: 500 12px var(--mono); }
+.tl-held { color: #f2b35e; }
 /* Motion off, by choice: what the reduced-motion rules do, for everything. */
 html.still .app *, html.still .app *::before, html.still .app *::after { animation: none !important; transition: none !important; }

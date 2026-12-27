@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.63.0"
+VERSION = "1.64.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -834,6 +834,7 @@ class Reporter:
                 status, reply = self._post(path, batch)
                 if status == 200:
                     self.sent += len(batch)
+                    note_ask_first(self.config, reply)
                 elif _retryable(status):
                     failed.extend(("/events", e) for e in batch)
                     self.problem = _why_waiting(status, reply)
@@ -863,6 +864,78 @@ class Reporter:
         except Exception as exc:  # never into the agent
             self.spool.note(f"sending failed: {exc!r}")
             return 0, None
+
+
+# -- ask me first (v1.64) --------------------------------------------------------------
+#
+# The server says with every batch whether it's turned on, and that's kept
+# here, so while it's off no command waits for a request it doesn't need.
+
+def _ask_first_file(config: Config) -> Path:
+    return config.spool_dir.parent / "ask-first.json"
+
+
+def note_ask_first(config: Config, reply: Any) -> None:
+    if not isinstance(reply, dict) or not isinstance(reply.get("ask_first"), bool):
+        return
+    want = {"url": config.url, "on": reply["ask_first"]}
+    path = _ask_first_file(config)
+    try:
+        if json.loads(path.read_text(encoding="utf-8")) == want:
+            return
+    except (OSError, ValueError, RecursionError):
+        pass
+    try:
+        _write_private(path, want)
+    except OSError:
+        pass
+
+
+def ask_first_on(config: Config) -> bool:
+    """Whether to show Shadowfax a call before it runs. Not knowing means yes:
+    only the server's own no is a reason not to."""
+    try:
+        kept = json.loads(_ask_first_file(config).read_text(encoding="utf-8"))
+        return not (isinstance(kept, dict) and kept.get("url") == config.url and kept.get("on") is False)
+    except (OSError, ValueError, RecursionError):
+        return True
+
+
+def answer(kind: str, why: str) -> dict[str, Any]:
+    """What a PreToolUse hook prints to make a call wait. Claude Code and
+    Copilot CLI ask you in their own window, even when they're set to approve
+    everything, and take no answer as a no. Codex can't ask: told to, it says
+    the hook failed and runs the command (0.180.0), so it's told no."""
+    if kind == "codex":
+        decision, text = "deny", (f"Shadowfax stopped this before it ran: {why}. Tell the person what you were about to do and why. "
+                                  "If they want it done, they can run it themselves. Don't look for another way to do it.")
+    else:
+        decision, text = "ask", f"Shadowfax: {why}. Nothing has run yet. Say no if you didn't ask for this."
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": text}}
+
+
+def ask_before(payload: dict[str, Any], config: Config, kind: str = "claude", transport: Any = None, out: Any = None) -> bool:
+    """Shows the server a call that's about to run and, if it should wait,
+    prints the answer that makes it. Anything going wrong lets it run: a
+    monitor that stops your work when it breaks gets taken out."""
+    if payload.get("hook_event_name") != "PreToolUse" or not config.api_key or not ask_first_on(config):
+        return False
+    as_run = {**payload, "hook_event_name": "PostToolUse", "tool_response": "", "tool_result": ""}
+    if kind == "copilot":
+        events = copilot_events(as_run, config.agent_id, config.task)
+    else:
+        events = [e for p in (codex_payloads(as_run) if kind == "codex" else [as_run]) for e in hook_events(p, config.agent_id, config.task)]
+    calls = [e for e in events if e["event_type"] == "tool_call"][:200]
+    if not calls:
+        return False
+    status, reply = (transport or HttpTransport(config)).post("/check", calls)
+    if status != 200 or not isinstance(reply, dict):
+        return False
+    note_ask_first(config, reply)
+    if reply.get("wait") is not True:
+        return False
+    print(json.dumps(answer(kind, str(reply.get("why") or "this can't be taken back")[:400])), file=out or sys.stdout, flush=True)
+    return True
 
 
 def _why_waiting(status: int, reply: Any) -> str:
@@ -1704,10 +1777,11 @@ def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None =
 
 
 def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False,
-             copilot: bool = False, policy: bool = False) -> int:
-    """Entry point for `shadowfax_agent.py hook`. Always 0, prints nothing:
+             copilot: bool = False, policy: bool = False, out: Any = None) -> int:
+    """Entry point for `shadowfax_agent.py hook`. Always 0, and prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
-    monitor must not."""
+    monitor must not. The one exception is a call that has to wait for a yes
+    (v1.64), when that's turned on: see ask_before."""
     try:
         config = config or Config.load()
         # v0.48.1: read bytes and decode them as UTF-8, which is what Claude
@@ -1724,6 +1798,14 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
             return 0
         if copilot and not policy and copilot_hooks_installed() == "policy":
             return 0                    # the ones in the policy folder report it
+        if payload.get("hook_event_name") == "PreToolUse":
+            mine = copy.copy(config)
+            if codex or copilot:
+                mine.agent_id = (codex_agent_id if codex else copilot_agent_id)(config.agent_id)
+            try:
+                ask_before(payload, mine, "codex" if codex else "copilot" if copilot else "claude", transport, out)
+            except Exception as exc:
+                Spool(config.spool_dir).note(f"asking first failed: {exc!r}")
         if copilot:
             return _run_copilot_hook(payload, config, transport)
         if codex and payload.get("hook_event_name") == "SessionEnd":
@@ -2009,7 +2091,7 @@ def _codex_hooks_installed(home: Path, environ: dict[str, str] | None = None) ->
 #   `copilot --write --policy`. Those have to be shell commands; one given as
 #   a program and its arguments is left out without a word.
 
-COPILOT_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop",
+COPILOT_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SubagentStop",
                   "SessionEnd")
 _COPILOT_TOOLS = {"bash": "Bash", "powershell": "PowerShell", "view": "Read", "create": "Write", "edit": "Edit",
                   "str_replace_editor": "Edit", "web_fetch": "WebFetch", "web_search": "WebSearch", "task": "Agent"}
@@ -2047,12 +2129,16 @@ def copilot_hooks(python: str | None = None, script: str | None = None, policy: 
     argv = [python or sys.executable, script or str(Path(__file__).resolve()), "hook", "--copilot",
             *(["--policy"] if policy else [])]
     entry: dict[str, Any] = {"type": "command", "exec": argv[0], "args": argv[1:]}
-    if policy and windows:
+    direct = entry
+    if windows:
         entry = {"type": "command", "powershell": "& " + " ".join(
             "'" + a.replace("'", "''") + "'" for a in argv) + "; exit 0"}
-    elif policy:
+    else:
         entry = {"type": "command", "bash": " ".join(shlex.quote(a) for a in argv) + " || true"}
-    return {"version": 1, "hooks": {name: [{**entry, "timeoutSec": 15}] for name in COPILOT_EVENTS}}
+    # v1.64: a PreToolUse hook that fails stops every tool Copilot has, so that
+    # one always goes through a shell that says it went fine.
+    return {"version": 1, "hooks": {name: [{**(entry if policy or name == "PreToolUse" else direct), "timeoutSec": 15}]
+                                    for name in COPILOT_EVENTS}}
 
 
 def copilot_hooks_installed(home: Path | None = None) -> str:
@@ -2196,6 +2282,8 @@ def _run_copilot_hook(payload: dict[str, Any], config: Config, transport: Any = 
         events = stop_events(payload, mine)
         for e in events:
             e["metadata"].update(via="copilot", source="copilot reply")
+    elif event == "PreToolUse":
+        events = []                     # reported once it has run; ask_before has had its look
     else:
         events = copilot_events(payload, mine.agent_id, mine.task)
     if not events:

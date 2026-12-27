@@ -27,8 +27,8 @@ alongside my studies in offensive security and AI, and it's the main project in
 my portfolio. It tries to answer three questions about any agent: what is it
 doing, why is it doing it, and should that be trusted?
 
-It watches, explains and alerts. It isn't a security boundary and doesn't
-block anything.
+It watches, explains and alerts. Turn on Ask me first and an agent also waits for
+your yes before anything critical. It isn't a security boundary.
 
 ## What it does
 
@@ -119,8 +119,8 @@ block anything.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,793 API checks on SQLite and again on
-  PostgreSQL, 145 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,810 API checks on SQLite and again on
+  PostgreSQL, 147 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.56 | The sign-in rendered in 3D: worn steel, real glass, cables that screw in, the name in light |
 | 1.57 | The whole app in rendered 3D, a Content Security Policy, one broken feed no longer stops the rest |
 | 1.58 | One installer with everything in it, Forgot password, Start with Windows, a warning before unsaved changes are lost |
 | 1.59 | A sign-in split between the page and a cookie, so a script in the page can't copy it |
@@ -242,6 +241,7 @@ recent versions:
 | 1.61 | Field test round 11: ways past Copilot's approvals, the fake skills on skills.sh |
 | 1.62 | Shadowfax's mark, a Settings panel, and the dashboard cut from the sign-in's own steel |
 | 1.63 | Three other tools' published tests, and what they found: secrets sent out any way a shell can, fewer false alarms |
+| 1.64 | Ask me first: an agent waits for your yes before something that can't be undone |
 
 ## Licence
 

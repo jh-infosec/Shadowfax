@@ -588,6 +588,7 @@ def run_for_actor(events: list[dict[str, Any]], policy: dict[str, Any],
     return full_scan(events[0]["actor_id"], events, policy, intel_index)[1] if events else []
 
 
+HELD = "tool_call_held"          # ask_first.py (v1.64)
 UNCHECKED_MAX = 25
 
 
@@ -1036,6 +1037,7 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             alerts.extend(fresh)
 
     windows_reported: set[tuple[str, str]] = set()
+    held_reported: set[tuple[str, str, str]] = set()
 
     def watch_as(e: dict, meta: dict, ts: datetime, tool: str) -> None:
         """An MCP tool's call, judged as the built-in tool it stands in for."""
@@ -2431,6 +2433,13 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
             continue
         if e["event_type"] == "tool_call_attempt":
             watch_call(e, meta, ts)
+            continue
+        if e["event_type"] == HELD:       # v1.64: made to wait for a yes; nothing had run
+            said = (str(meta.get("category") or ""), str(meta.get("why") or ""), str(e.get("target") or ""))
+            if said[0] and said not in held_reported:
+                held_reported.add(said)
+                alerts.append(_mk_alert(e, "high", said[0], f"was made to wait for a yes before a command ran: {said[1]}. If it did run, that has an alert "
+                                        f"of its own", discriminator=f"held|{hashlib.sha256(repr(said).encode()).hexdigest()[:16]}"))
             continue
         if e["event_type"] == "session_ended":
             continue

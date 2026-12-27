@@ -621,5 +621,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
   (`v1.62.0`).
 - [x] Field test round 12 (`v1.63.0`): the published tests of three other tools,
   secrets followed to wherever they're sent, fewer false alarms.
+- [x] Ask me first (`v1.64.0`): a critical command waits for a yes, in Claude
+  Code, Copilot CLI and Codex.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

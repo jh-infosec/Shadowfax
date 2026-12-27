@@ -3,12 +3,14 @@ import Icon from "./icons.jsx";
 import Toggle from "./Toggle.jsx";
 import { playCue } from "./ThreatMeter.jsx";
 import { usePref } from "../prefs.js";
+import * as api from "../api.js";
 import { desktopBridge } from "../desktop.js";
 
 // Settings (v1.62): what you can choose for yourself, in one place. It was a
 // speaker in the top bar, a switch on the sign-in, a box beside the filters
 // and a line in the desktop app's menu. What the detectors do isn't here:
-// that's policy, the same for everyone, and kept in the ledger.
+// that's policy, the same for everyone, and kept in the ledger. The one
+// exception is Ask me first (v1.64), which says so.
 
 function Row({ title, note, children }) {
   return (
@@ -43,6 +45,41 @@ function Choice({ label, value, options, onChange }) {
   );
 }
 
+// The server's times are UTC with no zone.
+function ago(iso) {
+  const mins = Math.max(0, Math.round((Date.now() - Date.parse(`${iso}Z`)) / 60000));
+  return mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : mins < 2880 ? `${Math.round(mins / 60)} h ago` : `${Math.round(mins / 1440)} days ago`;
+}
+
+function AskFirst({ canChange }) {
+  const [state, setState] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.getAskFirst().then(setState).catch((e) => setError(e.message)); }, []);
+  const flip = (on) => {
+    setError(null);
+    api.setAskFirst(on).then(setState).catch((e) => setError(e.message));
+  };
+  if (!state) return error ? <div className="error-banner">{error}</div> : null;
+  return (
+    <>
+      <Row title="Ask me first" note="Before an agent sends out secrets, wipes a disk or does anything else critical, it stops and waits for your yes. This one is for everyone who uses this Shadowfax.">
+        {canChange ? <Toggle label="Ask me first" word={false} on={state.enabled} onChange={flip} />
+          : <span className="set-said">{state.enabled ? "On" : "Off"}</span>}
+      </Row>
+      {state.enabled && (
+        <div className="set-more" role="status">
+          <p>Claude Code and Copilot CLI ask you in their own window. Codex can't ask, so it's stopped and tells you why.
+            With nobody there to answer, the answer is no.</p>
+          <p className={state.last_check ? "set-ok" : "set-wait"}>{state.last_check
+            ? `Working: ${state.last_agent} last checked ${ago(state.last_check)}.`
+            : "No agent has checked with Shadowfax yet. It starts with an agent's second command, and needs version 1.64 of shadowfax_agent.py."}</p>
+        </div>
+      )}
+      {error && <div className="error-banner">{error}</div>}
+    </>
+  );
+}
+
 export default function SettingsDrawer({ user, version, onClose, onChangePassword, onTwoFactor }) {
   const [sound, setSound] = usePref("sound");
   const [soundFrom, setSoundFrom] = usePref("soundFrom");
@@ -68,7 +105,12 @@ export default function SettingsDrawer({ user, version, onClose, onChangePasswor
           <div className="drawer-actor">Settings</div>
           <button className="drawer-close" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button>
         </div>
-        <p className="set-intro">Yours, and nobody else's. Each one takes effect as you change it.</p>
+        <p className="set-intro">Each one takes effect as you change it. All but the first are yours alone.</p>
+
+        <section className="set-group">
+          <h2 className="risk-label">Protection</h2>
+          <AskFirst canChange={user.role !== "viewer"} />
+        </section>
 
         <section className="set-group">
           <h2 className="risk-label">New alerts</h2>

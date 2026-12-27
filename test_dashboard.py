@@ -1469,6 +1469,15 @@ def _run_settings_checks(browser, url: str) -> None:
     check("building blocks shows them in the table at once",
           page.locator(".table-wrap tbody tr").count() > before, str(before))
     flip(page, "Building blocks")
+    # v1.64: the one switch there that's everyone's.
+    token = _api(url, "POST", "/auth/login", {"username": USERNAME, "password": PASSWORD})["token"]
+    flip(page, "Ask me first")
+    page.wait_for_selector(".set-more")
+    check("Ask me first is turned on for the server, and says no agent has used it yet or which did",
+          _api(url, "GET", "/ask-first", None, token)["enabled"] is True and page.locator(".set-more .set-wait, .set-more .set-ok").count() == 1)
+    flip(page, "Ask me first")
+    page.wait_for_selector(".set-more", state="detached")
+    check("and off again", _api(url, "GET", "/ask-first", None, token)["enabled"] is False)
     page.click(".settings-drawer .btn:has-text('Change')")
     page.wait_for_selector("input[autocomplete='new-password']", timeout=5000)
     check("Password opens the form for it, over Settings", page.locator(".settings-drawer").count() == 1)

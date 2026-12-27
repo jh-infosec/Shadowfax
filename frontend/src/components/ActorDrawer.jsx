@@ -96,6 +96,11 @@ export default function ActorDrawer({ detail, onClose, onDraftProfile, onSelectA
                     </span>
                   )}
                 </div>
+              ) : e.event_type === "tool_call_held" ? (
+                /* v1.64: stopped to ask before it ran. */
+                <div className="tl-event tl-held">waited for a yes &rarr; {e.target}
+                  <div className="tl-handoff-msg">{e.metadata?.why}</div>
+                </div>
               ) : (
                 <div className="tl-event">{e.event_type} &rarr; {e.target}</div>
               )}

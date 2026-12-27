@@ -618,6 +618,13 @@ def get_events_for_actor(conn: sqlite3.Connection, actor_id: str) -> list[dict[s
     return [_row_to_event(r) for r in rows]
 
 
+def latest_events_for_actor(conn: sqlite3.Connection, actor_id: str, limit: int) -> list[dict[str, Any]]:
+    """An actor's newest `limit` events, oldest first (v1.64)."""
+    rows = conn.execute("SELECT * FROM events WHERE actor_id = ? ORDER BY timestamp DESC, id DESC LIMIT ?",
+                        (actor_id, limit)).fetchall()
+    return [_row_to_event(r) for r in reversed(rows)]
+
+
 def events_of_types(conn: sqlite3.Connection, types: list[str], since: str | None = None,
                     limit: int = 20_000) -> list[dict[str, Any]]:
     """The newest `limit` events of these types (from `since` on, when given),
@@ -997,6 +1004,11 @@ def create_suppression(conn: sqlite3.Connection, *, category: str, actor: str, t
 def get_suppression(conn: sqlite3.Connection, rule_id: int) -> dict[str, Any] | None:
     r = conn.execute("SELECT * FROM suppressions WHERE id = ?", (rule_id,)).fetchone()
     return _rule(r) if r else None
+
+
+def active_suppressions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The rules that mute something right now (v1.64)."""
+    return [_rule(r) for r in conn.execute("SELECT * FROM suppressions WHERE ended_at IS NULL AND expires_at > ?", (_now_iso(),))]
 
 
 def list_suppressions(conn: sqlite3.Connection) -> list[dict[str, Any]]:

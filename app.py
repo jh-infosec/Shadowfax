@@ -44,6 +44,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 import assistant
+import ask_first
 import attack
 import auth
 import bus
@@ -79,7 +80,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.63.0"
+VERSION = "1.64.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -131,6 +132,8 @@ RESERVED_EVENT_TYPES = {
     # means its own limiter refused someone.
     INGEST_THROTTLED: "nothing -- Shadowfax records these itself",
     "alerts_retired": "nothing -- Shadowfax records these itself",
+    # v1.64: a call that was made to wait for a yes.
+    ask_first.EVENT_TYPE: "POST /check",
     "forward_failed": "nothing -- Shadowfax records these itself",
     # v0.35: case notes and triage changes, written by the notes endpoints.
     cases.NOTE: "POST /alerts/{alert_id}/notes or POST /incidents/{incident_id}/notes",
@@ -1155,9 +1158,79 @@ def ingest_events(events: list[EventRequest], response: Response,
         for actor_id in affected_actors:
             new_alerts.extend(_rescan_after_ingest(conn, actor_id, identity))
         conn.commit()
+        asks = ask_first.enabled(db.get_policy(conn))
     bus.publish({"type": "change", "reason": "ingest", "actors": list(affected_actors)})
+    # v1.64: so the connector only shows a call before it runs when that's wanted.
     return {"ingested": len(events), "affected_actors": list(affected_actors),
-            "alerts": _alerts_for(identity, new_alerts)}
+            "alerts": _alerts_for(identity, new_alerts), "ask_first": asks}
+
+
+# When an agent last showed a call before running it, for Settings to say.
+_LAST_CHECK: dict[str, str] = {}
+
+
+@app.post("/check")
+def check_before(events: list[EventRequest], response: Response, identity: dict = Depends(allow_ingest)):
+    """A call an agent is about to make: should it wait for a yes? (v1.64)
+
+    Nothing is stored unless it has to wait. Then that goes on the agent's
+    timeline and in the ledger, whatever the answer turns out to be. The
+    answer itself is given in the agent's own window: Shadowfax never sees it,
+    only the call, reported as usual if it ran.
+    """
+    if not events or len(events) > ask_first.MAX_CALLS * 10:
+        raise HTTPException(400, f"send 1 to {ask_first.MAX_CALLS * 10} calls")
+    actor_id = events[0].actor_id
+    if any(e.event_type != "tool_call" or e.actor_id != actor_id for e in events):
+        raise HTTPException(400, "only one agent's own tool calls can be checked")
+    _refuse_reserved_actor(actor_id)
+    _charge_ingest(identity, 1, response)
+    with db.get_conn() as conn:
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+        if not ask_first.enabled(policy):
+            return {"ask_first": False, "wait": False}
+        _LAST_CHECK["at"], _LAST_CHECK["agent"] = _naive_utc_now().isoformat(), actor_id
+        calls = [{**(c := e.model_dump()), "target": mask_secrets(c.get("target") or ""),
+                  "metadata": mask_secrets_in(c.get("metadata") or {})} for e in events]
+        history = db.latest_events_for_actor(conn, actor_id, ask_first.HISTORY)
+        found = ask_first.judge(actor_id, calls, history, policy, _intel_index(conn), db.active_suppressions(conn))
+        if found is None:
+            return {"ask_first": True, "wait": False}
+        why = ask_first.words(found)
+        n = found["event_id"] - max((e["id"] for e in history), default=0) - 1
+        call = calls[n]
+        db.insert_event(conn, {
+            **{k: call[k] for k in ("actor_id", "actor_type", "task", "target")},
+            "timestamp": _naive_utc_now().isoformat(), "event_type": ask_first.EVENT_TYPE,
+            "metadata": {"tool": call["metadata"].get("tool"), "category": found["category"], "why": why,
+                         "session_id": call["metadata"].get("session_id")}})
+        _rescan_after_ingest(conn, actor_id, identity)
+        conn.commit()
+    bus.publish({"type": "change", "reason": "ingest", "actors": [actor_id]})
+    return {"ask_first": True, "wait": True, "why": why, "category": found["category"]}
+
+
+class AskFirst(BaseModel):
+    enabled: bool
+
+
+@app.get("/ask-first")
+def get_ask_first(identity: dict = Depends(require_role("viewer"))):
+    with db.get_conn() as conn:
+        on = ask_first.enabled(db.get_policy(conn) or DEFAULT_POLICY)
+    return {"enabled": on, "last_check": _LAST_CHECK.get("at"), "last_agent": _LAST_CHECK.get("agent")}
+
+
+@app.put("/ask-first")
+def set_ask_first(req: AskFirst, request: Request, identity: dict = Depends(require_role("analyst"))):
+    """One switch out of the policy, so Settings can turn it without the
+    editor. It's saved, and recorded in the ledger, as any policy change is."""
+    with db.get_conn() as conn:
+        policy = dict(db.get_policy(conn) or DEFAULT_POLICY)
+    if ask_first.enabled(policy) != req.enabled:
+        section = policy.get("ask_first") if isinstance(policy.get("ask_first"), dict) else {}
+        update_policy({**policy, "ask_first": {**section, "enabled": req.enabled}}, request, identity)
+    return get_ask_first(identity)
 
 
 @app.get("/findings")

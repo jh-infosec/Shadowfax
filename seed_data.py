@@ -131,6 +131,8 @@ DEFAULT_POLICY = {
     # engagement (patterns allowed). Without it every agent's every call is held
     # to the engagement, and a coding agent reading documentation raises an
     # alert per page.
+    # v1.64: whether a critical command waits for a yes. See ask_first.py.
+    "ask_first": {"enabled": False},
     "engagement_scope": {
         "enabled": True,
         "severity": "high",

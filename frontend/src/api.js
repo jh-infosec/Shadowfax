@@ -455,6 +455,15 @@ export function getPolicy() {
   return request("/policy");
 }
 
+// v1.64: whether a critical command waits for a yes.
+export function getAskFirst() {
+  return request("/ask-first");
+}
+
+export function setAskFirst(enabled) {
+  return request("/ask-first", { method: "PUT", body: JSON.stringify({ enabled }) });
+}
+
 export function updatePolicy(policy) {
   return request("/policy", { method: "PUT", body: JSON.stringify(policy) });
 }

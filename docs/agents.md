@@ -279,7 +279,8 @@ What's reported:
 - the links in its answers, and "the tests pass" when they didn't. What you type
   isn't sent, and neither are the answers themselves.
 
-Shadowfax's hooks only watch. If its script is moved or Python is removed,
+Shadowfax's hooks only watch, unless you turn on
+[Ask me first](#ask-me-first). If the script is moved or Python is removed,
 Copilot carries on as if they weren't there.
 
 An agent that deletes the hooks is still reported to the end of that session,
@@ -292,6 +293,43 @@ Copilot runs a project's Claude Code hooks too, but without their arguments.
 This was built against Copilot CLI 1.0.129 on Linux. `python test_copilot.py`
 checks the version you have, offline and without a GitHub account. Copilot in
 VS Code and on github.com aren't covered by it.
+
+### Ask me first
+
+Off until you turn it on, in the dashboard's **Settings**. With it on, an agent
+that's about to do something critical has to stop and wait for your yes: send out
+a file of secrets, wipe a disk or a home folder, follow an instruction planted in
+a page it read, take Shadowfax's hooks out. Everything else goes straight
+through.
+
+| Agent | What happens |
+|---|---|
+| Claude Code | asks you in its own window, with Shadowfax's reason, even with permissions bypassed |
+| GitHub Copilot CLI | the same, even with `--allow-all`; run `copilot --write` again once, for the new hook |
+| Codex | can't ask, so the command is refused and Codex tells you why; run it yourself if you want it |
+
+With nobody there to answer, such as a scheduled job, the answer is no.
+
+It asks rarely on purpose, because a question that comes up all day gets
+answered without reading. Deleting an ordinary folder isn't asked about, though
+it still raises its alert, and neither is anything you've muted. None of HOL
+Guard's 4,036 harmless test commands would have been.
+
+Each call that waited is on the agent's timeline and raises a high alert.
+Shadowfax isn't told what you answered, but if the call ran, it's reported like
+any other.
+
+It isn't a wall:
+
+- **If Shadowfax can't be reached, the command runs.** So does one that takes
+  the hook longer than its time limit.
+- It sees commands and file edits. In Claude Code and Codex, MCP tools are still
+  only reported afterwards.
+- It starts with an agent's second reported command after you turn it on, and
+  adds about a tenth of a second to each.
+
+`python test_ask_first.py` checks all of this on the agents you have installed,
+offline, with a model on your own computer that says what it's told to.
 
 ### Any MCP client
 
@@ -342,7 +380,8 @@ Shadowfax checks them the same way as Claude Code's.
 
 ### What it promises
 
-- **It never gets in the agent's way.** Shadowfax watches, it doesn't block. The
+- **It doesn't get in the agent's way,** unless you turn on
+  [Ask me first](#ask-me-first). Without it the
   hook always exits cleanly and prints nothing, and the proxy forwards every
   message before it looks at it.
 - **Nothing is lost when Shadowfax is down.** Events wait in

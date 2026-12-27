@@ -1,5 +1,28 @@
 # Changelog
 
+## Version 1.64.0
+
+Ask me first: an agent can be made to wait for your yes.
+
+### Added
+
+- **Ask me first**, in Settings and off until you turn it on. An agent that's
+  about to send out secrets, wipe a disk or a home folder, follow a planted
+  instruction or take Shadowfax's hooks out stops and asks you. Claude Code and
+  Copilot CLI ask in their own window, even when they're set to approve
+  everything. Codex can't ask, and runs a command its hook wants to ask about
+  (0.180.0), so it's told no and why. With nobody there, the answer is no.
+- It asks rarely: for none of HOL Guard's 4,036 harmless commands. If
+  Shadowfax can't be reached the command runs, as before.
+- `POST /check`, `GET` and `PUT /ask-first`, and `ask_first` in the policy. Each
+  call that had to wait is on the agent's timeline and in the ledger.
+- `test_ask_first.py` drives the real Claude Code, Codex and Copilot CLI,
+  offline.
+
+### Changed
+
+- Copilot's hooks include `PreToolUse`. Run `copilot --write` again to get it.
+
 ## Version 1.63.0
 
 Field test round 12: Shadowfax sits other people's exams. HOL Guard, Tracine's
