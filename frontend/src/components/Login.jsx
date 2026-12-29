@@ -12,6 +12,8 @@ import panelArt from "../scene/panel.webp";
 import plateArt from "../scene/plate.webp";
 import nameArt from "../scene/name.webp";
 import inside from "../scene/inside.webp";
+import room from "../scene/room.webp";
+import Ripple from "./Ripple.jsx";
 import Toggle from "./Toggle.jsx";
 import { usePref } from "../prefs.js";
 
@@ -49,6 +51,7 @@ export default function Login({ onAuthenticated }) {
   };
   const spot = useRef(null);
   const screen = useRef(null);
+  const ripple = useRef(null);
   // Where the core sits, handed to the styles that lay the pictures round it.
   const place = useCallback((x, y, r) => {
     const el = screen.current;
@@ -56,6 +59,7 @@ export default function Login({ onAuthenticated }) {
     el.style.setProperty("--cx", `${x}px`);
     el.style.setProperty("--cy", `${y}px`);
     el.style.setProperty("--r", `${r}px`);
+    if (ripple.current) ripple.current.place(x, y, r);
   }, []);
   // You're looking into a room: it shifts as the pointer moves. The core
   // calls this for each frame it draws; once the view has settled nothing
@@ -134,9 +138,10 @@ export default function Login({ onAuthenticated }) {
     <div className="login-screen" data-room ref={screen} onPointerMove={turn}>
       {/* The far things first. The live core draws between the ring and its
           glass; its canvas covers the screen, so signals run in from the edges. */}
-      <div className="login-scene">
+      <div className="login-scene" style={{ "--room": `url(${room})` }}>
         <img className="sc-wall" src={wall} alt="" />
         <img className="sc-cables" src={cables} alt="" />
+        <Ripple ref={ripple} lit={inside} slow={calm.current} hold={!motion} />
         <img className="sc-ring" src={ring} alt="" />
         <Core className="login-core" anchor={spot} interactive labels={LABELS} world art={LIT} hold={!motion} onPlace={place} onFrame={sway} />
         <img className="sc-dome" src={dome} alt="" />

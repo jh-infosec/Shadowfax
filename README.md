@@ -120,7 +120,7 @@ your yes before anything critical. It isn't a security boundary.
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
 - **Tests:** every push runs 1,836 API checks on SQLite and again on
-  PostgreSQL, 156 checks in a real browser, the desktop app's own tests, the
+  PostgreSQL, 157 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).

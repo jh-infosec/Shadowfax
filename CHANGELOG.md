@@ -1,5 +1,20 @@
 # Changelog
 
+## Version 1.66.6
+
+### Changed
+
+- On the sign-in, light runs outwards from the core through its cables. The
+  MOTION switch stops it with everything else.
+- The core on the sign-in is about a fifth smaller, which also makes the screen
+  lighter on the computer.
+
+### Fixed
+
+- In a very wide or very tall window, the wall behind the sign-in no longer ends
+  before the window does.
+- In a narrow window, "Password" no longer runs into "Forgot your password?".
+
 ## Version 1.66.5
 
 ### Changed

@@ -226,6 +226,23 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
           "scrolls",
           stirred > 0.5 and pings == 1 and settled < 0.2 and page.evaluate("window.scrollY") == 0,
           f"stirred {stirred}, pings {pings}, settled {settled}")
+    # v1.66.6: rings of light run outwards through the cables, and stand still with the rest.
+    ripple = """() => { const c = document.querySelector(".sc-ripple"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+        let lit = 0, sum = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 8) { lit += 1; sum = (sum * 31 + d[i] + i) % 1000003; } return [lit / (c.width * c.height), sum]; }"""
+    rings = []
+    for _ in range(5):
+        rings.append(page.evaluate(ripple))
+        page.wait_for_timeout(260)
+    switch = page.locator('[role="switch"][aria-label="MOTION"]')
+    switch.click()
+    page.wait_for_timeout(200)
+    quiet = [page.evaluate(ripple)]
+    page.wait_for_timeout(500)
+    quiet.append(page.evaluate(ripple))
+    switch.click()
+    page.wait_for_timeout(200)
+    check("light runs outwards through the cables, only where there's a cable, and stands still with motion off",
+          len({r[1] for r in rings}) == 5 and all(0.002 < r[0] < 0.4 for r in rings) and quiet[0] == quiet[1], f"{rings}, {quiet}")
     # v1.55: the panel's switches do what they say.
     held = page.locator('[role="switch"][aria-label="MOTION"]')
     held.click()
