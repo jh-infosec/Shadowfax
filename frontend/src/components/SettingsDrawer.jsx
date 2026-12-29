@@ -69,7 +69,7 @@ function AskFirst({ canChange }) {
       {state.enabled && (
         <div className="set-more" role="status">
           <p>Claude Code and Copilot CLI ask you in their own window. Codex can't ask, so it's stopped and tells you why.
-            With nobody there to answer, the answer is no. Chats with an AI in a web browser or the cloud don't run on this computer, so
+            With nobody there to answer, the answer is no. It covers commands, file edits and MCP tools. If you connected Claude Code or Codex before version 1.66, connect it again to cover MCP tools. Chats with an AI in a web browser or the cloud don't run on this computer, so
             Shadowfax can't see or stop those.</p>
           <p className={state.last_check ? "set-ok" : "set-wait"}>{state.last_check
             ? `Working: ${state.last_agent} last checked ${ago(state.last_check)}.`

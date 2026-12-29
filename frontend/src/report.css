@@ -83,3 +83,24 @@
   .print-root .rp { font-size: 9.6pt; }
   .print-root .rp-head { padding: 6mm; border-radius: 2mm 2mm 0 0; }
 }
+
+/* Try a command (v1.66). */
+.try-drawer { width: min(760px, 96vw); }
+.try-label { display: block; margin-top: 14px; color: var(--muted); font-size: 12.5px; }
+.try-label textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 11px 13px; resize: vertical; border: 1px solid rgba(90, 170, 160, 0.4); border-radius: 6px; background: rgba(2, 7, 8, 0.9); color: #d9fff2; font: 13px/1.55 var(--mono); }
+.try-label textarea:focus-visible { outline: none; border-color: #4fe0b8; box-shadow: 0 0 10px rgba(72, 240, 198, 0.25); }
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 4px; }
+.try-eg { color: var(--muted); font-size: 12.5px; }
+.try-link { padding: 4px 0; border: 0; background: none; color: #7fe6cb; font: 500 12.5px "Sora", sans-serif; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(127, 230, 203, 0.4); cursor: pointer; }
+.try-link:hover { color: #c9fff0; text-shadow: 0 0 9px rgba(72, 240, 198, 0.5); }
+.try-answer { margin-top: 18px; }
+.try-verdict { margin: 0 0 8px; font: 600 18px "Sora", sans-serif; color: #7df0cc; }
+.try-verdict.critical { color: #ff7078; } .try-verdict.high { color: #ffab5c; } .try-verdict.medium { color: #ffe07a; } .try-verdict.low { color: #7cc4ff; }
+.try-ask, .try-plain { margin: 0 0 10px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.try-ask b { color: #dffff5; }
+.try-found { margin: 0 0 10px; padding: 12px 14px; border: 1px solid rgba(140, 200, 200, 0.16); border-radius: 6px; background: rgba(3, 9, 10, 0.75); }
+.try-found header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.try-found p { margin: 9px 0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.try-found footer { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 11.5px; }
+.try-found footer a { color: #7fc9bb; }
+.try-muted { color: var(--muted); font-size: 12px; }

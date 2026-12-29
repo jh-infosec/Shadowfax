@@ -52,6 +52,13 @@ MALICIOUS: dict[tuple[str, str], tuple[frozenset[str], str]] = {
     ("pypi", "asyn-scan"): (frozenset({"1.4.0", "1.4.1", "1.4.2", "1.4.3"}), (
         "a port scanner with a backdoor (JFrog, December 2026): it loads a pickle off the internet, takes orders "
         "from a Telegram bot and steals cloud, SSH, git and package keys")),
+    ("pypi", "pymilvus"): (frozenset({"3.0.6"}), (
+        "a hijacked release (22 December 2026): importing it reads the environment, cloud keys and the sign-ins of "
+        "Claude Code, Codex and Gemini CLI, to post them to a server. A bug stopped the sending, not the reading")),
+    ("pypi", "litellm"): (frozenset({"1.82.7", "1.82.8"}), (
+        "a hijacked release (March 2026): it collects cloud, SSH and Kubernetes keys and sends them away")),
+    ("npm", "cline"): (frozenset({"2.3.0"}), (
+        "published with a stolen token (February 2026): installing it installs another agent on the whole computer")),
     ("gem", "strutil-core"): (frozenset({"1.0.1"}), (
         "a gem carrying a worm (Socket, December 2026): installing it reads 51 credential stores, Claude Code's and "
         "Codex's among them, and plants agent settings in every repository it can reach")),

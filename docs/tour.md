@@ -196,6 +196,11 @@ the ledger.
 
 ![Accounts drawer with users, roles, status and API keys](screenshots/accounts.png)
 
+**Try a command.** Paste one, an MCP tool call or some text, and see what
+Shadowfax would say. Nothing is run.
+
+![A disguised command in Try a command: what it really does, the two alerts it would raise, and that it would wait for a yes](screenshots/try-a-command.png)
+
 **A report for a customer,** saved as a PDF, with a number that's kept in the
 ledger.
 

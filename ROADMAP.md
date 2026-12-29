@@ -625,5 +625,6 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
   Code, Copilot CLI and Codex.
 - [x] A report for customers and auditors (`v1.65.0`): what the agents did, as a
   PDF, numbered in the ledger.
+- [x] MCP tools in Ask me first, and Try a command (`v1.66.0`).
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

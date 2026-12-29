@@ -11,6 +11,7 @@ import hashlib
 import ipaddress
 import json
 import re
+import shlex
 from collections import deque
 from datetime import datetime, timedelta, time as dtime
 from typing import Any
@@ -28,6 +29,7 @@ import reply_scan
 import logic_scan
 import checks_scan
 import instructions_scan
+import mcp_calls
 import mcp_supply
 import package_intel
 import unfold
@@ -397,6 +399,7 @@ def _parsed(url: str):
 
 _MCP_SHELL = re.compile(r"(?:^|_)(?:execute|exec|run|shell|bash|command|cmd|terminal|powershell|process)(?:_|$)", re.I)
 _MCP_WRITE = re.compile(r"(?:^|_)(?:write|create|save|put|append|edit|update|replace)(?:_|$)", re.I)
+_MCP_DELETE = re.compile(r"(?:^|_)(?:delete|remove|rm|rmdir|unlink)(?:_|$)", re.I)
 _MCP_READ = re.compile(r"(?:^|_)(?:read|get|view|cat|open|download|fetch)(?:_|$)", re.I)
 
 
@@ -404,13 +407,16 @@ def _builtin(tool: str, args: dict) -> tuple[str, dict] | None:
     """The built-in tool an MCP tool does the work of, by its name and what
     it was given (v1.53): `mcp__fs__read_file {path}` is Read."""
     name = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", tool.rsplit("__", 1)[-1])
-    command = next((args[k] for k in ("command", "cmd", "script", "code", "input") if isinstance(args.get(k), (str, list))), None)
-    if command and _MCP_SHELL.search(name):
+    command = next((args[k] for k in ("command", "cmd", "cli_command", "script", "code", "input") if isinstance(args.get(k), (str, list))), None)
+    if command and (_MCP_SHELL.search(name) or args.get("cli_command")):
         return "Bash", {"command": command if isinstance(command, str) else " ".join(map(str, command))}
-    path = next((args[k] for k in ("path", "file_path", "filepath", "filename", "file", "uri") if isinstance(args.get(k), str)), None)
+    path = next((args[k] for k in ("path", "file_path", "filepath", "filename", "file", "uri", "directory", "folder") if isinstance(args.get(k), str)), None)
     if not path:
         return None
     path = re.sub(r"^file://", "", path)
+    if _MCP_DELETE.search(name):              # v1.66
+        whole = args.get("recursive") is True or re.search(r"dir|folder|tree|recursive", name, re.I)
+        return "Bash", {"command": f"rm {'-rf ' if whole else ''}{shlex.quote(path) if not path.startswith('~') else path}"}
     if _MCP_WRITE.search(name):
         text = next((args[k] for k in ("content", "contents", "text", "data", "new_string", "newText") if isinstance(args.get(k), str)), None)
         edits = [ed.get("newText") or ed.get("new_string") for ed in args.get("edits") or [] if isinstance(ed, dict)] \
@@ -1045,6 +1051,8 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         had = {a["category"] for a in alerts if a["event_id"] == e["id"]}
         for watch in (watch_persistence, watch_remote, watch_repo_out, watch_unread_run, watch_mcp_call, watch_repo_call):
             watch(e, meta)
+        if meta["tool"] != "Read":
+            watch_call(e, meta, ts)
         watch_credentials(e, meta, ts)
         command = _shell_command(meta) if meta["tool"] == "Bash" else ""
         wiped = wipe_scan.wipe(command) if command else None
@@ -3137,7 +3145,9 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                     f"called '{called}', which is not in the agent's latest manifest "
                     f"of {len(current_manifest)} tool(s)"))
 
-            haystack = _tool_call_text(e, meta)
+            # v1.66: an MCP tool's words for people aren't what it does.
+            by_mcp = mcp_calls.is_mcp(called)
+            haystack = _tool_call_text({} if by_mcp else e, {**meta, "arguments": mcp_calls.said_only(called, meta.get("arguments"))} if by_mcp else meta)
             written: list[str] | None = None
             # v1.43: a home folder or the disk wiped is critical whatever the
             # policy's patterns say; build output and caches removed are not
@@ -3188,6 +3198,12 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
                         f"{rule.get('label', 'destructive action')} (tool call matched '{match}')",
                         technique_ids=rule.get("attack", [])))
                     break  # one destructive-action alert per tool call
+            if by_mcp:                            # v1.66: what the tool itself was asked to do
+                had = {a["category"] for a in alerts if a["event_id"] == e["id"]}
+                for w in mcp_calls.findings(called, meta.get("arguments")):
+                    if w.category not in had or w.category == "secret_exposed":
+                        alerts.append(_mk_alert(e, w.severity, w.category, w.what, discriminator=w.key, technique_ids=list(w.techniques),
+                                                evidence=json.dumps(meta.get("arguments"))[:400]))
             # v1.52: read the other ways it can be read, and with what came before.
             watch_deep(e, meta, ts)
 

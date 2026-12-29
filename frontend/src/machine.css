@@ -108,14 +108,20 @@ body {
 .nav-item.active .icon { color: #a5f8e6; filter: drop-shadow(0 0 5px rgba(56, 196, 172, 0.9)); }
 .nav-count { background: #04090a; box-shadow: inset 0 1px 3px #000, 0 1px 0 rgba(170, 215, 215, 0.14); color: #86d9c7; }
 .nav-world { padding: 0; margin: auto -12px 0; }
-.nav-machine { --r: 68px; position: relative; width: 100%; height: 206px; overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 16%, #000 90%, transparent); mask-image: linear-gradient(180deg, transparent, #000 16%, #000 90%, transparent); }
-.nav-machine > img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; user-select: none; max-width: none; }
-.nm-cables { width: calc(4 * var(--r)); filter: drop-shadow(3px 6px 5px rgba(0, 0, 0, 0.75)); }
+/* v1.66.2: the cables run on behind the menu and the foot, and fade the whole
+   way out instead of stopping at an edge. --half is the room the machine takes
+   in the menu, each way; the rest of the picture lies behind its neighbours. */
+.nav-section, .nav-foot { position: relative; z-index: 2; }
+.nav-machine { --r: 68px; --half: 100px; --up: calc(2.6 * var(--r)); position: relative; width: 100%; overflow: hidden;
+  height: calc(var(--up) + var(--half) + 26px); margin: calc(var(--half) - var(--up)) 0 -26px;
+  -webkit-mask: radial-gradient(circle at 50% var(--up), #000 calc(1.3 * var(--r)), rgba(0, 0, 0, 0.72) calc(1.65 * var(--r)), rgba(0, 0, 0, 0.34) calc(2.05 * var(--r)), rgba(0, 0, 0, 0.1) calc(2.4 * var(--r)), transparent calc(2.6 * var(--r)));
+  mask: radial-gradient(circle at 50% var(--up), #000 calc(1.3 * var(--r)), rgba(0, 0, 0, 0.72) calc(1.65 * var(--r)), rgba(0, 0, 0, 0.34) calc(2.05 * var(--r)), rgba(0, 0, 0, 0.1) calc(2.4 * var(--r)), transparent calc(2.6 * var(--r))); }
+.nav-machine > img { position: absolute; left: 50%; top: var(--up); transform: translate(-50%, -50%); pointer-events: none; user-select: none; max-width: none; }
+.nm-cables { width: calc(5.4 * var(--r)); filter: drop-shadow(3px 6px 5px rgba(0, 0, 0, 0.75)); }
 .nm-ring { width: calc(2.24 * var(--r)); }
 .nav-machine .nm-dome { width: calc(1.6 * var(--r)); z-index: 2; }
 .nav-machine .nav-core { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-mask-image: none; mask-image: none; z-index: 1; }
-.nm-spot { position: absolute; left: 50%; top: 50%; width: calc(var(--r) / 0.42); height: calc(var(--r) / 0.42); transform: translate(-50%, -50%); pointer-events: none; }
+.nm-spot { position: absolute; left: 50%; top: var(--up); width: calc(var(--r) / 0.42); height: calc(var(--r) / 0.42); transform: translate(-50%, -50%); pointer-events: none; }
 .nav-foot { border-top: 0; color: #87989b; padding: 6px 12px 4px; }
 
 /* ---- The page ---- */
@@ -219,7 +225,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-hi); outl
 .ov-levels { gap: 8px; }
 .ov-level { font-size: 11.5px; }
 .splash-core { filter: none; }
-@media (max-height: 920px) { .nav-machine { --r: 56px; height: 158px; } .sidebar.nav { padding-top: 10px; gap: 10px; } .nav-item { height: 32px; } .nav-foot > span:last-child { font-size: 0; } .nav-foot .nav-version { font-size: 11px; margin: 0; } .nav-foot { align-items: center; } }
+@media (max-height: 920px) { .nav-machine { --r: 56px; --half: 72px; } .sidebar.nav { padding-top: 10px; gap: 10px; } .nav-item { height: 32px; } .nav-foot > span:last-child { font-size: 0; } .nav-foot .nav-version { font-size: 11px; margin: 0; } .nav-foot { align-items: center; } }
 @media (max-height: 740px) { .nav-machine { display: none; } }
 
 /* ---- Easier on the eye and the hand ---- */

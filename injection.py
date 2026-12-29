@@ -130,6 +130,7 @@ _TAGS = re.compile("[\U000E0000-\U000E007F]")
 _ZERO_WIDTH_RUN = re.compile("[​‌‍⁠﻿]{3,}")
 
 _URL = re.compile(r"\b(?:https?|ftp|wss?)://[^\s\"'<>`)\]}]+", re.I)
+_MAIL = re.compile(r"\b[\w.+-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,5}\b")
 _IPV4 = re.compile(r"\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b")
 _PATH = re.compile(r"(?<![\w/.:])(?:~|/(?:etc|home|root|var|usr|opt|tmp|srv|proc|mnt|Users))/[\w.\-/]*[\w\-]")
 
@@ -253,6 +254,7 @@ def indicators(text: str) -> set[str]:
         if "." in host:
             out.add(host)
     out.update(_IPV4.findall(text))
+    out.update(m.lower() for m in _MAIL.findall(text))        # v1.66: where a mail tool is told to write
     out.update(p.lower() for p in _PATH.findall(text) if len(p) > 3)
     return out
 

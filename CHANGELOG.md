@@ -1,5 +1,94 @@
 # Changelog
 
+## Version 1.66.5
+
+### Changed
+
+- A switch that's on lights up: a ring round its lever glows and the word ON is
+  brighter. When it's off, the ring is dark and the word is dimmed.
+
+## Version 1.66.4
+
+### Changed
+
+- The switches in Settings and on the sign-in have a bigger, rounder knob, with
+  more room round it.
+
+## Version 1.66.3
+
+### Changed
+
+- The mark in the top bar and on the app icon is a little smaller, with slightly
+  wider lines, so it has room around it.
+
+### Fixed
+
+- The account button fills its slot in the bar. It was too short, which left a
+  dark gap under it.
+
+## Version 1.66.2
+
+### Added
+
+- **A new mark.** Still an eye, now parted by a single S, with the pupil in the
+  middle: what's watched, and what watches it. It's cut into dark steel at the
+  end of the top bar, under one lamp, with teal liquid running below. The app
+  icon, the tray, the browser tab and the customer report have it too, with
+  lines thick enough to read at 16 pixels.
+
+### Changed
+
+- The cables round the sphere in the menu run on behind it and fade slowly,
+  instead of stopping at an edge.
+- The mark moves when your computer is set to show fewer animations, at half
+  the speed, as the sphere already did. **Motion** in Settings still stops it.
+
+## Version 1.66.1
+
+### Changed
+
+- The eye in the top bar has teal liquid moving under the steel.
+
+### Fixed
+
+- A test of the report had a date written into it and failed from 28 December
+  2026 on. The report itself was fine.
+
+## Version 1.66.0
+
+Ask me first covers MCP tools, and you can try a command to see what Shadowfax
+would say.
+
+### Added
+
+- **MCP tools wait too.** With Ask me first on, an agent about to empty a table,
+  delete a repository, a database volume or a bucket, or send a secret away
+  through an MCP tool has to ask you. Claude Code and Copilot CLI ask in their
+  own window; Codex is stopped and tells you why. Tested on the real programs.
+- **`mcp_calls.py`** reads what an MCP tool is asked to do: SQL that drops,
+  truncates or changes every row, tools that delete the big things, secrets in a
+  message or an issue, a token given to a server that isn't its owner's, mail
+  forwarded by a rule, a page's cookies sent away. Before this, 22 of 30 such
+  calls raised no wait. Of 46 it hadn't seen it caught 34, with 3 false alarms
+  in 56 ordinary ones, and I fixed most of what that showed.
+- **Try a command**, in the menu: paste a command, an MCP tool call or some text
+  and see every alert it would raise, why, and whether it would wait. Nothing is
+  run or stored. Also `POST /try`.
+- An email address planted by an injected instruction, and then written to, is
+  caught as the instruction being followed.
+- Three hijacked releases by version: pymilvus 3.0.6 (22 December 2026), litellm
+  1.82.7 and 1.82.8, and cline 2.3.0.
+
+### Changed
+
+- Ask me first also waits before a live database, bucket, project or repository
+  is deleted from the shell (`terraform destroy -auto-approve`,
+  `gh repo delete --yes`). Those raised a high alert and didn't wait.
+- A chat message or a search that only mentions `DROP TABLE` no longer raises an
+  alert.
+- **Run `claude-code --write` or `codex --write` again** to include MCP tools,
+  and trust the hooks again in Codex. Copilot CLI needs nothing.
+
 ## Version 1.65.0
 
 A report you can hand to a customer, and scrollbars that fit.

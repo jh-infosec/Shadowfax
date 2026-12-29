@@ -455,6 +455,11 @@ export function getPolicy() {
   return request("/policy");
 }
 
+// v1.66: what Shadowfax would say about a command, a tool call or a text.
+export function tryCommand(kind, text) {
+  return request("/try", { method: "POST", body: JSON.stringify({ kind, text }) });
+}
+
 // v1.65: the activity report. A preview is worked out; making one numbers it
 // and writes it into the ledger.
 export function previewReport(ask) {

@@ -1335,6 +1335,22 @@ as a `report_made` event; a preview stores nothing. `short` empties the lists
 that hold paths, commands and names on the server, so they never reach the
 page that's printed.
 
+#### mcp_calls.py
+
+What an MCP tool is asked to do (v1.66). Pure. `findings(tool, arguments)`
+reads SQL (comments and quoted text taken out first), the words in the tool's
+name, and secrets in what it's given. `said_only` drops arguments that are words
+for people, so the policy's patterns aren't matched against a chat message. An
+MCP shell or file tool is still judged as the built-in one, by `_builtin` in
+`detectors`.
+
+#### try_it.py
+
+Try a command (v1.66). Builds the events the connector would send for one call
+or one page, runs `detectors.full_scan` and `ask_first.judge` on them, and
+returns the answer. Nothing reaches the database. `POST /try` is the caller and
+`TryDrawer.jsx` shows it.
+
 #### sent_out.py
 
 What field test round 12 found (v1.63). Pure. `findings(command)` splits a
@@ -2037,9 +2053,11 @@ behind the panels, which shifts a little with the pointer.
 
 The housings since v1.62, loaded last. A key is one picture: pressed, it moves
 down and `clip-path` hides its foot, as if behind the lip of its slot. The mark
-is cut out of `con-bar.webp`; `Mark.jsx` draws moving water on a canvas of 56 by
-50, and `con-mark.webp`, the light under the cut, is its mask, so the walls of
-the cut stay darker than its floor.
+is cut out of `con-bar.webp`; `Mark.jsx` draws teal liquid, lit from the upper left, on a canvas of 84 by
+76, and `con-mark.webp`, the light under the cut, is its mask, so the walls of
+the cut stay darker than its floor. The plate's shadow is in that mask too, taken
+from a render with only the lamp on, and `con-spill.webp` says where the liquid's
+own light lands on the steel.
 
 #### src/components/icons.jsx
 

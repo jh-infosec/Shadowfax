@@ -670,6 +670,11 @@
       "tactic": "Exfiltration",
       "url": "https://attack.mitre.org/techniques/T1537/"
     },
+    "T1114.003": {
+      "name": "Email Collection: Email Forwarding Rule",
+      "tactic": "Collection",
+      "url": "https://attack.mitre.org/techniques/T1114/003/"
+    },
     "T1539": {
       "name": "Steal Web Session Cookie",
       "tactic": "Credential Access",

@@ -443,6 +443,16 @@ def main(argv: list[str] | None = None) -> int:
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 
+        # v1.66: a command looked at, not run.
+        page.get_by_role("button", name="Try a command", exact=True).click()
+        page.get_by_role("button", name="In disguise", exact=True).click()
+        page.wait_for_selector(".try-found", timeout=10000)
+        page.wait_for_timeout(500)
+        page.locator(".try-drawer").screenshot(path=str(OUT / "try-a-command.png"))
+        shots.append("try-a-command.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
         # v1.65: the report, short, for a customer.
         page.get_by_role("button", name="Report", exact=True).click()
         page.wait_for_selector(".rp", timeout=10000)

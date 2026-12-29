@@ -73,6 +73,7 @@ import report
 import subjects
 import throttle
 import totp
+import try_it
 import tickets
 import skill_scan
 import second_opinion
@@ -81,7 +82,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.65.0"
+VERSION = "1.66.5"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1234,6 +1235,24 @@ def set_ask_first(req: AskFirst, request: Request, identity: dict = Depends(requ
         section = policy.get("ask_first") if isinstance(policy.get("ask_first"), dict) else {}
         update_policy({**policy, "ask_first": {**section, "enabled": req.enabled}}, request, identity)
     return get_ask_first(identity)
+
+
+class TryRequest(BaseModel):
+    kind: str = Field(default="command", max_length=20)
+    text: str = Field(max_length=try_it.LIMIT * 2)
+
+
+@app.post("/try")
+def try_command(req: TryRequest, identity: dict = Depends(require_role("viewer"))):
+    """What Shadowfax would say about a command, a tool call or a text (v1.66).
+    Nothing is run or stored."""
+    with db.get_conn() as conn:
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+        index, rules = _intel_index(conn), db.active_suppressions(conn)
+    try:
+        return try_it.look(req.kind, req.text, policy, index, rules)
+    except try_it.Refused as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @app.get("/findings")

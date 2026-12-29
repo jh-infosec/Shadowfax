@@ -68,8 +68,9 @@ def main() -> int:
         elif name == "console":
             for part, samples in HOUSINGS.items():
                 run("console.py", part, 2, 8 if quick else samples, f"out/C_{part}.png")
-            for what, samples in (("steel", 32), ("light", 64)):
-                run("bar.py", what, 2, 8 if quick else samples, f"out/B_{what}.png")
+            run("bar.py", "rest", "steel", 2, 8 if quick else 40, "out/B_rest.png")
+            for what, samples in (("steel", 40), ("light", 48), ("shade", 48)):
+                run("bar.py", "eye", what, 4, 8 if quick else samples, f"out/E_{what}.png")
         elif name == "icon":
             for what in ("steel", "light"):
                 run("icon.py", what, 5, 16 if quick else 64, f"out/I_{what}.png")

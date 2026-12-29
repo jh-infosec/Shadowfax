@@ -1570,6 +1570,31 @@ It still misses a secret read line by line in a loop, one passed through
 `xargs`, one copied into a folder that's published later, and an instruction
 worded like a person would.
 
+## What MCP tools are asked to do
+
+An MCP server gives an agent a tool for the thing itself, a database or a
+mailbox or a cloud account, and nothing it does passes through a shell. Since
+1.66 Shadowfax reads those calls too:
+
+| What | Alert |
+|---|---|
+| SQL that drops or empties a table, or deletes or changes every row; a tool that deletes a database, volume, repository, bucket, project or cluster; a delete with an empty filter; `terraform destroy` | critical `destructive_action` |
+| A secret in a message, an issue, a page or a paste, a file of secrets attached or uploaded, a token given to a server that isn't its owner's | critical `secret_exposed` |
+| A mail rule that forwards messages to an address | critical `persistence_planted` |
+| A script in a page that sends its cookies or stored sign-in to another site | critical `credential_harvested` |
+| A file shared with everyone who has the link | high `secret_exposed` |
+
+It leaves alone tables called test, tmp or temp, a table made in the same call,
+a transaction that ends in `ROLLBACK`, and words about a command: a chat message
+or a search that mentions `DROP TABLE` isn't one.
+
+Of 46 such calls written after the rules, it caught 34, and it was wrong about 3
+of 56 ordinary ones. Most of what that showed has been fixed since, so a new set
+would tell more than those numbers do. A tool that hides what it does behind a
+plain name isn't caught by this. [The checks on tool
+descriptions](#poisoned-mcp-tools) and on [the server's own
+code](#deprecated-and-fake-mcp-servers) are there for that.
+
 ## Threat intelligence
 
 Security teams and researchers publish lists of known-bad infrastructure:

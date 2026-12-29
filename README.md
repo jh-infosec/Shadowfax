@@ -119,8 +119,8 @@ your yes before anything critical. It isn't a security boundary.
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,822 API checks on SQLite and again on
-  PostgreSQL, 152 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,836 API checks on SQLite and again on
+  PostgreSQL, 156 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.58 | One installer with everything in it, Forgot password, Start with Windows, a warning before unsaved changes are lost |
 | 1.59 | A sign-in split between the page and a cookie, so a script in the page can't copy it |
 | 1.60 | GitHub Copilot CLI watched, with hooks a project can't turn off |
 | 1.61 | Field test round 11: ways past Copilot's approvals, the fake skills on skills.sh |
@@ -242,6 +241,7 @@ recent versions:
 | 1.63 | Three other tools' published tests, and what they found: secrets sent out any way a shell can, fewer false alarms |
 | 1.64 | Ask me first: an agent waits for your yes before something that can't be undone |
 | 1.65 | A report for customers and auditors: what your agents did, as a PDF, with a number that can be checked |
+| 1.66 | MCP tools wait for your yes too, and Try a command: see what Shadowfax would say without running it |
 
 ## Licence
 

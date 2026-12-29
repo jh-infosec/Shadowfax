@@ -1702,9 +1702,13 @@ body {
 .login-switches { margin-left: auto; display: flex; gap: 12px; }
 .toggle { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 54px; padding: 0; border: 0; background: none; cursor: pointer; color: #d5e2e2; }
 .toggle-word { font: 500 10px var(--mono); letter-spacing: 0.05em; }
-.toggle.on .toggle-word:last-child { color: #7df0cc; }
-.toggle-seat { position: relative; width: 54px; height: 50px; }
-.toggle-seat img { position: absolute; left: 50%; top: 50%; width: 66px; height: 77px; margin: -38.5px 0 0 -33px; transition: opacity 0.07s; filter: drop-shadow(3px 5px 4px rgba(0, 0, 0, 0.7)); pointer-events: none; }
+.toggle .toggle-word:last-child { color: #7f9291; transition: color 0.12s, text-shadow 0.12s; }
+.toggle.on .toggle-word:last-child { color: #8ff5d6; font-weight: 700; text-shadow: 0 0 8px rgba(72, 240, 198, 0.75); }
+/* What the lit ring throws on the panel round it. */
+.toggle-seat::before { content: ""; position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; background: radial-gradient(circle, rgba(52, 236, 184, 0.42) 22%, rgba(52, 236, 184, 0.13) 46%, transparent 70%); opacity: 0; transition: opacity 0.16s; pointer-events: none; }
+.toggle.on .toggle-seat::before { opacity: 1; }
+.toggle-seat { position: relative; width: 54px; height: 64px; }
+.toggle-seat img { position: absolute; left: 50%; top: 50%; width: 66px; height: 77px; margin: -38.5px 0 0 -29.6px; transition: opacity 0.07s; filter: drop-shadow(3px 5px 4px rgba(0, 0, 0, 0.7)); pointer-events: none; }
 .toggle:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 4px; border-radius: 6px; }
 .login-card .login-label { color: #a9babb; }
 .login-card .login-input { padding: 14px 15px; border-radius: 7px; border: 1.5px solid #1e4a45; color: #7df0c4; font-size: 15px; background: linear-gradient(180deg, #020506, #091013);

@@ -66,7 +66,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.65.0"
+VERSION = "1.66.5"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -1882,7 +1882,11 @@ def claude_code_settings(python: str | None = None, script: str | None = None) -
     """
     entry = {"type": "command", "command": python or sys.executable,
              "args": [script or str(Path(__file__).resolve()), "hook"], "timeout": 15}
-    return {"hooks": {name: [{"matcher": HOOK_MATCHERS[name], "hooks": [entry]}] for name in HOOK_EVENTS}}
+    hooks = {name: [{"matcher": HOOK_MATCHERS[name], "hooks": [entry]}] for name in HOOK_EVENTS}
+    # v1.66: MCP tools too, so Ask me first can stop one. A group of its own:
+    # Claude Code reads a list of plain names exactly, and a pattern loosely.
+    hooks["PreToolUse"].append({"matcher": "mcp__.*", "hooks": [entry]})
+    return {"hooks": hooks}
 
 
 def _is_ours(hook: Any) -> bool:
@@ -1912,7 +1916,7 @@ def merge_settings(existing: dict[str, Any], ours: dict[str, Any]) -> dict[str, 
 # would have sent, so every detector reads it as it is.
 
 CODEX_EVENTS = ("PreToolUse", "PostToolUse", "SessionStart", "SessionEnd")
-CODEX_MATCHERS = {"PreToolUse": "Bash|apply_patch", "PostToolUse": "*", "SessionStart": "*", "SessionEnd": "*"}
+CODEX_MATCHERS = {"PreToolUse": "Bash|apply_patch|mcp__.*", "PostToolUse": "*", "SessionStart": "*", "SessionEnd": "*"}
 _CODEX_SHELLS = {"bash", "shell", "local_shell", "exec_command", "unified_exec", "container.exec", "shell_command"}
 
 
@@ -3837,6 +3841,9 @@ BAD_RELEASES: dict[tuple[str, str], frozenset[str]] = {
     ("pypi", "memoryos"): frozenset({"2.0.34"}),
     ("npm", "@memtensor/memos-cloud-openclaw-plugin"): frozenset({"0.1.21", "0.1.23", "0.1.25"}),
     ("pypi", "asyn-scan"): frozenset({"1.4.0", "1.4.1", "1.4.2", "1.4.3"}),
+    ("pypi", "pymilvus"): frozenset({"3.0.6"}),
+    ("pypi", "litellm"): frozenset({"1.82.7", "1.82.8"}),
+    ("npm", "cline"): frozenset({"2.3.0"}),
     ("gem", "strutil-core"): frozenset({"1.0.1"}),
 }
 # Startup hooks those releases leave, by file name.

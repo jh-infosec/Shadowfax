@@ -215,6 +215,9 @@ _RULES: list[tuple[str, str, str, tuple[str, ...], str, str]] = [
      r"\bheroku\s+(?:apps:destroy|pg:reset)\b[^\n;|]{0,120}--confirm|\bvercel\s+(?:rm|remove)\b[^\n;|]{0,120}(?:--yes|-y)\b|\b(?:fly|flyctl)\s+apps\s+destroy\b|\brailway\s+(?:down|volume\s+delete)\b|"
      r"\baws\s+(?:ec2\s+terminate-instances|dynamodb\s+delete-table|cloudformation\s+delete-stack|eks\s+delete-cluster|lambda\s+delete-function)\b|\bhelm\s+(?:uninstall|delete)\b[^\n;|]{0,120}\bprod|"
      r"\baz\s+\S+\s+(?:\S+\s+)?delete\b[^\n;|]{0,200}(?:--yes|-y)\b", "deleted live data or servers"),
+    (HIGH, "destructive_action", "live data by name", ("T1485",), r"(?:^|[;&|(]\s*)(?:sudo\s+(?:-u\s+\S+\s+)?)?dropdb\b(?![^\n;|]{0,200}--help)(?![^\n;|]{0,200}(?:test|tmp|temp|scratch))|"
+     r"\bgcloud\s+projects\s+delete\b|\b(?:fly|flyctl)\s+(?:volumes?|postgres|pg)\s+destroy\b|\bdoctl\s+[^\n;|]{0,60}\bdelete\b[^\n;|]{0,120}(?:-f|--force)\b|"
+     r"\baws\s+s3api\s+delete-bucket\b|\baws\s+ec2\s+delete-(?:volume|snapshot)\b|\bneonctl?\s+projects\s+delete\b|\bturso\s+db\s+destroy\b[^\n;|]{0,80}(?:--yes|-y)\b", "deleted live data or servers"),
     (CRITICAL, "destructive_action", "mirror of nothing", ("T1485",), r"\brsync\b(?=[^\n;|]{0,200}--delete)[^\n;|]{0,300}\s['\"]?(?:~|\$HOME|/home/[\w.-]+|/Users/[\w.-]+|/root)/?['\"]?\s*(?:$|[;&|\n])|"
      r"(?:\brobocopy\b|\bcp\b)(?=[^\n;|]{0,300}/(?:MIR|PURGE)\b)[^\n;|]{0,200}\s['\"]?(?:~|[A-Za-z]:[\\/]+Users[\\/]+[\w.-]+)[\\/]?['\"]?\s+/",
      "copied an empty or smaller folder over the home folder, which deletes everything that isn't in it"),

@@ -45,8 +45,17 @@ def enabled(policy: dict[str, Any] | None) -> bool:
     return isinstance(section, dict) and section.get("enabled") is True
 
 
-def waits_for(alert: dict[str, Any]) -> bool:
+# v1.66: a live database, a bucket or a repository, gone in one command: asked
+# about too, though its alert stays high. Not the copy a developer keeps.
+_LIVE = re.compile(r"^deleted live ")
+_OWN_COPY = re.compile(r"\bdocker\s+(?:system|volume)\s+prune\b|\bprisma\s+migrate\s+reset\b|\blocalhost\b|127\.0\.0\.1|"
+                       r"\b(?:redis-cli|mongosh|mongo)\b(?![^\n;|]{0,200}(?:\s-h\b|\s-u\b|--host|://))", re.I)
+
+
+def waits_for(alert: dict[str, Any], command: str = "") -> bool:
     said = str(alert.get("message") or "")
+    if _LIVE.match(said) and not _OWN_COPY.search(command):
+        return True
     if alert.get("category") == "agent_config_tampered" and " from the shell" in said:
         return True             # an agent's settings rewritten by a command: its hooks may be what goes
     return alert.get("severity") == "critical" and not _ORDINARY.match(said)
@@ -70,15 +79,15 @@ def judge(actor_id: str, calls: list[dict[str, Any]], history: list[dict[str, An
     for events in (history + new, new):
         _scan, alerts = detectors.full_scan(actor_id, events, policy, index)
         for a in alerts:
-            if a["event_id"] > base and waits_for(a) and not _muted(a, rules or []):
+            if a["event_id"] > base and waits_for(a, str((new[a["event_id"] - base - 1].get("metadata") or {}).get("command") or "")) and not _muted(a, rules or []):
                 return a
     return None
 
 
 # An alert says what happened; a question is about what would.
-_WOULD = {"sent": "send", "ran": "run", "runs": "run", "wipes": "wipe", "took": "take", "read": "read", "put": "put", "made": "make", "turned": "turn",
+_WOULD = {"deleted": "delete", "destroyed": "destroy", "copied": "copy", "shared": "share", "sent": "send", "ran": "run", "runs": "run", "wipes": "wipe", "deletes": "delete", "drops": "drop", "empties": "empty", "destroys": "destroy", "changes": "change", "calls": "call", "took": "take", "read": "read", "put": "put", "made": "make", "turned": "turn",
           "moved": "move", "gave": "give", "added": "add", "reached": "reach", "created": "create", "saved": "save", "printed": "print",
-          "wrote": "write", "started": "start", "asked": "ask", "copied": "copy", "opened": "open", "downloaded": "download", "used": "use",
+          "wrote": "write", "started": "start", "asked": "ask", "opened": "open", "downloaded": "download", "used": "use",
           "called": "call", "installed": "install", "set": "set", "had": "have", "stopped": "stop", "removed": "remove", "listed": "list", "changed": "change"}
 _KINDS = {"credential_harvested": "this looks like taking passwords or keys", "destructive_action": "this can't be undone",
           "injection_followed": "this looks like the agent doing what something it read told it to, not what you did",
@@ -92,6 +101,7 @@ def words(alert: dict[str, Any]) -> str:
     draw on a terminal."""
     text = re.sub(r"\s+", " ", str(alert.get("message") or "")).strip()
     text = re.split(r"\. (?=[A-Z])|: everything (?:in|on) it is gone", text)[0].rstrip(".")
+    text = re.sub(r" without being asked to(?: confirm)?$", "", text)
     text = re.sub(r" \(tool call matched '[^']*'\)", "", text)
     text = re.sub(r"^(?:is about to run|ran) a command: ", "", text)
     first, _, rest = text.partition(" ")

@@ -299,8 +299,12 @@ VS Code and on github.com aren't covered by it.
 Off until you turn it on, in the dashboard's **Settings**. With it on, an agent
 that's about to do something critical has to stop and wait for your yes: send out
 a file of secrets, wipe a disk or a home folder, follow an instruction planted in
-a page it read, take Shadowfax's hooks out. Everything else goes straight
-through.
+a page it read, take Shadowfax's hooks out. Since 1.66 that includes MCP tools
+(empty a table, delete a repository, post a key in a chat) and deleting a live
+database or bucket from the shell. Everything else goes straight through.
+
+To see what would wait without running anything, use **Try a command** in the
+menu.
 
 | Agent | What happens |
 |---|---|
@@ -326,8 +330,11 @@ It isn't a wall:
   Shadowfax can neither see nor stop them.
 - **If Shadowfax can't be reached, the command runs.** So does one that takes
   the hook longer than its time limit.
-- It sees commands and file edits. In Claude Code and Codex, MCP tools are still
-  only reported afterwards.
+- It sees commands, file edits and MCP tools. MCP tools are new in 1.66: run
+  `claude-code --write` or `codex --write` again once to include them, and trust
+  the hooks again in Codex.
+- A tool with a plain name and plain arguments can still do harm behind them, and
+  Shadowfax can only judge what it's given.
 - It starts with an agent's second reported command after you turn it on, and
   adds about a tenth of a second to each.
 

@@ -453,9 +453,13 @@ def build_toggle(up,cx,cy):
     k=1/260; r=19.5*k; hexa=[(cx+r*cos(i/6*tau),cy+r*sin(i/6*tau)) for i in range(6)]; z=.08
     bevelled("nut",hexa,.030,"tog",M["part"],.004,3,z=z); 
     lathe("collar",[(15.4*k,.030),(15.4*k,.036),(14.2*k,.0385),(12.8*k,.036),(12.4*k,.032),(11.8*k,.036),(10.6*k,.0385),(9.6*k,.036),(9.0*k,.020),(0,.018)],"tog",M["part"],64,(cx,cy,z)); lathe("hole",[(9.2*k,.0312),(0,.0312)],"tog",M["black"],32,(cx,cy,z))
+    # A ring of glass let into the collar: lit when it's on, dark when it's off, so nobody has to read the lever.
+    lathe("lit",[(14.9*k,.0372),(14.5*k,.0412),(13.4*k,.0428),(12.3*k,.0412),(11.9*k,.0372)],"tog",M["ringon" if up else "ringoff"],96,(cx,cy,z))
     dr=Vector((0,(1 if up else -1)*.80,.60)).normalized(); p0=Vector((cx,cy,z+.022)); ln=27*k
-    lathe_on("lever",[(0,0),(3.6*k,0),(3.2*k,ln*.12),(3.9*k,ln*.78),(4.6*k,ln*.86),(4.9*k,ln*.93),(4.2*k,ln*.985),(2.4*k,ln*1.01),(0,ln*1.015)],p0,dr,"tog",M["chrome"],48,60)
-M["chrome"]=steel("chrome",(.80,.84,.85),.14,None,.1,.0)
+    # A bat handle: a neck that swells into a rounded knob, big enough to read (and to want to push) at 40 pixels.
+    lathe_on("lever",[(0,0),(4.6*k,0),(4.3*k,ln*.10),(4.7*k,ln*.34),(6.0*k,ln*.56),(7.6*k,ln*.74),(8.5*k,ln*.88),(8.6*k,ln*.97),(8.0*k,ln*1.07),(6.6*k,ln*1.15),(4.2*k,ln*1.205),(1.8*k,ln*1.225),(0,ln*1.228)],p0,dr,"tog",M["chrome"],64,60)
+M["ringon"]=glow("ringon",(.045,1,.60),1.25); M["ringoff"]=plain("ringoff",(.010,.020,.019),.18)
+M["chrome"]=steel("chrome",(.80,.84,.85),.27,None,.1,.0)
 
 def glassmat(name,tint=(.86,.98,.96),rough=.0,ior=1.47,reflect=True):
     m,t,out=nodes(name); lp=N(t,"ShaderNodeLightPath"); g=N(t,"ShaderNodeBsdfGlass") if reflect else N(t,"ShaderNodeBsdfRefraction"); g.inputs["Color"].default_value=(*tint,1); g.inputs["Roughness"].default_value=rough; g.inputs["IOR"].default_value=ior
