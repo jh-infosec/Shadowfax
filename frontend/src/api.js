@@ -479,6 +479,18 @@ export function getAskFirst() {
   return request("/ask-first");
 }
 
+export function getUndo() {
+  return request("/undo");
+}
+
+export function setUndo(enabled) {
+  return request("/undo", { method: "PUT", body: JSON.stringify({ enabled }) });
+}
+
+export function putBack(id, paths = null) {
+  return request(`/undo/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify({ paths }) });
+}
+
 export function setAskFirst(enabled) {
   return request("/ask-first", { method: "PUT", body: JSON.stringify({ enabled }) });
 }

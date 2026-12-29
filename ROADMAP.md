@@ -626,5 +626,11 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
 - [x] A report for customers and auditors (`v1.65.0`): what the agents did, as a
   PDF, numbered in the ledger.
 - [x] MCP tools in Ask me first, and Try a command (`v1.66.0`).
+- [x] Undo (`v1.67.0`): files an agent deleted or changed, put back with a click;
+  and December 2026's fake Anthropic packages and MCP tools with holes.
+- [ ] Session replay: step through what an agent did, with the alerts on it, and
+  what it cost.
+- [ ] Cursor watched through its hooks, and the OWASP list of agent risks on
+  alerts and in the report.
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

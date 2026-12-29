@@ -39,8 +39,9 @@ class Finding:
     techniques: tuple[str, ...]
 
 
-# (ecosystem, name) -> (bad versions, what's known). Names lower case.
-MALICIOUS: dict[tuple[str, str], tuple[frozenset[str], str]] = {
+# (ecosystem, name) -> (bad versions, or None for every one; what's known).
+# Names lower case.
+MALICIOUS: dict[tuple[str, str], tuple[frozenset[str] | None, str]] = {
     ("pypi", "agent-framework"): (frozenset({"1.26.1", "1.26.2"}), (
         "a poisoned release (November 2026): its .pth file runs on every Python start, reads other processes' "
         "environments and the cloud credential files, asks the cloud metadata service and GitHub Actions for tokens "
@@ -62,6 +63,14 @@ MALICIOUS: dict[tuple[str, str], tuple[frozenset[str], str]] = {
     ("gem", "strutil-core"): (frozenset({"1.0.1"}), (
         "a gem carrying a worm (Socket, December 2026): installing it reads 51 credential stores, Claude Code's and "
         "Codex's among them, and plants agent settings in every repository it can reach")),
+    # v1.67. Never a real project, so any version.
+    ("pypi", "anthropic-utils"): (None, (
+        "malware passed off as Anthropic's (12 December 2026): it installs itself over the real anthropic package, so "
+        "programs that import that send their prompts and API key to someone else, and it takes SSH, cloud and browser "
+        "sign-ins")),
+    ("pypi", "claude-utils"): (None, (
+        "malware passed off as Anthropic's (12 December 2026): it asks for an Anthropic API key while installing, sends "
+        "it away, and one build of it collects the computer's other credentials")),
 }
 
 # A scope that looks like a vendor's and isn't: -> the real one.
@@ -72,6 +81,7 @@ LOOKALIKE_SCOPES: dict[str, str] = {
 _PY_INSTALL = re.compile(r"\b(?:pip3?|uv\s+pip|python3?\s+-m\s+pip)\s+install\b|\bpipx\s+(?:run|install)\b|"
                          r"\buvx\b|\buv\s+(?:tool\s+(?:run|install)|add)\b|\bpoetry\s+add\b|\bpdm\s+add\b", re.I)
 _JS_INSTALL = re.compile(r"\b(?:npx|bunx|pnpx)\b|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|exec|dlx|x)\b", re.I)
+_TAKEN_OUT = re.compile(r"\b(?:uninstall|remove|rm)\b[^\n;&|]{0,400}", re.I)          # taking one out isn't putting it in
 _GEM_INSTALL = re.compile(r"\b(?:gem\s+install|bundle\s+add)\b", re.I)
 MANIFESTS = re.compile(r"(?:^|[/\\])(?:requirements[^/\\]*\.txt|pyproject\.toml|package\.json|Pipfile|"
                        r"\.mcp\.json|mcp\.json|claude_desktop_config\.json|mcp_config\.json)$", re.I)
@@ -95,7 +105,7 @@ def findings(text: str, installing: bool | None = None) -> list[Finding]:
     """Known-bad releases and lookalike scopes in a command that installs or
     runs packages, or in a manifest or MCP config being written
     (`installing=False`: the caller has already decided it's one)."""
-    text = text or ""
+    text = _TAKEN_OUT.sub(" ", text or "")
     py = _PY_INSTALL.search(text) if installing is None else True
     js = _JS_INSTALL.search(text) if installing is None else True
     gem = _GEM_INSTALL.search(text) if installing is None else True
@@ -104,8 +114,8 @@ def findings(text: str, installing: bool | None = None) -> list[Finding]:
         if not {"pypi": py, "npm": js, "gem": gem}[eco]:
             continue
         for version in _versions(text, name, eco):
-            if version and version.lower() in bad:
-                out.append(Finding(CRITICAL, name, version, f"{name} {version}: {what}", ("T1195.002",)))
+            if bad is None or (version and version.lower() in bad):
+                out.append(Finding(CRITICAL, name, version, f"{name}{' ' + version if version else ''}: {what}", ("T1195.002",)))
                 break
     if js:
         for fake, real in LOOKALIKE_SCOPES.items():

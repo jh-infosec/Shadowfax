@@ -70,6 +70,7 @@ import permissions
 import profile_draft
 import ratelimit
 import report
+import shadowfax_agent
 import subjects
 import throttle
 import totp
@@ -82,7 +83,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.66.6"
+VERSION = "1.67.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -138,6 +139,8 @@ RESERVED_EVENT_TYPES = {
     ask_first.EVENT_TYPE: "POST /check",
     # v1.65: a report somebody saved, with its number and figures.
     report.EVENT_TYPE: "POST /report",
+    # v1.67: somebody put back what an agent deleted.
+    "files_put_back": "POST /undo/{entry_id}",
     "forward_failed": "nothing -- Shadowfax records these itself",
     # v0.35: case notes and triage changes, written by the notes endpoints.
     cases.NOTE: "POST /alerts/{alert_id}/notes or POST /incidents/{incident_id}/notes",
@@ -1235,6 +1238,72 @@ def set_ask_first(req: AskFirst, request: Request, identity: dict = Depends(requ
         section = policy.get("ask_first") if isinstance(policy.get("ask_first"), dict) else {}
         update_policy({**policy, "ask_first": {**section, "enabled": req.enabled}}, request, identity)
     return get_ask_first(identity)
+
+
+# v1.67: Undo. The copies are on the computer the agent runs on and never sent
+# anywhere, so this only works for someone sitting at that computer, with
+# Shadowfax running there as them (the desktop app, or the Windows start file).
+# Anywhere else the answer says what to run instead.
+UNDO_DONE = "files_put_back"
+
+
+def _same_computer(request: Request) -> bool:
+    host = request.client.host if request.client else ""
+    # A proxy on this computer passes on callers from others, and says so.
+    passed_on = any(h in request.headers for h in ("x-forwarded-for", "forwarded", "x-real-ip", "x-forwarded-host"))
+    return host in ("127.0.0.1", "::1") and not passed_on
+
+
+class UndoRequest(BaseModel):
+    paths: list[str] | None = Field(default=None, max_length=shadowfax_agent.UNDO_FILES)
+
+
+class UndoSwitch(BaseModel):
+    enabled: bool
+
+
+def _undo_view(entry: dict) -> dict:
+    files = [{"path": f["path"], "size": f.get("size"), "now": f["now"], "kept": f["kept"]} for f in entry["files"] if f["now"] != "same"]
+    files.sort(key=lambda f: f["now"] != "gone")
+    return {**{k: entry.get(k) for k in ("id", "when", "agent", "tool", "command", "why", "missed", "cut", "cwd")},
+            "gone": sum(f["now"] == "gone" for f in files), "changed": sum(f["now"] == "changed" for f in files), "files": files[:200], "more": max(0, len(files) - 200)}
+
+
+@app.get("/undo")
+def list_undo(request: Request, identity: dict = Depends(require_role("analyst"))):
+    if not _same_computer(request):
+        return {"here": False, "enabled": None, "entries": []}
+    return {"here": True, "enabled": shadowfax_agent.undo_on(), "days": shadowfax_agent.UNDO_DAYS,
+            "entries": [_undo_view(e) for e in shadowfax_agent.undo_entries(limit=60)]}
+
+
+@app.put("/undo")
+def switch_undo(req: UndoSwitch, request: Request, identity: dict = Depends(require_role("analyst"))):
+    if not _same_computer(request):
+        raise HTTPException(403, "the copies are on another computer: run `python shadowfax_agent.py undo --off` there")
+    shadowfax_agent.set_undo(req.enabled)
+    return list_undo(request, identity)
+
+
+@app.post("/undo/{entry_id}")
+def undo_one(entry_id: str, req: UndoRequest, request: Request, identity: dict = Depends(require_role("analyst"))):
+    """Puts back what an agent deleted or overwrote. What's there now is kept
+    first. The ledger gets how many files and who did it, not their names."""
+    if not _same_computer(request):
+        raise HTTPException(403, "the copies are on another computer: run `python shadowfax_agent.py undo` there")
+    try:
+        done = shadowfax_agent.put_back(entry_id, req.paths)
+    except KeyError:
+        raise HTTPException(404, "that copy is no longer kept") from None
+    if done["restored"]:
+        with db.get_conn() as conn:
+            db.insert_event(conn, {
+                "timestamp": _naive_utc_now().isoformat(), "actor_id": cases.CASE_ACTOR_ID, "actor_type": cases.CASE_ACTOR_TYPE, "task": "undo",
+                "event_type": UNDO_DONE, "target": f"undo:{entry_id}",
+                "metadata": {"by": identity["username"], "files": len(done["restored"]), "not_done": len(done["failed"])}})
+            conn.commit()
+        bus.publish({"type": "change", "reason": "undo"})
+    return done
 
 
 class TryRequest(BaseModel):

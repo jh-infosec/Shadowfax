@@ -169,6 +169,27 @@ VULNERABLE: dict[str, list[tuple[tuple[int, ...], tuple[int, ...], str, str]]] =
             "it as exploited. Use 0.23.1 or later")),
     ],
 }
+# v1.67: holes that don't hang on the transport. package -> (first bad, first
+# fixed or None, severity, what it must be set to for the hole to matter,
+# what). Checked against two sources each, December 2026.
+HOLES: dict[str, tuple[tuple[int, ...], tuple[int, ...] | None, str, str | None, str]] = {
+    "mcp-server-git": ((0, 0, 0), (2026, 12, 5), HIGH, None, (
+        "opening a repository somebody else made can run a program on this computer, through that repository's own git "
+        "config (GHSA-j4hr-p3xr-v32q and others, December 2026). Use 2026.12.5 or later")),
+    "gemini-mcp-tool": ((0, 0, 0), None, HIGH, None, (
+        "CVE-2026-142216: whoever steers the agent can put --yolo in its model argument, and Gemini CLI then approves "
+        "everything by itself. There was no fixed release in December 2026")),
+    "okta-mcp-server": ((0, 0, 0), (1, 1, 9), MEDIUM, None, (
+        "CVE-2026-135413: text an outsider puts in the sign-in log reaches the agent as if it were an instruction. "
+        "Use 1.1.9 or later")),
+    "@circleci/mcp-server-circleci": ((0, 16, 1), (0, 19, 2), CRITICAL,
+                                      r"REQUIRE_REQUEST_TOKEN[\"']?\s*[:=]\s*[\"']?(?:false|0|no)\b", (
+        "CVE-2026-95858: with REQUIRE_REQUEST_TOKEN off, anyone who reaches the port uses the organisation's CircleCI "
+        "token. Use 0.19.2 or later, and leave that setting on")),
+    "docker/mcp-gateway": ((0, 25, 0), (0, 43, 1), HIGH, None, (
+        "CVE-2026-76092: in container mode it never checks the token, so anyone who reaches the port can use every tool "
+        "behind it. Use 0.43.1 or later")),
+}
 # Servers that listen on every address unless told otherwise, once they use
 # a network transport.
 _ALL_ADDRESSES = {"mcp-atlassian": 8000}
@@ -202,6 +223,18 @@ def vulnerable_in(text: str) -> list[tuple[str, str, str, str]]:
                 if fallback else [])
             out.append((package, m.group(1), "critical" if on else "medium",
                         f"{package} {m.group(1)}: {hole[3]}." + "".join(f" {n}." for n in notes)))
+            break
+    for package, (first, fixed, sev, only_if, what) in HOLES.items():
+        if only_if and not re.search(only_if, text, re.I):
+            continue
+        for m in re.finditer(r"(?<![\w@/-])(?:docker\.io/)?" + re.escape(package) + r"(?:(?:==|@|:)v?(\d+(?:\.\d+){1,2})\b|(?![\w/.-]))", text, re.I):
+            # Without a version it's the newest, which only matters where nothing is fixed.
+            if m.group(1) is None and fixed is not None:
+                continue
+            v = _ver(m.group(1) or "0")
+            if m.group(1) and (v < first or (fixed is not None and v >= fixed)):
+                continue
+            out.append((package, m.group(1) or "", sev, f"{package}{' ' + m.group(1) if m.group(1) else ''}: {what}."))
             break
     return out
 

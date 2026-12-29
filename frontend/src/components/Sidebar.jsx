@@ -39,7 +39,7 @@ function NavItem({ icon, label, hint, onClick, active, count, primary, className
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings, onOpenReport, onOpenTry }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings, onOpenReport, onOpenTry, onOpenUndo }) {
   const pulse = useAlertPulse(alertCounts);
   const machine = useRef(null);
   const [motion] = usePref("motion");
@@ -55,6 +55,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         <NavItem icon="inventory" active={view === "inventory"} hint="The AI agents and apps on each computer" label="AI inventory" className="inventory-btn" onClick={onOpenInventory} />
         <NavItem icon="intel" active={view === "intel"} hint="Lists of known-bad addresses to check against" label="Threat intel" onClick={onOpenIntel} />
         <NavItem icon="try" active={view === "try"} hint="What Shadowfax would say about a command, without running it" label="Try a command" onClick={onOpenTry} />
+        {canEditPolicy && <NavItem icon="undo" active={view === "undo"} hint="Put back files an agent deleted or changed" label="Undo" onClick={onOpenUndo} />}
       </div>
       <div className="nav-section">
         <div className="nav-heading">Manage</div>

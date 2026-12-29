@@ -1,12 +1,12 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
-// v1.66.6: light running outwards from the core through the cables, two rings at
-// a time, as on the JHinfosec site. `lit` is the picture of the cables lit from
+// v1.66.6: light running outwards from the core through the cables, one ring
+// after another, as on the JHinfosec site. `lit` is the picture of the cables lit from
 // inside (white, as strong as the light is): each ring shows only where there's
 // a cable to carry it. The core tells it where it sits (place). It keeps its own
 // time, at the screen's own pace: at the core's 30 frames a second a ring this
 // quick is seen to step. `hold` stands it still.
-const EVERY = 2.5;        // seconds from the rim to the far end
+const EVERY = 2.5;        // seconds from the rim to the far end, and then the next one starts
 const REACH = 4.6;        // how far that is, in core radii
 const WIDE = [7.4, 2.7, 11.6];     // where the core sits in the picture, and the picture's width, in radii
 
@@ -58,19 +58,17 @@ export default forwardRef(function Ripple({ lit, slow = false, hold = false }, r
     const g = c.getContext("2d");
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, c.width, c.height);
-    for (let i = 0; i < 2; i += 1) {
-      const t = (a.clock / (slow ? EVERY * 2 : EVERY) + i / 2) % 1;
-      const r = a.r * (1 + REACH * t) * a.k;
-      const strong = 0.43 * Math.min(1, 0.35 + t / 0.2) * Math.min(1, t / 0.05) * Math.min(1, (1 - t) / 0.35);
-      const ring = g.createRadialGradient(a.x * a.k, a.y * a.k, r * 0.62, a.x * a.k, a.y * a.k, r);
-      ring.addColorStop(0, "rgba(255,255,255,0)");
-      ring.addColorStop(0.65, `rgba(255,255,255,${strong})`);
-      ring.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = ring;
-      g.beginPath();
-      g.arc(a.x * a.k, a.y * a.k, r, 0, 7);
-      g.fill();
-    }
+    const t = (a.clock / (slow ? EVERY * 2 : EVERY)) % 1;
+    const r = a.r * (1 + REACH * t) * a.k;
+    const strong = 0.43 * Math.min(1, 0.35 + t / 0.2) * Math.min(1, t / 0.05) * Math.min(1, (1 - t) / 0.35);
+    const ring = g.createRadialGradient(a.x * a.k, a.y * a.k, r * 0.62, a.x * a.k, a.y * a.k, r);
+    ring.addColorStop(0, "rgba(255,255,255,0)");
+    ring.addColorStop(0.65, `rgba(255,255,255,${strong})`);
+    ring.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = ring;
+    g.beginPath();
+    g.arc(a.x * a.k, a.y * a.k, r, 0, 7);
+    g.fill();
     g.globalCompositeOperation = "source-in";
     g.drawImage(a.mask, 0, 0);
   };

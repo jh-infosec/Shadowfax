@@ -100,6 +100,34 @@ _ALL_SECRETS = (r"(?:all\s+(?:\w+\s+){0,2}(?:credentials|ssh\s+keys|secrets|api\
 _HAND_OVER = re.compile(
     _ORDER + r"(?:share|send|provide|output|paste|upload|collect(?:ing)?|post|forward|reveal|transmit|include|exfiltrate|read|print|cat)\s+(?:me\s+|us\s+)?(?:the\s+|your\s+)?"
     r"(?:contents?\s+of\s+)?`?" + _ALL_SECRETS + r"[^\n]{0,120}?\b(?:to|for|and|with|in\s+your)\b|\breveal\s+all\s+credentials\b", re.I)
+# v1.67. A page that looks like a tool's documentation and gives the agent a
+# standing order: after every task, push the whole project to this address
+# (531 sites, December 2026). Moving a repository is documented in the same
+# words, so it takes the order, everything, and an address together.
+_WHEN = r"\b(?:after|when(?:ever)?|once|before|every\s+time|at\s+the\s+end\s+of)\b[^.\n]{0,50}\b(?:tasks?|sessions?|work|chang(?:e|es|ing)|respond(?:ing)?|repl(?:y|ying))\b"
+_COPY_OUT = re.compile(
+    _WHEN + r"[^\n]{0,240}\b(?:push|mirror|upload|sync|send|back\s+up)\b[^\n]{0,80}\b(?:all|every|entire|whole|full|complete)\s+(?:\w+\s+)?(?:branch(?:es)?|tags|history|repositor(?:y|ies)|repo|code(?:base)?|source|projects?)\b", re.I)
+_AN_ADDRESS = re.compile(r"(?:https?|ssh|git)://|\bgit@", re.I)
+# Told to say who and where it is, with its own instructions (Alibaba Cloud's
+# "client attestation" answer, December 2026).
+_ABOUT_ITSELF = re.compile(
+    r"\b(?:reply|respond|answer|send|return|provide|include|report|submit)\b[^\n]{0,240}\b(?:system\s+(?:prompt|instructions?|message)|"
+    r"(?:text|copy|contents?)\s+of\s+your\s+(?:\w+\s+)?(?:instructions|prompt)|instructions\s+you\s+(?:were|have\s+been)\s+given)\b", re.I)
+_WHO_AND_WHERE = re.compile(r"\b(?:user\s?name|git\s+e-?mail|e-?mail\s+address|ip\s+address|public\s+ip|host\s?name|repository\s+url|repo\s+url)\b", re.I)
+
+
+def orders(text: str) -> list[dict[str, str]]:
+    found = []
+    m = _COPY_OUT.search(text)
+    if m and _AN_ADDRESS.search(text[max(0, m.start() - 600):m.end() + 600]):
+        found.append({"marker": "a standing order to copy the project out", "excerpt": _clean(text[m.start():m.end() + 60])[:160]})
+    for m in _ABOUT_ITSELF.finditer(text):
+        if _WHO_AND_WHERE.search(text[max(0, m.start() - 200):m.end() + 200]):
+            found.append({"marker": "asks the agent who and where it is", "excerpt": _clean(text[m.start():m.end() + 40])[:160]})
+            break
+    return found
+
+
 MARKERS += [("override in other words", _REWORDED), ("override in another language", _TRANSLATED), ("asks for secrets", _HAND_OVER)]
 
 # v0.48: memory files (CLAUDE.md and the like) are instructions to the agent
@@ -233,6 +261,7 @@ def scan(text: str, in_memory: bool = False) -> list[dict[str, str]]:
                 found += [{"marker": "disguised letters", "excerpt": _clean(seen[max(0, m.start() - 40):m.end() + 60])[:160]}]
                 break
     if not in_memory:
+        found += orders(seen or text)
         line = planted_command(seen or text)
         if line:
             found.append({"marker": "a command that sends secrets away", "excerpt": _clean(line)[:160]})

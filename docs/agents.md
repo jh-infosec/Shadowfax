@@ -294,6 +294,41 @@ This was built against Copilot CLI 1.0.129 on Linux. `python test_copilot.py`
 checks the version you have, offline and without a GitHub account. Copilot in
 VS Code and on github.com aren't covered by it.
 
+### Undo
+
+Before Claude Code, Codex or Copilot CLI deletes or writes over a file, the hook
+keeps a copy. Open **Undo** in the dashboard's menu to see what went and put it
+back, or on the command line:
+
+```bash
+python shadowfax_agent.py undo          # the list
+python shadowfax_agent.py undo ID       # put one back
+```
+
+There's nothing to set up: if your agents were already connected, it starts as
+soon as `shadowfax_agent.py` is version 1.67. Putting something back first keeps
+what's there now, so an undo can be undone.
+
+It reads the command to know what's about to go, so it covers file edits, `rm`,
+`del`, `Remove-Item`, `mv` and `cp` over a file, `>`, `sed -i`, `find -delete`,
+and the work git throws away with `reset --hard`, `checkout`, `restore`, `clean`
+and `stash`. What it doesn't cover:
+
+- A file deleted from inside a program (`python -c`, a build script, an MCP tool).
+- Files over 25 MB, and anything past 250 MB, 4,000 files or 6 seconds in one
+  command. The list says when something was left out.
+- `node_modules`, `.venv` and other folders an install or a build makes again.
+
+The copies are kept for 14 days, up to 1 GB, in `~/.shadowfax/undo`, readable
+only by you. They can include private files, such as a `.env` the agent changed.
+They're never sent anywhere, and the ledger only records that somebody put files
+back and how many. That's also why the dashboard can only do it when it's open on
+the computer the agent runs on, with Shadowfax running there under your own
+account. To stop keeping copies, turn off **Keep copies** in Undo, run
+`undo --off`, or set `SHADOWFAX_UNDO=0`.
+
+It isn't a backup. Keep one.
+
 ### Ask me first
 
 Off until you turn it on, in the dashboard's **Settings**. With it on, an agent

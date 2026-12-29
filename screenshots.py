@@ -26,6 +26,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import test_dashboard
+
 DEFAULT_URL = "http://127.0.0.1:8000"
 OUT = Path(__file__).parent / "docs" / "screenshots"
 VIEWPORT = {"width": 1440, "height": 900}
@@ -450,6 +452,18 @@ def main(argv: list[str] | None = None) -> int:
         page.wait_for_timeout(500)
         page.locator(".try-drawer").screenshot(path=str(OUT / "try-a-command.png"))
         shots.append("try-a-command.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # v1.67: Undo, with files nobody really deleted.
+        page.route("**/undo", lambda route: route.fulfill(json=test_dashboard.UNDO))
+        page.get_by_role("button", name="Undo", exact=True).click()
+        page.locator(".undo-entry").first.get_by_role("button", name="Show all 5").click(timeout=10000)
+        page.wait_for_timeout(500)
+        box = page.locator(".undo-drawer").bounding_box()
+        end = page.locator(".undo-drawer > .set-note").last.bounding_box()
+        page.screenshot(path=str(OUT / "undo.png"), clip={"x": box["x"], "y": box["y"], "width": box["width"], "height": min(box["height"], end["y"] + end["height"] + 20 - box["y"])})
+        shots.append("undo.png")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 

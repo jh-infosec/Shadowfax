@@ -201,6 +201,11 @@ Shadowfax would say. Nothing is run.
 
 ![A disguised command in Try a command: what it really does, the two alerts it would raise, and that it would wait for a yes](screenshots/try-a-command.png)
 
+**Undo.** An agent deleted the wrong folder, or wrote over an hour's work: put
+it back with one click. The copies never leave the computer.
+
+![Undo listing five files an agent's rm -rf deleted, with a button to put them all back, and one it changed](screenshots/undo.png)
+
 **A report for a customer,** saved as a PDF, with a number that's kept in the
 ledger.
 

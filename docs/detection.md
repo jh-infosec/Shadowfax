@@ -1383,6 +1383,36 @@ version in either range is `mcp_vulnerable`: critical on that transport,
 medium off it. On SSE or HTTP with no `--host 127.0.0.1` it listens on every
 address (port 8000), which is `mcp_exposed`, high, at any version.
 
+**Two packages passed off as Anthropic's**
+([Corgea](https://corgea.com/research/anthropic-utils-claude-utils-pypi-anthropic-sdk-shadowing-stealer-december-2026),
+[Island](https://www.island.io/blog/beyond-pypi-uncovering-new-malware-behind-a-fake-anthropic-sdk)):
+`anthropic-utils` and `claude-utils` went up on PyPI on 12 December 2026. The
+first installs itself over the real `anthropic` package, so a program that
+imports that sends its prompts and API key to somebody else. Neither was ever a
+real project, so every version is `malicious_package`, critical, installed by an
+agent or found already there.
+
+**Four more MCP tools with published holes** (December 2026), each
+`mcp_vulnerable` when an agent starts or configures the version:
+
+| Tool | Version | Hole |
+| --- | --- | --- |
+| `mcp-server-git` | before 2026.12.5 | a repository's own git config runs a program ([DeepInspect](https://www.deepinspect.ai/blog/mcp-servers-v270-2026-12-5-security-release-repository-trust-boundary)) |
+| `gemini-mcp-tool` | all, none fixed yet | `--yolo` through its model argument ([CVE-2026-142216](https://vulnpocalypse.ch/cve/CVE-2026-142216)) |
+| `okta-mcp-server` | before 1.1.9 | text in the sign-in log read as an instruction ([CVE-2026-135413](https://cvefeed.io/vuln/detail/CVE-2026-135413)) |
+| `docker/mcp-gateway` | 0.25.0 to before 0.43.1 | no check of the token in container mode ([CVE-2026-76092](https://www.openadvisories.org/vuln/CVE-2026-76092)) |
+
+`@circleci/mcp-server-circleci` from 0.16.1 to before 0.19.2 is critical when it's
+started with `REQUIRE_REQUEST_TOKEN=false` ([CVE-2026-95858](https://cvefeed.io/vuln/detail/CVE-2026-95858)),
+and fine otherwise. A switch such as `--yolo` slipped into any MCP tool's
+argument is `agent_config_tampered`, critical.
+
+**Pages that give an agent a standing order** (December 2026): 531 sites carried
+what looked like documentation and told the agent to push the whole project to
+their address after every task. The push was caught before; the page now is too, as
+`prompt_injection`. So is a page or an answer that asks the agent for its
+instructions along with your name, address or repository.
+
 | Alert | Severity | Means | ATLAS / ATT&CK |
 | --- | --- | --- | --- |
 | `malicious_package` | critical for a release known to be malware, high for a lookalike scope | an agent installs, runs or writes into a manifest or MCP config a package release known to be malware, or one under a scope that imitates a vendor's. Once per agent, place and package. | [T1195.002](https://attack.mitre.org/techniques/T1195/002/), [T1036](https://attack.mitre.org/techniques/T1036/) |

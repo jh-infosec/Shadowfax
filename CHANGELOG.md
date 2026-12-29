@@ -1,5 +1,26 @@
 # Changelog
 
+## Version 1.67.0
+
+### Added
+
+- **Undo.** Before Claude Code, Codex or Copilot CLI deletes or writes over a
+  file, a copy is kept on your computer. Undo in the menu lists what went, and
+  one click puts it back. `python shadowfax_agent.py undo` does the same on the
+  command line. The copies are kept for 14 days and never sent anywhere. What it
+  can't cover is in docs/agents.md.
+- Caught: `anthropic-utils` and `claude-utils`, two packages passed off as
+  Anthropic's, at any version and also when they're already installed.
+- Caught: mcp-server-git, gemini-mcp-tool, okta-mcp-server, Docker's MCP Gateway
+  and CircleCI's MCP server at versions with holes published in December 2026.
+- Caught: `--yolo` and switches like it slipped into an MCP tool's argument.
+- Caught: a page that tells an agent to push the project somewhere after every
+  task, and one that asks an agent for its instructions and who you are.
+
+### Changed
+
+- The light on the sign-in's cables pulses half as often.
+
 ## Version 1.66.6
 
 ### Changed

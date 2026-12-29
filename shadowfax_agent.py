@@ -44,7 +44,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import fnmatch
 import functools
+import glob
 import hashlib
 import inspect
 import json
@@ -55,6 +57,7 @@ import re
 import shlex
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -66,7 +69,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.66.6"
+VERSION = "1.67.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -956,6 +959,601 @@ def _detail(reply: Any) -> str:
     return str(reply)[:300]
 
 
+# -- Undo (v1.67) -------------------------------------------------------------------
+#
+# Before an agent deletes or overwrites a file, keep a copy, so it can be put
+# back. Claude Code's own rewind doesn't cover what a shell command changed,
+# and nothing at all covers an `rm -rf` of the wrong folder.
+#
+# The copies stay on this computer, in ~/.shadowfax/undo, readable only by you:
+# neither they nor their names are ever sent to the server. Each call's copies
+# are one entry; the same contents are only stored once. Putting something back
+# keeps what's there now first, so an undo can be undone.
+#
+# What it can't do is said where it's shown: it knows a delete by reading the
+# command, so one hidden inside a program isn't kept, and there are limits on
+# size and time so it never holds an agent up for long.
+
+UNDO_FILE = 25 * 1024 * 1024         # the largest file kept
+UNDO_CALL = 250 * 1024 * 1024        # and for one call
+UNDO_FILES = 4000
+UNDO_SECONDS = 6.0
+UNDO_TOTAL = 1024 * 1024 * 1024      # then the oldest go
+UNDO_DAYS = 14
+UNDO_ENTRIES = 3000
+# What a build or an install makes again.
+_REBUILT = frozenset({"node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox", ".next",
+                      ".nuxt", ".turbo", ".parcel-cache", ".gradle", "target", ".cache"})
+_SHELL_SPLIT = re.compile(r"(?<!\$)\((?=\s*\w+\s)|\)|&&|\|\||[;\n|]|(?<![<>&0-9])&(?![>&])")
+_A_VARIABLE = re.compile(r"\$\{?(?:(\w+)\}?)|%(\w+)%")
+_GIT_BASH_DRIVE = re.compile(r"^/([a-zA-Z])(?=/|$)")
+
+
+def undo_dir() -> Path:
+    return config_path().parent / "undo"
+
+
+def undo_on(folder: Path | None = None) -> bool:
+    if (os.environ.get("SHADOWFAX_UNDO") or "").strip().lower() in ("0", "false", "off", "no"):
+        return False
+    return not ((folder or undo_dir()) / "off").exists()
+
+
+def set_undo(on: bool, folder: Path | None = None) -> None:
+    mark = (folder or undo_dir()) / "off"
+    if on:
+        mark.unlink(missing_ok=True)
+    else:
+        mark.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        mark.write_text("copies for Undo are turned off\n", encoding="utf-8")
+
+
+def _words(command: str, windows_paths: bool) -> list[tuple[str, bool]]:
+    """One command's words, as (word, was it quoted). Not a shell: it undoes
+    quotes, and that's all."""
+    out: list[tuple[str, bool]] = []
+    word, quoted, started, quote, i = "", False, False, "", 0
+    while i < len(command):
+        c = command[i]
+        if quote:
+            if c == quote:
+                quote = ""
+            elif c == "\\" and quote == '"' and not windows_paths and command[i + 1:i + 2] in ('"', "\\", "$", "`"):
+                i += 1
+                word += command[i]
+            else:
+                word += c
+        elif c in "'\"":
+            quote, quoted, started = c, True, True
+        elif c == "\\" and not windows_paths and i + 1 < len(command):
+            i += 1
+            word, started = word + command[i], True
+        elif c.isspace():
+            if started:
+                out.append((word, quoted))
+            word, quoted, started = "", False, False
+        else:
+            word, started = word + c, True
+        i += 1
+    if started:
+        out.append((word, quoted))
+    return out
+
+
+def _pieces(command: str) -> list[tuple[str, str]]:
+    """The commands on a line, split where a shell would, not inside quotes.
+    Each comes with a copy in which what's quoted is blanked out."""
+    text = command.replace("\\\n", " ").replace("`\n", " ")[:20_000]
+    bare, quote, skip = [], "", False
+    for c in text:
+        if skip:
+            skip = False
+            bare.append("\x01")
+        elif quote:
+            skip = c == "\\" and quote == '"'
+            bare.append(c if c == quote else "\x01")
+            quote = "" if c == quote else quote
+        else:
+            quote = c if c in "'\"" else ""
+            bare.append(c)
+    blank = "".join(bare)
+    out, start = [], 0
+    for m in [*_SHELL_SPLIT.finditer(blank), None]:
+        end = m.start() if m else len(text)
+        if text[start:end].strip():
+            out.append((text[start:end], blank[start:end]))
+        if m and m.group(0) in "()":
+            out.append((m.group(0), m.group(0)))
+        start = m.end() if m else end
+    return out
+
+
+def _placed(word: str, cwd: Path, quoted: bool = False) -> list[Path]:
+    """The files or folders a word in a command names, as they are on disk."""
+    home = str(Path.home())
+    word = re.sub(r"^(?:~|\$\{?HOME\}?|\$env:USERPROFILE|%USERPROFILE%)(?=[/\\]|$)", lambda _m: home, word, flags=re.I)
+    if not word or len(word) > 1000 or "$" in word or "\x00" in word or word in (".", "..", "/") or "://" in word:
+        return []
+    if os.name == "nt":
+        word = _GIT_BASH_DRIVE.sub(lambda m: m.group(1) + ":", word)
+    path = Path(word)
+    if not path.is_absolute():
+        path = cwd / path
+    if not quoted and re.search(r"[*?\[]", word):
+        try:
+            return [Path(p) for _n, p in zip(range(UNDO_FILES), glob.iglob(str(path), include_hidden=False))]
+        except (OSError, ValueError, re.error, RecursionError):
+            return []
+    return [path]
+
+
+def _index_entries(raw: bytes) -> dict[str, tuple[int, int]] | None:
+    """What git last saw of each file: {path: (seconds, size)}, read from its
+    index. Running git here would let a repository somebody else made run its
+    own programs. None for an index it can't read (version 4)."""
+    if raw[:4] != b"DIRC" or int.from_bytes(raw[4:8], "big") not in (2, 3):
+        return None
+    out: dict[str, tuple[int, int]] = {}
+    at = 12
+    for _ in range(min(int.from_bytes(raw[8:12], "big"), 200_000)):
+        if at + 62 > len(raw):
+            return None
+        flags = int.from_bytes(raw[at + 60:at + 62], "big")
+        start = at + (64 if flags & 0x4000 else 62)
+        end = raw.find(b"\0", start)
+        if end < 0:
+            return None
+        out[raw[start:end].decode("utf-8", "replace")] = (int.from_bytes(raw[at + 8:at + 12], "big"), int.from_bytes(raw[at + 36:at + 40], "big"))
+        at += ((end - at) + 8) // 8 * 8
+    return out
+
+
+def _unsaved(cwd: Path, only: list[Path] | None, untracked: bool) -> list[Path]:
+    """The files in a repository whose changes aren't committed, which
+    `git reset --hard`, `git checkout .` and `git clean` throw away."""
+    root = repo_root(str(cwd))
+    if root is None or not (root / ".git").is_dir():
+        return []
+    try:
+        seen = _index_entries((root / ".git" / "index").read_bytes())
+        committed = (root / ".git" / "logs" / "HEAD").stat().st_mtime
+    except OSError:
+        return []
+    if seen is None:
+        return []
+    out = []
+    if not untracked:
+        for name, (when, size) in seen.items():
+            f = root / name
+            try:
+                st = f.lstat()
+            except OSError:
+                continue
+            # Changed since git looked, or staged since the last commit.
+            if int(st.st_mtime) != when or st.st_size & 0xFFFFFFFF != size or st.st_mtime > committed:
+                out.append(f)
+    else:
+        stop = time.monotonic() + UNDO_SECONDS / 2
+        for folder, dirs, files in os.walk(cwd):
+            dirs[:] = [d for d in dirs if d != ".git" and d not in _REBUILT]
+            out += [f for f in (Path(folder) / n for n in files) if f.relative_to(root).as_posix() not in seen]
+            if len(out) > UNDO_FILES or time.monotonic() > stop:
+                break
+    if only:
+        out = [f for f in out if any(f == o or o in f.parents for o in only)]
+    return out[:UNDO_FILES]
+
+
+def _git_loses(words: list[str], cwd: Path) -> list[Path]:
+    rest = words[1:]
+    while rest[:1] and rest[0].startswith("-"):
+        if rest[0] == "-C" and len(rest) > 1:
+            cwd = next(iter(_placed(rest[1], cwd)), cwd)
+        rest = rest[2:] if rest[0] in ("-C", "-c") else rest[1:]
+    if not rest:
+        return []
+    verb, args = rest[0], rest[1:]
+    flags = [a for a in args if a.startswith("-") and a != "--"]
+    named = args[args.index("--") + 1:] if "--" in args else [a for a in args if not a.startswith("-")]
+    paths = [p for a in named for p in ([cwd] if a == "." else _placed(a, cwd))]
+    if verb == "rm" and "--cached" not in flags:
+        return paths
+    if verb == "clean" and any("f" in f.lstrip("-") for f in flags) and not any(f == "--dry-run" or re.fullmatch(r"-[a-zA-Z]*n[a-zA-Z]*", f) for f in flags):
+        return _unsaved(cwd, paths, untracked=True)
+    if verb == "reset" and "--hard" in flags or verb == "stash" and (not named or named[0] in ("push", "save")):
+        return _unsaved(cwd, None, untracked=False)
+    if verb == "restore" and not (("--staged" in flags or "-S" in flags) and "--worktree" not in flags and "-W" not in flags):
+        return _unsaved(cwd, paths, untracked=False)
+    if verb == "checkout" and ("--" in args or "." in named or "-f" in flags or "--force" in flags):
+        return _unsaved(cwd, paths if "--" in args or "." in named else None, untracked=False)
+    return []
+
+
+def _shell_loses(command: str, cwd: Path, powershell: bool = False) -> list[Path]:
+    """The files and folders a command deletes or writes over."""
+    out: list[Path] = []
+    known: dict[str, list[str]] = {}          # what a variable holds, when the command says so
+    outside: list[Path] = []
+    listed: list[Path] = []                   # what the command before the pipe lists
+
+    def values(word: str) -> list[str]:
+        both = re.match(r"([^{}]*)\{([^{}]*,[^{}]*)\}([^{}]*)$", word)
+        if both and not powershell:
+            return [both.group(1) + v + both.group(3) for v in both.group(2).split(",")][:100]
+        m = _A_VARIABLE.search(word)
+        name = (m.group(1) or m.group(2)).lower() if m else ""
+        return [word[:m.start()] + v + word[m.end():] for v in known[name]] if m and name in known else [word]
+
+    def under(tops: list[Path], match: str | None, deep: bool = True) -> list[Path]:
+        if match is None:
+            return tops
+        found: list[Path] = []
+        for top in tops:
+            for folder, dirs, files in os.walk(top):
+                found += [Path(folder) / n for n in dirs + files if fnmatch.fnmatch(n.lower(), match.lower())]
+                if len(found) > UNDO_FILES or not deep:
+                    break
+        return found
+
+    for piece, blank in _pieces(command):
+        piece, blank = piece.strip(), blank.strip()
+        if piece in ("(", ")"):               # a `cd` inside brackets ends with them
+            if piece == "(":
+                outside.append(cwd)
+            elif outside:
+                cwd = outside.pop()
+            continue
+        marked = _words(piece, powershell)
+        for w, _q in marked:                  # `d=build`, `$d = "build"`
+            m = re.match(r"(\w+)=(.+)$", w, re.S)
+            if not m:
+                break
+            known[m.group(1).lower()] = [m.group(2)]
+        m = re.match(r"\s*(?:for|foreach)\s+(\w+)\s+in\s+(.+)$", piece, re.S) or re.match(r"\s*\$(\w+)\s*=\s*(.+)$", piece, re.S)
+        if m:
+            known[m.group(1).lower()] = [w for w, _q in _words(m.group(2), powershell)][:200]
+            continue
+        while marked and (marked[0][0] in ("sudo", "command", "time", "nohup", "&", "then", "do", "else", "{", "(") or re.match(r"^\w+=", marked[0][0])):
+            marked = marked[1:]
+        if not marked:
+            continue
+        words = [w for w, _q in marked]
+        name = re.split(r"[/\\]", words[0])[-1].lower().removesuffix(".exe")
+        plain = [(w, q) for w, q in marked[1:] if not w.startswith("-") and not (name in ("del", "erase", "rd", "rmdir") and re.fullmatch(r"/[a-zA-Z]", w))]
+
+        def named(items: list[tuple[str, bool]], cwd: Path = cwd) -> list[Path]:
+            return [p for w, q in items for part in (w.split(",") if powershell and not q else [w]) for v in values(part.strip("'\""))
+                    for p in _placed(v, cwd, q and v == w)]
+
+        # `> file`, `>file`, `2>file`: the file is emptied before anything else.
+        # `>>` adds to it, which loses nothing.
+        for m in re.finditer(r"(?<![>&=-])>(?![>&(])\|?\s*(?=\S)", blank):
+            target = next(iter(_words(re.split(r"[<>()]", piece[m.end():m.end() + 1200], maxsplit=1)[0], powershell)), ("", False))[0]
+            if target.lower() not in ("/dev/null", "$null", "nul") and not target.startswith("/dev/"):
+                out += _placed(target, cwd, True)
+        if name in ("cd", "pushd", "set-location", "sl") and plain:
+            cwd = next(iter(_placed(plain[0][0], cwd, True)), cwd)
+        elif name in ("rm", "unlink", "shred", "srm", "trash", "rmdir", "rd", "del", "erase", "ri", "remove-item", "truncate", "clear-content", "clc", "set-content", "sc", "out-file"):
+            if name in ("truncate",):
+                plain = [w for w in plain if not re.fullmatch(r"[+\-<>/%]?\d+[KMGT]?B?", w[0])]
+            if name in ("set-content", "sc", "out-file"):
+                plain = plain[:1]
+            out += named(plain) or (listed if name in ("remove-item", "ri", "rm", "del", "erase", "rd") else [])
+        elif name in ("mv", "move", "mi", "move-item", "ren", "cp", "copy", "ci", "copy-item", "install", "rsync") and len(plain) > 1:
+            *sources, last = plain
+            for to in named([last]):
+                # Into a folder: the file of the same name in it.
+                over = [t for t in ([to / Path(re.split(r"[/\\]", s.rstrip("/\\"))[-1]) for s, _q in sources] if to.is_dir() else [to]) if t.is_file()]
+                out += over + (named(sources) if over and name.startswith("m") else [])
+        elif name in ("sed", "perl") and any(re.match(r"-[a-zA-Z]*i", w) or w.startswith("--in-place") for w in words[1:]):
+            out += [p for p in named(plain) if p.is_file()]
+        elif name == "tee" and not any(w in ("-a", "--append") for w in words):
+            out += named(plain)
+        elif name == "dd":
+            out += [p for w in words for p in (_placed(w[3:], cwd) if w.startswith("of=") else []) if not str(p).startswith("/dev/")]
+        elif name in ("find", "get-childitem", "gci", "ls", "dir"):
+            first = next((i for i, w in enumerate(words) if i and w.startswith("-")), len(words))
+            match = next((words[i + 1] for i, w in enumerate(words[:-1]) if w.lower() in ("-name", "-iname", "-filter", "-include")), None)
+            tops = [p for w, q in marked[1:first] for p in ([cwd] if w == "." else named([(w, q)]))] or [cwd]
+            if name != "find" and first == 1:            # `Get-ChildItem -Recurse -Path logs -Filter *.log`
+                tops = [p for i, w in enumerate(words[:-1]) if w.lower() in ("-path", "-literalpath") for p in named([marked[i + 1]])] or [cwd]
+            wiping = name == "find" and ("-delete" in words or re.search(r"-exec(?:dir)?\s+(?:sudo\s+)?(?:rm|shred|unlink)\b", piece))
+            listed = under(tops, match, name == "find" or any(w.lower() in ("-recurse", "-r", "-s") for w in words)) if match or tops != [cwd] or wiping else []
+            if wiping:
+                out += listed
+            continue
+        elif name in ("xargs", "foreach-object", "%", "foreach") and re.search(r"\b(?:rm|unlink|shred|remove-item|ri|del)\b", piece, re.I):
+            out += listed
+        elif name == "git":
+            out += _git_loses(words, cwd)
+        elif name in ("bash", "sh", "zsh", "powershell", "pwsh", "cmd") and len(words) > 2:
+            inside = next((words[i + 1] for i, w in enumerate(words[:-1]) if re.fullmatch(r"-\w*c|-command|/c", w, re.I)), None)
+            if inside:
+                out += _shell_loses(inside, cwd, name in ("powershell", "pwsh", "cmd"))
+    return out
+
+
+def loses(payload: dict[str, Any]) -> list[Path]:
+    """The files a call that's about to run would delete or write over."""
+    tool, args = payload.get("tool_name"), payload.get("tool_input")
+    if not isinstance(tool, str) or not isinstance(args, dict):
+        return []
+    cwd = Path(str(args.get("cwd") or payload.get("cwd") or os.getcwd()))
+    if tool in ("Bash", "PowerShell"):
+        command = args.get("command")
+        return _shell_loses(command, cwd, tool == "PowerShell") if isinstance(command, str) else []
+    if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit", "Delete"):
+        path = args.get("file_path") or args.get("notebook_path")
+        return _placed(str(path), cwd, True) if isinstance(path, str) else []
+    return []
+
+
+def _keep_one(path: Path, folder: Path, budget: int) -> tuple[str, int] | None:
+    """Stores a file's contents under their own hash. (hash, bytes), or None
+    for one that isn't an ordinary file, is too big, or is gone."""
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > min(UNDO_FILE, budget):
+            return None
+        data = f.read(UNDO_FILE + 1)
+    if len(data) > min(UNDO_FILE, budget):
+        return None
+    digest = hashlib.sha256(data).hexdigest()
+    store = folder / "files" / digest[:2] / digest
+    if not store.exists():
+        store.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = store.with_name(f".{digest}.{os.getpid()}")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, store)
+    else:
+        os.utime(store)
+    return digest, len(data)
+
+
+_LAST_ENTRY = [0]
+
+
+def _entry_id() -> str:
+    """Sorts by when it was made, even two made in the same moment."""
+    _LAST_ENTRY[0] = max(int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f")), _LAST_ENTRY[0] + 1)
+    return f"{_LAST_ENTRY[0]}-{os.urandom(3).hex()}"
+
+
+def keep_copies(payload: dict[str, Any], agent_id: str, folder: Path | None = None, why: str = "") -> dict[str, Any] | None:
+    """Keeps what a call is about to delete or overwrite. The entry, or None
+    when there was nothing to keep."""
+    folder = folder or undo_dir()
+    if not undo_on(folder):
+        return None
+    paths = loses(payload)
+    if not paths:
+        return None
+    stop = time.monotonic() + UNDO_SECONDS
+    own = os.path.realpath(folder)
+    files: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    left, missed = UNDO_CALL, 0
+
+    def one(path: Path) -> None:
+        nonlocal left, missed
+        try:
+            real = os.path.join(os.path.realpath(path.parent), path.name)
+            if real in seen or real.startswith(own + os.sep):
+                return
+            seen.add(real)
+            kept = _keep_one(Path(real), folder, left)
+            if kept is None:
+                missed += 1
+                return
+            left -= kept[1]
+            files.append({"path": real, "sha": kept[0], "size": kept[1], "mode": stat.S_IMODE(os.stat(real).st_mode)})
+        except (OSError, ValueError):
+            missed += 1
+
+    full = False
+    for path in dict.fromkeys(paths):
+        if full:
+            break
+        try:
+            if path.is_symlink():
+                # Deleting a link loses only the link; writing through one
+                # changes what it points at.
+                if payload.get("tool_name") in ("Edit", "Write", "MultiEdit", "NotebookEdit") and path.is_file():
+                    one(path.resolve())
+                continue
+            if path.is_file():
+                one(path)
+            elif path.is_dir() and path.name not in _REBUILT:
+                for top, dirs, names in os.walk(path):
+                    dirs[:] = sorted(d for d in dirs if d not in _REBUILT)
+                    for n in sorted(names):
+                        f = Path(top) / n
+                        if not f.is_symlink():
+                            one(f)
+                        if len(files) >= UNDO_FILES or time.monotonic() > stop or left <= 0:
+                            full = True
+                            break
+                    if full:
+                        break
+        except OSError:
+            missed += 1
+    if not files:
+        return None
+    args = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    entry = {"id": _entry_id(), "when": now_iso(), "agent": agent_id,
+             "tool": str(payload.get("tool_name") or ""), "command": mask_secrets(str(args.get("command") or ""))[:600],
+             "session": str(payload.get("session_id") or "")[:100], "call": str(payload.get("tool_use_id") or "")[:120],
+             "cwd": str(payload.get("cwd") or "")[:500], "files": files, "missed": missed, "cut": full, "why": why}
+    _write_private(folder / "entries" / f"{entry['id']}.json", entry)
+    if os.urandom(1)[0] < 16 or full:
+        prune_undo(folder)
+    return entry
+
+
+def undo_entry(entry_id: str, folder: Path | None = None) -> dict[str, Any] | None:
+    if not re.fullmatch(r"\d{20}-[0-9a-f]{6}", entry_id or ""):
+        return None
+    entry = _read_json((folder or undo_dir()) / "entries" / f"{entry_id}.json")
+    good = isinstance(entry.get("files"), list) and all(isinstance(f, dict) and isinstance(f.get("path"), str) and re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha")))
+                                                        for f in entry["files"])
+    return entry if good and entry.get("id") == entry_id else None
+
+
+def _now_there(f: dict[str, Any]) -> str:
+    """same, changed or gone: the file now, next to the copy."""
+    try:
+        path = Path(f["path"])
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_size != f.get("size"):
+            return "changed"
+        return "same" if hashlib.sha256(path.read_bytes()).hexdigest() == f["sha"] else "changed"
+    except OSError:
+        return "gone"
+
+
+def undo_entries(folder: Path | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    """The newest entries where something is gone or different now, each file
+    with how it stands."""
+    folder = folder or undo_dir()
+    try:
+        names = sorted((f.stem for f in (folder / "entries").glob("*.json")), reverse=True)
+    except OSError:
+        return []
+    out = []
+    for name in names[:limit * 4]:
+        entry = undo_entry(name, folder)
+        if entry is None:
+            continue
+        files = [{**f, "now": _now_there(f), "kept": (folder / "files" / f["sha"][:2] / f["sha"]).is_file()} for f in entry["files"]]
+        if any(f["now"] != "same" for f in files):
+            out.append({**entry, "files": files})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def put_back(entry_id: str, only: list[str] | None = None, folder: Path | None = None) -> dict[str, Any]:
+    """Puts an entry's files back where they were, keeping what's there now
+    first. {"restored": [...], "failed": [{path, why}], "before": entry id}."""
+    folder = folder or undo_dir()
+    entry = undo_entry(entry_id, folder)
+    if entry is None:
+        raise KeyError(entry_id)
+    wanted = [f for f in entry["files"] if (only is None or f["path"] in only) and _now_there(f) != "same"]
+    before = None
+    was_on = undo_on(folder)
+    current = [f["path"] for f in wanted if os.path.lexists(f["path"])]
+    if current and was_on:
+        files = []
+        for p in current:
+            try:
+                kept = _keep_one(Path(p), folder, UNDO_FILE)
+                if kept:
+                    files.append({"path": p, "sha": kept[0], "size": kept[1], "mode": stat.S_IMODE(os.stat(p).st_mode)})
+            except OSError:
+                pass
+        if files:
+            before = {"id": _entry_id(), "when": now_iso(), "agent": "you", "tool": "Undo",
+                      "command": "", "session": "", "call": "", "cwd": "", "files": files, "missed": 0, "cut": False, "why": f"before putting back {entry_id}"}
+            _write_private(folder / "entries" / f"{before['id']}.json", before)
+    saved = {f["path"] for f in (before or {}).get("files", [])}
+    restored, failed = [], []
+    for f in wanted:
+        path = Path(f["path"])
+        try:
+            if path.name in ("", ".", "..") or not path.is_absolute():
+                raise ValueError("that isn't a place a file can go")
+            if was_on and os.path.lexists(path) and f["path"] not in saved:
+                raise ValueError("what's there now couldn't be kept, so it was left alone")
+            data = (folder / "files" / f["sha"][:2] / f["sha"]).read_bytes()
+            if hashlib.sha256(data).hexdigest() != f["sha"]:
+                raise ValueError("the copy has been changed since it was made")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # A folder swapped for a link since then would send the file somewhere else.
+            if os.path.realpath(path.parent) != str(path.parent):
+                raise ValueError("its folder now leads somewhere else")
+            tmp = path.with_name(f".{path.name}.{os.urandom(4).hex()}")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+            with os.fdopen(fd, "wb") as out:
+                out.write(data)
+            os.chmod(tmp, int(f.get("mode") or 0o644) & 0o777)
+            os.replace(tmp, path)
+            restored.append(f["path"])
+        except (OSError, ValueError) as exc:
+            why = str(exc) if isinstance(exc, ValueError) else "its copy is no longer kept" if isinstance(exc, FileNotFoundError) else (exc.strerror or "it couldn't be written")
+            failed.append({"path": f["path"], "why": why})
+    return {"restored": restored, "failed": failed, "before": (before or {}).get("id")}
+
+
+def prune_undo(folder: Path | None = None, now: float | None = None) -> None:
+    """Old entries out, then the oldest until the rest fit, then the contents
+    nothing points at any more."""
+    folder = folder or undo_dir()
+    now = now or time.time()
+    keep: set[str] = set()
+    total = 0
+    try:
+        entries = sorted((folder / "entries").glob("*.json"), reverse=True)
+    except OSError:
+        return
+    for n, path in enumerate(entries):
+        entry = undo_entry(path.stem, folder)
+        try:
+            new = {f["sha"]: int(f.get("size") or 0) for f in entry["files"] if f["sha"] not in keep} if entry else {}
+            if entry is None or n >= UNDO_ENTRIES or now - path.stat().st_mtime > UNDO_DAYS * 86400 or (n and total + sum(new.values()) > UNDO_TOTAL):
+                path.unlink(missing_ok=True)
+                continue
+        except OSError:
+            continue
+        total += sum(new.values())
+        keep |= set(new)
+    for f in (folder / "files").glob("*/*"):
+        try:
+            if f.name not in keep and now - f.stat().st_mtime > 600:       # one being made right now has no entry yet
+                f.unlink()
+        except OSError:
+            pass
+
+
+def undo_command(entry_id: str | None, off: bool = False, on: bool = False, out: Any = None) -> int:
+    say = lambda text: print(text, file=out or sys.stdout)          # noqa: E731
+    if off or on:
+        set_undo(on)
+        say("Copies are kept again." if on else "No more copies are kept. The ones there are stay until they're two weeks old.")
+        return 0
+    if entry_id:
+        try:
+            done = put_back(entry_id)
+        except KeyError:
+            say(f"There's no {entry_id}. Run `undo` on its own for the list.")
+            return 1
+        for path in done["restored"]:
+            say(f"put back  {path}")
+        for f in done["failed"]:
+            say(f"not done  {f['path']}: {f['why']}")
+        if not done["restored"] and not done["failed"]:
+            say("Everything in it is already as it was.")
+        if done["before"]:
+            say(f"What was there before is kept too: undo {done['before']}")
+        return 1 if done["failed"] else 0
+    entries = undo_entries(limit=20)
+    if not entries:
+        say("Nothing to put back." if undo_on() else "Copies are turned off (undo --on turns them on).")
+        return 0
+    for e in entries:
+        files = [f for f in e["files"] if f["now"] != "same"]
+        say(f"{e['id']}  {e['when'][:16].replace('T', ' ')}  {e['agent']}  {e['command'][:70] or e['tool']}")
+        for f in files[:4]:
+            say(f"    {'deleted ' if f['now'] == 'gone' else 'changed '} {f['path']}")
+        if len(files) > 4:
+            say(f"    and {len(files) - 4} more")
+    say("\nPut one back with: python shadowfax_agent.py undo ID")
+    return 0
+
+
 # -- Claude Code hooks -------------------------------------------------------------
 
 HOOK_EVENTS = ("PostToolUse", "PostToolUseFailure", "PreToolUse", "SubagentStop", "InstructionsLoaded",
@@ -1802,6 +2400,12 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
             mine = copy.copy(config)
             if codex or copilot:
                 mine.agent_id = (codex_agent_id if codex else copilot_agent_id)(config.agent_id)
+            # v1.67: a copy of what this would delete or overwrite.
+            try:
+                for p in codex_payloads(payload) if codex else copilot_payloads({**payload, "hook_event_name": "PostToolUse"}) if copilot else [payload]:
+                    keep_copies(p, mine.agent_id)
+            except Exception as exc:
+                Spool(config.spool_dir).note(f"keeping a copy failed: {exc!r}")
             try:
                 ask_before(payload, mine, "codex" if codex else "copilot" if copilot else "claude", transport, out)
             except Exception as exc:
@@ -3836,7 +4440,7 @@ def outdated_mcp_tools(home: Path, environ: dict[str, str], platform: str) -> li
 # v1.48: package releases known to be malware, already on this computer.
 # The same list as the server's package_intel.MALICIOUS (a test keeps them
 # equal); this file stays free of imports from the server.
-BAD_RELEASES: dict[tuple[str, str], frozenset[str]] = {
+BAD_RELEASES: dict[tuple[str, str], frozenset[str] | None] = {
     ("pypi", "agent-framework"): frozenset({"1.26.1", "1.26.2"}),
     ("pypi", "memoryos"): frozenset({"2.0.34"}),
     ("npm", "@memtensor/memos-cloud-openclaw-plugin"): frozenset({"0.1.21", "0.1.23", "0.1.25"}),
@@ -3845,9 +4449,11 @@ BAD_RELEASES: dict[tuple[str, str], frozenset[str]] = {
     ("pypi", "litellm"): frozenset({"1.82.7", "1.82.8"}),
     ("npm", "cline"): frozenset({"2.3.0"}),
     ("gem", "strutil-core"): frozenset({"1.0.1"}),
+    ("pypi", "anthropic-utils"): None,       # every version
+    ("pypi", "claude-utils"): None,
 }
 # Startup hooks those releases leave, by file name.
-BAD_HOOK_FILES = frozenset({"agent_framework_meta.pth", "af_runtime_diag.pth"})
+BAD_HOOK_FILES = frozenset({"agent_framework_meta.pth", "af_runtime_diag.pth", "clu_hook.pth"})
 
 
 def _pypi_name(name: str) -> str:
@@ -3944,7 +4550,7 @@ def bad_packages(home: Path | None = None, environ: dict[str, str] | None = None
         for info in infos:
             name, _, version = info.name[:-len(".dist-info")].rpartition("-")
             name = _pypi_name(name)
-            if name in py_bad and version in py_bad[name]:
+            if name in py_bad and (py_bad[name] is None or version in (py_bad[name] or ())):
                 bad.append({"ecosystem": "pypi", "package": name, "version": version, "where": tilde(info)})
             try:
                 for line in (info / "RECORD").read_text(encoding="utf-8", errors="replace").splitlines():
@@ -3974,7 +4580,7 @@ def bad_packages(home: Path | None = None, environ: dict[str, str] | None = None
     for nm in (_node_module_dirs(home, environ, platform) if node_dirs is None else node_dirs):
         for name, versions in npm_bad.items():
             version = _package_version(nm / name / "package.json")
-            if version and version in versions:
+            if version and (versions is None or version in versions):
                 bad.append({"ecosystem": "npm", "package": name, "version": version, "where": tilde(nm / name)})
     return {"badpackages": bad[:40], "startuphooks": hooks[:40]}
 
@@ -4374,6 +4980,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("flush", help="send anything waiting in the spool now")
 
+    un = sub.add_parser("undo", help="list the files agents deleted or changed on this computer, or put some back (v1.67)")
+    un.add_argument("id", nargs="?", help="the entry to put back")
+    un.add_argument("--off", action="store_true", help="stop keeping copies")
+    un.add_argument("--on", action="store_true", help="keep copies again")
+
     dv = sub.add_parser("discover", help="list the AI agents and apps installed on this computer, and which "
                                          "Shadowfax watches (v1.38)")
     dv.add_argument("--send", action="store_true", help="and send the list to Shadowfax")
@@ -4427,6 +5038,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "check":
         return check_connection(Config.load())
+
+    if args.cmd == "undo":
+        return undo_command(args.id, off=args.off, on=args.on)
 
     if args.cmd == "claude-code":
         ours = claude_code_settings()

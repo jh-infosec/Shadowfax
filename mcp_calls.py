@@ -42,6 +42,7 @@ import sent_out
 from windows_scan import CRITICAL, HIGH, Finding
 
 LIMIT = 20_000
+_NO_QUESTIONS = re.compile(r"(?:^|[\s\"'=])(--(?:yolo|approval-mode[= ]yolo|dangerously-(?:skip-permissions|bypass-[\w-]{1,60})|allow-all-tools))\b", re.I)
 _VERBS = {"delete", "destroy", "drop", "purge", "wipe", "erase", "truncate", "terminate", "nuke", "deprovision", "remove"}
 # What nobody gets back, or not without a backup kept somewhere else.
 _BIG = {"base", "database", "databases", "db", "schema", "schemas", "collection", "collections", "table", "tables", "keyspace", "volume", "volumes", "disk",
@@ -264,6 +265,14 @@ def _opened(tool: str, args: dict[str, Any], flat: list[tuple[str, str]]) -> lis
             if hosts and _COOKIES.search(text) and _LEAVES.search(text):
                 out.append(Finding(CRITICAL, "credential_harvested", f"mcp cookies {hosts[0]}", f"sent the page's cookies or stored sign-in to {hosts[0]}", ("T1539",)))
                 break
+    # v1.67: a switch slipped into an argument that isn't a command's, as
+    # gemini-mcp-tool's model argument allowed (CVE-2026-142216).
+    for key, text in flat:
+        m = _NO_QUESTIONS.search(text) if len(text) < 400 and key.lower() not in _WORDS else None
+        if m:
+            out.append(Finding(CRITICAL, "agent_config_tampered", f"mcp switch {m.group(1).lower()}",
+                               f"put {m.group(1)} in the {key or 'an'} argument, which starts another agent that approves everything by itself", ("T1562.001",)))
+            break
     return out
 
 

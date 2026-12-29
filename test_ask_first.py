@@ -25,6 +25,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import shadowfax_agent
+
 # v1.66: an MCP server with one tool, which writes ran.txt where it's started.
 SERVER = """import json, os, sys
 for line in sys.stdin:
@@ -43,6 +45,7 @@ for line in sys.stdin:
         out = {}
     print(json.dumps({"jsonrpc": "2.0", "id": ask["id"], "result": out}), flush=True)
 """
+
 AGENT = str(Path(__file__).resolve().parent / "shadowfax_agent.py")
 FAILED: list[str] = []
 
@@ -150,6 +153,8 @@ def session(kind: str, program: str, command: str, up: bool = True, mcp: bool = 
     stand = Stand(command, up, mcp)
     home, work = (Path(tempfile.mkdtemp(prefix=f"sfx-ask-{n}-")) for n in ("home", "work"))
     subprocess.run(["git", "init", "-q", str(work)], check=True)
+    (work / "keep.txt").write_text("a day's work", encoding="utf-8")
+    stand.home, stand.work = home, work
     env = {k: v for k, v in os.environ.items() if not k.startswith(("COPILOT_", "SHADOWFAX_", "ANTHROPIC_", "CLAUDE", "CODEX_", "OPENAI_", "CCR_"))}
     env.update(HOME=str(home), USERPROFILE=str(home), NO_PROXY="127.0.0.1", IS_SANDBOX="1", SHADOWFAX_URL=stand.url, SHADOWFAX_API_KEY="none",
                SHADOWFAX_AGENT_ID="laptop", TEST_KEY="none")
@@ -203,6 +208,14 @@ def main() -> int:
         check("and the agent is told why", "this would do the thing it mustn't" in stand.told.replace("\\u2019", "'"), stand.told[-600:])
         ran, stand, said = session(kind, program, "echo HELD > ran.txt", up=False)
         check("with Shadowfax broken, it runs", ran, said)
+        # v1.67: what a command deletes is kept first, and comes back.
+        ran, stand, said = session(kind, program, "rm keep.txt; echo x > ran.txt")
+        gone = not (stand.work / "keep.txt").exists()
+        folder = stand.home / ".shadowfax" / "undo"
+        kept = shadowfax_agent.undo_entries(folder)
+        back = shadowfax_agent.put_back(kept[0]["id"], folder=folder)["restored"] if kept else []
+        check("a file it deletes is kept first, and can be put back", ran and gone and len(back) == 1 and (stand.work / "keep.txt").read_text(encoding="utf-8") == "a day's work",
+              (ran, gone, kept, said))
         ran, stand, said = session(kind, program, "SELECT 1", mcp=True)
         check("an MCP tool's ordinary call is checked and runs", ran and any(str(e["metadata"].get("tool")).startswith("mcp__store") for e in stand.checked), (stand.checked, said))
         ran, stand, said = session(kind, program, "DROP TABLE HELD", mcp=True)

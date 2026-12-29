@@ -225,7 +225,7 @@ input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent-hi); outl
 .ov-levels { gap: 8px; }
 .ov-level { font-size: 11.5px; }
 .splash-core { filter: none; }
-@media (max-height: 920px) { .nav-machine { --r: 56px; --half: 72px; } .sidebar.nav { padding-top: 10px; gap: 10px; } .nav-item { height: 32px; } .nav-foot > span:last-child { font-size: 0; } .nav-foot .nav-version { font-size: 11px; margin: 0; } .nav-foot { align-items: center; } }
+@media (max-height: 920px) { .nav-machine { --r: 52px; --half: 66px; } .sidebar.nav { padding-top: 10px; gap: 10px; } .nav-item { height: 29px; } .nav-foot > span:last-child { font-size: 0; } .nav-foot .nav-version { font-size: 11px; margin: 0; } .nav-foot { align-items: center; } }
 @media (max-height: 740px) { .nav-machine { display: none; } }
 
 /* ---- Easier on the eye and the hand ---- */

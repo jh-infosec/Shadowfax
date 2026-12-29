@@ -104,3 +104,20 @@
 .try-found footer { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font-size: 11.5px; }
 .try-found footer a { color: #7fc9bb; }
 .try-muted { color: var(--muted); font-size: 12px; }
+
+/* Undo (v1.67) */
+.undo-drawer { width: min(820px, 96vw); }
+.undo-entry { margin: 0 0 12px; padding: 14px 16px; border: 1px solid rgba(140, 200, 200, 0.16); border-radius: 6px; background: rgba(3, 9, 10, 0.75); }
+.undo-entry header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.undo-entry header b { display: block; color: #e6f7f3; font-size: 15px; }
+.undo-when { color: var(--muted); font-size: 12.5px; }
+.undo-command { display: block; margin: 10px 0 0; padding: 8px 11px; border-radius: 4px; background: rgba(0, 0, 0, 0.55); color: #bfe9de; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 74px; overflow: auto; }
+.undo-entry ul { list-style: none; margin: 10px 0 0; padding: 0; }
+.undo-entry li { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto auto; align-items: baseline; gap: 12px; padding: 4px 0; font-size: 12.5px; }
+.undo-now { font-size: 11.5px; color: #ffd36b; } .undo-now.gone { color: #ff858b; }
+.undo-path { font-family: var(--mono); color: #cfe0de; overflow-wrap: anywhere; }
+.undo-size { color: var(--muted); font-size: 11.5px; }
+.undo-short { margin: 8px 0 0; color: #ffd36b; font-size: 12.5px; }
+.undo-said { margin: 12px 0; padding: 10px 14px; border-left: 3px solid #3fe0ae; background: rgba(20, 70, 56, 0.35); font-size: 13.5px; } .undo-said p { margin: 2px 0; }
+.undo-said.partly { border-left-color: #ffb03b; background: rgba(80, 52, 10, 0.35); }
+.undo-empty { margin: 16px 0; font-size: 13.5px; line-height: 1.6; color: #cfdedc; }
