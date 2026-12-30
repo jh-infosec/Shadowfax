@@ -25,6 +25,7 @@ import json
 import unicodedata
 import math
 import os
+import re
 import secrets
 import signal
 import sqlite3
@@ -69,6 +70,8 @@ from shadowfax_agent import mask_secrets, mask_secrets_in
 import permissions
 import profile_draft
 import ratelimit
+import prices
+import replay
 import report
 import shadowfax_agent
 import subjects
@@ -83,7 +86,7 @@ import watchers
 from seed_data import SAMPLE_EVENTS, DEFAULT_POLICY
 
 APP_NAME = "Shadowfax API"
-VERSION = "1.67.0"
+VERSION = "1.68.0"
 
 
 def _env_positive_int(name: str, default: int) -> int:
@@ -1265,7 +1268,7 @@ class UndoSwitch(BaseModel):
 def _undo_view(entry: dict) -> dict:
     files = [{"path": f["path"], "size": f.get("size"), "now": f["now"], "kept": f["kept"]} for f in entry["files"] if f["now"] != "same"]
     files.sort(key=lambda f: f["now"] != "gone")
-    return {**{k: entry.get(k) for k in ("id", "when", "agent", "tool", "command", "why", "missed", "cut", "cwd")},
+    return {**{k: entry.get(k) for k in ("id", "when", "agent", "tool", "command", "why", "missed", "cut", "cwd", "call")},
             "gone": sum(f["now"] == "gone" for f in files), "changed": sum(f["now"] == "changed" for f in files), "files": files[:200], "more": max(0, len(files) - 200)}
 
 
@@ -1853,6 +1856,40 @@ def list_reports(identity: dict = Depends(require_role("viewer"))):
         events = db.events_of_types(conn, [report.EVENT_TYPE], limit=200)
     return [{"at": e["timestamp"], **{k: (e.get("metadata") or {}).get(k) for k in ("number", "by", "period", "prepared_for", "figures", "left_out")}}
             for e in reversed(events)]
+
+
+# Sessions, step by step (v1.68)
+
+@app.get("/sessions")
+def list_sessions(days: int = Query(7, ge=1, le=90), limit: int = Query(200, ge=1, le=500), identity: dict = Depends(require_role("viewer"))):
+    """What each agent did, a session at a time, newest first, with the alerts
+    it raised and what it used."""
+    since = (_naive_utc_now() - timedelta(days=days)).isoformat()
+    with db.get_conn() as conn:
+        rows = db.session_rows(conn, since)
+        alerts = db.query_alerts(conn, limit=100_000)
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+    found = replay.sessions(rows, alerts, policy)
+    known = [s["used"]["cost"] for s in found if s["used"] and s["used"]["cost"] is not None]
+    return {"days": days, "count": len(found), "cost": round(sum(known), 6) if known else None, "prices_as_of": prices.AS_OF,
+            "tokens": sum(s["used"]["tokens"]["total"] for s in found if s["used"]), "sessions": found[:limit]}
+
+
+@app.get("/sessions/{session_id}")
+def one_session(session_id: str, identity: dict = Depends(require_role("viewer"))):
+    if not re.fullmatch(r"e\d{1,15}", session_id):
+        raise HTTPException(404, "no such session")
+    with db.get_conn() as conn:
+        first = db.event_by_id(conn, int(session_id[1:]))
+        if first is None or first["actor_type"] != replay.AGENT:
+            raise HTTPException(404, "no such session")
+        agent, at = replay.base(first["actor_id"], first["metadata"]), timeutil.parse(first["timestamp"])
+        # A session is a day or two at most; the id is its first event in the list, and more may have come in since.
+        near = db.agent_events_between(conn, agent, (at - timedelta(days=2)).isoformat(), (at + timedelta(days=4)).isoformat())
+        events = next((g for g in replay.groups(near) if any(e["id"] == first["id"] for e in g)), [first])
+        alerts = [a for who in {e["actor_id"] for e in events} for a in db.query_alerts(conn, actor_id=who, limit=5000, suppressed="include")]
+        policy = db.get_policy(conn) or DEFAULT_POLICY
+    return {**replay.steps(events, alerts, policy), "id": session_id}
 
 
 @app.get("/subjects")

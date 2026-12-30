@@ -201,6 +201,12 @@ Shadowfax would say. Nothing is run.
 
 ![A disguised command in Try a command: what it really does, the two alerts it would raise, and that it would wait for a yes](screenshots/try-a-command.png)
 
+**Session replay.** Step through what an agent did, with each alert at the step
+that raised it, and what it had used by then. Any agent's alert has a **Replay
+this** button that opens it at that point.
+
+![A session replay: an agent fixes a rounding bug, reads a page with a planted instruction, and sends the .env file away, with the critical alert at that step](screenshots/session-replay.png)
+
 **Undo.** An agent deleted the wrong folder, or wrote over an hour's work: put
 it back with one click. The copies never leave the computer.
 

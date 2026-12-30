@@ -39,7 +39,7 @@ function NavItem({ icon, label, hint, onClick, active, count, primary, className
 
 export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, onOpenDigest, onOpenSubjects, onOpenInventory,
                                   onOpenAgentMap, onOpenLockouts, canSeeLockouts, onOpenAccounts, onOpenIntel,
-                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings, onOpenReport, onOpenTry, onOpenUndo }) {
+                                  onOpenMuted, mutedCount, alertCount, version, alertCounts, view, onOpenAlerts, onOpenSettings, onOpenReport, onOpenTry, onOpenUndo, onOpenSessions }) {
   const pulse = useAlertPulse(alertCounts);
   const machine = useRef(null);
   const [motion] = usePref("motion");
@@ -50,6 +50,7 @@ export default function Sidebar({ onOpenPolicy, canEditPolicy, onOpenIncidents, 
         <NavItem icon="alerts" label="Alerts" hint="Everything the detectors raised" active={view === "alerts"} count={alertCount} onClick={onOpenAlerts} />
         <NavItem icon="digest" active={view === "digest"} hint="What to look at first, in order" label="Triage digest" onClick={onOpenDigest} />
         <NavItem icon="incidents" active={view === "incidents"} hint="Alerts that belong together, as one story each" label="Incidents" onClick={onOpenIncidents} />
+        <NavItem icon="sessions" active={view === "sessions"} hint="What an agent did, step by step, and what it cost" label="Sessions" onClick={onOpenSessions} />
         <NavItem icon="map" active={view === "map"} hint="Which agents handed work to which" label="Agent map" className="agent-map-btn" onClick={onOpenAgentMap} />
         <NavItem icon="subjects" active={view === "subjects"} hint="What other tools have reported findings about" label="Subjects" onClick={onOpenSubjects} />
         <NavItem icon="inventory" active={view === "inventory"} hint="The AI agents and apps on each computer" label="AI inventory" className="inventory-btn" onClick={onOpenInventory} />

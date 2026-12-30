@@ -479,6 +479,14 @@ export function getAskFirst() {
   return request("/ask-first");
 }
 
+export function getSessions(days = 7) {
+  return request(`/sessions?days=${days}`);
+}
+
+export function getSession(id) {
+  return request(`/sessions/${encodeURIComponent(id)}`);
+}
+
 export function getUndo() {
   return request("/undo");
 }

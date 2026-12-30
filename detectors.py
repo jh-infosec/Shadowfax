@@ -2409,6 +2409,11 @@ def _scan(actor_id: str, policy: dict[str, Any], intel_index: "intel.Index | Non
         # rate anomaly, and a note at 3am is not off-hours access.
         if e["actor_id"] in (CASE_ACTOR_ID, INTEL_ACTOR_ID):
             continue
+        # v1.68: what a session used, counted by the connector once a minute.
+        # It isn't something the agent did, so it isn't busy, up late or back
+        # after a silence because of it.
+        if e["event_type"] == "token_usage":
+            continue
         ts = timeutil.parse(e["timestamp"])
         meta = e.get("metadata") or {}
         session = None if session_checked else _session_of(e)

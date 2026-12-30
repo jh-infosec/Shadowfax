@@ -69,7 +69,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.67.0"
+VERSION = "1.68.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -2374,6 +2374,178 @@ def stop_events(payload: dict[str, Any], config: Config, timestamp: str | None =
     return events
 
 
+# -- What a session used (v1.68) -----------------------------------------------------
+#
+# Claude Code, Codex and Copilot CLI each write down the tokens of every request
+# in the session's own log on this computer. The hook adds them up as it goes
+# and sends the numbers: the model, how many tokens of each kind, how many
+# requests. Nothing that was said is sent.
+
+USAGE_EVENT = "token_usage"
+USAGE_EVERY = 60.0                      # seconds between looks while an agent works
+USAGE_READ = 8 * 1024 * 1024            # of a log in one look; the rest waits for the next
+USAGE_KINDS = ("input", "output", "cache_read", "cache_write", "cache_write_1h")
+# Some models cost more per token once a request is long. 0 is the usual price.
+USAGE_LONG = (100_000, 200_000, 272_000)
+
+
+def _count(value: Any) -> int:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 < value < 1e12 else 0
+
+
+def usage_of(entry: dict[str, Any], memory: dict[str, Any]) -> tuple[str, str, dict[str, int], bool] | None:
+    """One request in an agent's log: (its id, the model, tokens, fast mode).
+    None for every other line. `memory` is this log's, kept between looks."""
+    kind = entry.get("type")
+    if kind == "assistant" and isinstance(entry.get("message"), dict):                   # Claude Code
+        m = entry["message"]
+        u = m.get("usage")
+        if not isinstance(u, dict) or m.get("model") == "<synthetic>":
+            return None
+        split = u.get("cache_creation") if isinstance(u.get("cache_creation"), dict) else {}
+        hour, written = _count(split.get("ephemeral_1h_input_tokens")), _count(u.get("cache_creation_input_tokens"))
+        return f"{m.get('id')}|{entry.get('requestId')}", str(m.get("model") or ""), {
+            "input": _count(u.get("input_tokens")), "output": _count(u.get("output_tokens")), "cache_read": _count(u.get("cache_read_input_tokens")),
+            "cache_write": max(0, written - hour), "cache_write_1h": hour}, u.get("speed") == "fast"
+    if kind == "session.usage_record" and isinstance(entry.get("data"), dict):           # Copilot CLI
+        u = entry["data"].get("usage")
+        if not isinstance(u, dict):
+            return None
+        read, wrote = _count(u.get("cacheReadTokens")), _count(u.get("cacheWriteTokens"))
+        return "", str(u.get("model") or ""), {"input": max(0, _count(u.get("inputTokens")) - read - wrote), "output": _count(u.get("outputTokens")),
+                                               "cache_read": read, "cache_write": wrote, "cache_write_1h": 0}, False
+    body = entry.get("payload")
+    if not isinstance(body, dict):
+        return None
+    if kind == "turn_context":                                                           # Codex
+        memory["model"] = str(body.get("model") or memory.get("model") or "")[:120]
+    elif kind == "token_usage_record" or (kind == "event_msg" and body.get("type") == "token_count" and not memory.get("records")):
+        # Newer versions write a record for each request, and the running total too.
+        if kind == "token_usage_record":
+            memory["records"] = True
+            u, model = body.get("usage"), body.get("model") or memory.get("model")
+        else:
+            info = body.get("info") if isinstance(body.get("info"), dict) else {}
+            u, model = info.get("last_token_usage"), memory.get("model")
+        if not isinstance(u, dict):
+            return None
+        read, wrote = _count(u.get("cached_input_tokens")), _count(u.get("cache_write_input_tokens"))
+        return "", str(model or ""), {"input": max(0, _count(u.get("input_tokens")) - read - wrote), "output": _count(u.get("output_tokens")),
+                                      "cache_read": read, "cache_write": wrote, "cache_write_1h": 0}, False
+    return None
+
+
+def read_usage(path: Path, memory: dict[str, Any], totals: dict[tuple[str, int, bool], dict[str, int]]) -> None:
+    """Adds the requests written to a log since the last look to `totals`."""
+    try:
+        size = path.stat().st_size
+        start = memory.get("at") if isinstance(memory.get("at"), int) and memory["at"] <= size else 0
+        with open(path, "rb") as fh:
+            fh.seek(start)
+            chunk = fh.read(min(USAGE_READ, size - start))
+    except (OSError, ValueError):
+        return
+    end = chunk.rfind(b"\n") + 1
+    memory["at"] = start + (end if end or len(chunk) < USAGE_READ else len(chunk))      # one line longer than a look is passed over
+    recent = memory.setdefault("recent", {})
+    for line in chunk[:end].splitlines():
+        if b'"usage"' not in line and b"token_count" not in line and b"turn_context" not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        found = usage_of(entry, memory) if isinstance(entry, dict) else None
+        if not found:
+            continue
+        ident, model, used, fast = found
+        asked = sum(used[k] for k in USAGE_KINDS if k != "output")
+        long = max((n for n in USAGE_LONG if asked > n), default=0)
+        fresh = 1
+        if ident:
+            # Claude Code writes a line for each part of an answer, all with
+            # the same request's numbers, the last ones being the full ones.
+            before = recent.pop(ident, None)
+            recent[ident] = used
+            if isinstance(before, dict):
+                used, fresh = {k: max(0, used[k] - _count(before.get(k))) for k in USAGE_KINDS}, 0
+        row = totals.setdefault((model[:120], long, fast), dict.fromkeys((*USAGE_KINDS, "requests"), 0))
+        for k in USAGE_KINDS:
+            row[k] += used[k]
+        row["requests"] += fresh
+    for old in list(recent)[:-40]:
+        recent.pop(old)
+
+
+def usage_events(payload: dict[str, Any], config: Config, agent_id: str, now: float | None = None) -> list[dict[str, Any]]:
+    """What the session has used since the last look, one event per model."""
+    if os.environ.get("SHADOWFAX_USAGE") == "0":
+        return []
+    session = str(payload.get("session_id") or "")
+    name = payload.get("hook_event_name")
+    now = now or time.time()
+    if not session or name not in ("PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd"):
+        return []
+    state_path = config.spool_dir / "usage" / f"{hashlib.sha256(f'{agent_id}|{session}'.encode()).hexdigest()[:24]}.json"
+    state = _read_json(state_path)
+    given = payload.get("transcript_path")
+    if isinstance(given, str) and given:
+        state["log"] = given
+    if not isinstance(state.get("log"), str):
+        return []
+    if name.startswith("PostTool") and now - float(state.get("looked") or 0) < USAGE_EVERY:
+        return []
+    state["looked"] = now
+    log = Path(state["log"]).expanduser()
+    logs = [log]
+    try:                                        # Claude Code's subagents each have a log of their own
+        logs += sorted((log.parent / log.stem / "subagents").glob("*.jsonl"))[-200:]
+    except OSError:
+        pass
+    totals: dict[tuple[str, int, bool], dict[str, int]] = {}
+    kept = state.setdefault("logs", {})
+    for one in logs:
+        memory = kept.setdefault(one.name, {})
+        for _look in range(1 if name.startswith("PostTool") else 5):
+            before = memory.get("at")
+            read_usage(one, memory, totals)
+            if memory.get("at") == before:
+                break
+    out = []
+    for (model, long, fast), row in totals.items():
+        if any(row.values()):
+            meta = {"session_id": session, "model": model or "unknown", **{k: v for k, v in row.items() if v}, "reported_by": f"shadowfax_agent/{VERSION}"}
+            if payload.get("cwd"):
+                meta["project"] = re.split(r"[/\\]", str(payload["cwd"]).rstrip("/\\"))[-1][:120]
+            if long:
+                meta["over"] = long
+            if fast:
+                meta["fast"] = True
+            out.append(make_event(agent_id, USAGE_EVENT, model or "unknown", meta, config.task, now_iso()))
+    first = not state_path.exists()
+    try:
+        _write_private(state_path, state)
+        if first:
+            for old in state_path.parent.glob("*.json"):
+                if now - old.stat().st_mtime > 30 * 86400:
+                    old.unlink(missing_ok=True)
+    except OSError:
+        return []                               # not remembered, so it would be counted twice
+    return out
+
+
+def _usage(payload: dict[str, Any], config: Config, agent_id: str, via: str = "") -> list[dict[str, Any]]:
+    try:
+        events = usage_events(payload, config, agent_id)
+    except Exception as exc:
+        Spool(config.spool_dir).note(f"counting tokens failed: {exc!r}")
+        return []
+    for e in events:
+        if via:
+            e["metadata"]["via"] = via
+    return events
+
+
 def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False,
              copilot: bool = False, policy: bool = False, out: Any = None) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, and prints nothing:
@@ -2464,6 +2636,7 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         else:
             events = hook_events(payload, config.agent_id, config.task,
                                  skip_mcp=os.environ.get("SHADOWFAX_HOOK_SKIP_MCP") == "1")
+        events += _usage(payload, config, codex_agent_id(config.agent_id) if codex else config.agent_id, "codex" if codex else "")
         if not events:
             return 0
         reporter = Reporter(config=config, transport=transport, background=False)
@@ -2894,6 +3067,7 @@ def _run_copilot_hook(payload: dict[str, Any], config: Config, transport: Any = 
         events = []                     # reported once it has run; ask_before has had its look
     else:
         events = copilot_events(payload, mine.agent_id, mine.task)
+    events += _usage(payload, mine, mine.agent_id, "copilot")
     if not events:
         return 0
     reporter = Reporter(config=mine, transport=transport, background=False)

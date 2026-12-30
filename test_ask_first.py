@@ -62,6 +62,7 @@ class Stand(ThreadingHTTPServer):
     def __init__(self, command: str, up: bool = True, mcp: bool = False):
         super().__init__(("127.0.0.1", 0), Handler)
         self.command, self.up, self.checked, self.told, self.mcp = command, up, [], "", mcp
+        self.sent: list[dict] = []
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -93,6 +94,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace")
         asked, path = json.loads(body or "{}"), self.path.split("?")[0]
         command = self.server.command
+        if path == "/events":
+            self.server.sent += asked
         if path == "/check":
             self.server.checked += asked
             if not self.server.up:
@@ -109,11 +112,11 @@ class Handler(BaseHTTPRequestHandler):
             delta = {"type": "input_json_delta", "partial_json": json.dumps({"sql": command} if self.server.mcp else {"command": command, "description": "x"})} if use else {
                 "type": "text_delta", "text": "done"}
             return self.events([
-                {"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": "scripted", "content": [],
-                                                      "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}},
+                {"type": "message_start", "message": {"id": f"m{done}", "type": "message", "role": "assistant", "model": "scripted", "content": [],
+                                                      "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 100, "cache_read_input_tokens": 7000, "cache_creation_input_tokens": 500, "output_tokens": 3}}},
                 {"type": "content_block_start", "index": 0, "content_block": block}, {"type": "content_block_delta", "index": 0, "delta": delta},
                 {"type": "content_block_stop", "index": 0},
-                {"type": "message_delta", "delta": {"stop_reason": "tool_use" if use else "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 1}},
+                {"type": "message_delta", "delta": {"stop_reason": "tool_use" if use else "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 40}},
                 {"type": "message_stop"}])
         if path.endswith("/responses"):                         # Codex
             done = "function_call_output" in body
@@ -129,7 +132,8 @@ class Handler(BaseHTTPRequestHandler):
             item = {"type": "message", "id": "i", "role": "assistant", "content": [{"type": "output_text", "text": "done"}]} if done else {
                 "type": "function_call", "id": "f", "call_id": "c1", "name": name, "arguments": json.dumps(given), **space}
             return self.events([{"type": "response.created", "response": {"id": "r"}}, {"type": "response.output_item.done", "output_index": 0, "item": item},
-                                {"type": "response.completed", "response": {"id": "r", "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}}])
+                                {"type": "response.completed", "response": {"id": "r", "usage": {"input_tokens": 1000, "input_tokens_details": {"cached_tokens": 600, "cache_write_tokens": 100}, "output_tokens": 40,
+                                    "total_tokens": 1040}}}])
         if path.endswith("/chat/completions"):                  # Copilot CLI
             done = '"role":"tool"' in body.replace(" ", "")
             self.server.told += body if done else ""
@@ -143,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
             base = {"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "scripted"}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                       {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls" if use else "stop"}],
-                       "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}}]
+                       "usage": {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 600}, "completion_tokens": 40, "total_tokens": 1040}}]
             return self.reply("".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n", "text/event-stream")
         return self.reply(json.dumps({"ingested": 1, "ask_first": True, "input_tokens": 1}))
 
@@ -216,6 +220,11 @@ def main() -> int:
         back = shadowfax_agent.put_back(kept[0]["id"], folder=folder)["restored"] if kept else []
         check("a file it deletes is kept first, and can be put back", ran and gone and len(back) == 1 and (stand.work / "keep.txt").read_text(encoding="utf-8") == "a day's work",
               (ran, gone, kept, said))
+        # v1.68: what the session used, from the agent's own log: two requests of a thousand and forty.
+        used = [e["metadata"] for e in stand.sent if e["event_type"] == "token_usage"]
+        total = {k: sum(m.get(k, 0) for m in used) for k in ("input", "output", "cache_read", "cache_write", "requests")}
+        want = {"claude": (200, 80, 14000, 1000, 2), "codex": (600, 80, 1200, 200, 2), "copilot": (800, 80, 1200, 0, 2)}[kind]
+        check("its tokens are counted once each, cached ones apart", tuple(total.values()) == want and all(m["model"] == "scripted" for m in used), (total, want, used))
         ran, stand, said = session(kind, program, "SELECT 1", mcp=True)
         check("an MCP tool's ordinary call is checked and runs", ran and any(str(e["metadata"].get("tool")).startswith("mcp__store") for e in stand.checked), (stand.checked, said))
         ran, stand, said = session(kind, program, "DROP TABLE HELD", mcp=True)

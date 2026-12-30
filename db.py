@@ -644,6 +644,27 @@ def tool_calls(conn: sqlite3.Connection, since: str, before: str) -> list[dict[s
     return out
 
 
+def session_rows(conn: sqlite3.Connection, since: str, limit: int = 60_000) -> list[dict[str, Any]]:
+    """What AI agents did from `since` on, oldest first, without what came
+    back to them unless it raised an alert: that's most of the bytes (v1.68)."""
+    rows = conn.execute("SELECT * FROM events WHERE timestamp >= ? AND actor_type = 'ai_agent' "
+                        "AND (event_type != 'tool_result' OR id IN (SELECT event_id FROM alerts)) "
+                        "ORDER BY timestamp DESC, id DESC LIMIT ?", (since, limit)).fetchall()
+    return [_row_to_event(r) for r in reversed(rows)]
+
+
+def event_by_id(conn: sqlite3.Connection, event_id: int) -> dict[str, Any] | None:
+    row = conn.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+    return _row_to_event(row) if row else None
+
+
+def agent_events_between(conn: sqlite3.Connection, agent: str, since: str, before: str, limit: int = 20_000) -> list[dict[str, Any]]:
+    """An agent's events and its subagents' (`agent:reviewer`), oldest first (v1.68)."""
+    rows = conn.execute("SELECT * FROM events WHERE (actor_id = ? OR substr(actor_id, 1, ?) = ?) AND timestamp >= ? AND timestamp <= ? "
+                        "ORDER BY timestamp, id LIMIT ?", (agent, len(agent) + 1, agent + ":", since, before, limit)).fetchall()
+    return [_row_to_event(r) for r in rows]
+
+
 def first_event_at(conn: sqlite3.Connection, skip: int = 0) -> list[dict[str, Any]]:
     """The oldest events by time, enough of them to look past the sample data (v1.65)."""
     return [dict(r) for r in conn.execute("SELECT timestamp, actor_id, event_type, target FROM events ORDER BY timestamp, id LIMIT ?", (skip + 1,))]

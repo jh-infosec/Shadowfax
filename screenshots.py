@@ -26,6 +26,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import example_session
 import test_dashboard
 
 DEFAULT_URL = "http://127.0.0.1:8000"
@@ -464,6 +465,20 @@ def main(argv: list[str] | None = None) -> int:
         end = page.locator(".undo-drawer > .set-note").last.bounding_box()
         page.screenshot(path=str(OUT / "undo.png"), clip={"x": box["x"], "y": box["y"], "width": box["width"], "height": min(box["height"], end["y"] + end["height"] + 20 - box["y"])})
         shots.append("undo.png")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # v1.68: a session played back, at the step that sent the secrets.
+        listed, whole = example_session.session()
+        page.route("**/sessions?*", lambda route: route.fulfill(json=listed))
+        page.route("**/sessions/e*", lambda route: route.fulfill(json=whole))
+        page.get_by_role("button", name="Sessions", exact=True).click()
+        page.locator(".ses-row").first.click(timeout=10000)
+        page.get_by_role("button", name="Next alert", exact=True).click(timeout=10000)
+        page.get_by_role("button", name="Next alert", exact=True).click()
+        page.wait_for_timeout(500)
+        page.locator(".sessions-drawer").screenshot(path=str(OUT / "session-replay.png"))
+        shots.append("session-replay.png")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 

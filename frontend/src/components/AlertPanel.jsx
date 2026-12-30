@@ -17,7 +17,7 @@ function Field({ label, children }) {
   );
 }
 
-export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowledge, onAssign, onNotes, onMute,
+export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowledge, onAssign, onNotes, onMute, onReplay,
                                      canAct }) {
   if (!a) return null;
   const tech = a.attack || [];
@@ -87,6 +87,7 @@ export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowl
             <button className="btn" onClick={() => onNotes(a)}>{a.note_count ? `Notes (${a.note_count})` : "Add a note"}</button>
           )}
           {canAct && onMute && !a.suppressed_by && <button className="btn" onClick={() => onMute(a)}>Mute like this</button>}
+          {onReplay && a.actor_type === "ai_agent" && a.event_id && <button className="btn" onClick={() => onReplay(a)}>Replay this</button>}
           <button className="btn" onClick={() => onSelectActor(a.actor_id)}>Open the agent <Icon name="arrow" size={12} /></button>
         </div>
 

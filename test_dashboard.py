@@ -39,6 +39,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+import example_session
+
 DEFAULT_URL = "http://127.0.0.1:8000"
 
 passed = 0
@@ -127,6 +129,7 @@ def run(url: str, headed: bool) -> int:
             _run_report_checks(browser, url)
             _run_try_checks(browser, url)
             _run_undo_checks(browser, url)
+            _run_session_checks(browser, url)
             _run_reset_checks(browser, url)
             _run_two_factor_checks(browser, url)
             _run_rotation_checks(browser, url)
@@ -1597,6 +1600,54 @@ UNDO = {"here": True, "enabled": True, "days": 14, "entries": [
     {"id": "20261229135800000000-b1b2c3", "when": "2026-12-29T13:58:00", "agent": "ai-agent-laptop-codex", "tool": "Bash", "command": "git checkout -- .", "why": "", "missed": 0,
      "cut": False, "cwd": "C:\\work\\shop", "gone": 0, "changed": 1, "more": 0,
      "files": [{"path": "C:\\work\\shop\\src\\prices.js", "size": 7_212, "now": "changed", "kept": True}]}]}
+
+
+def _run_session_checks(browser, url: str) -> None:
+    """v1.68: a session played back. A made-up one, so it's the same every time."""
+    listed, whole = example_session.session()
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    page.goto(url, wait_until="networkidle")
+    page.fill('input[autocomplete="username"]', USERNAME)
+    page.fill('input[type="password"]', PASSWORD)
+    page.click('button[type="submit"]')
+    page.wait_for_selector(".table-wrap", timeout=20000)
+    page.get_by_role("button", name="Sessions", exact=True).click()
+    page.wait_for_selector(".ses-list", timeout=15000)
+    check("the sessions open, from the real server", page.locator(".sessions-drawer .error-banner").count() == 0)
+    page.keyboard.press("Escape")
+    page.route(re.compile(r"/sessions\?"), lambda r: r.fulfill(json=listed))
+    page.route(re.compile(r"/sessions/e"), lambda r: r.fulfill(json=whole))
+    page.route(re.compile(r"/undo$"), lambda r: r.fulfill(json={"here": True, "enabled": True, "entries": [{"id": "1", "call": "call-9", "gone": 2, "changed": 0}]}))
+    page.get_by_role("button", name="Sessions", exact=True).click()
+    page.wait_for_selector(".ses-row", timeout=15000)
+    row = page.inner_text(".ses-row")
+    check("a session says what it did, raised and cost", all(w in row for w in ("shop", "11 steps", "1 file changed", "1 critical", "$0.55", "387K tokens")), row)
+    page.click(".ses-row")
+    page.wait_for_selector(".rep-steps", timeout=15000)
+    check("it opens at the first step of eleven", page.locator(".rep-steps li").count() == 11 and "Step 1 of 11" in page.inner_text(".rep-now"))
+    page.get_by_role("button", name="Next alert", exact=True).click()
+    page.get_by_role("button", name="Next alert", exact=True).click()
+    check("Next alert goes to the step that raised it, and shows what it was",
+          "Step 9 of 11" in page.inner_text(".rep-now") and "$0.45" in page.inner_text(".rep-now") and ".env" in page.inner_text(".rep-alert") and page.is_disabled("text=Next alert"))
+    page.locator(".rep-steps").focus()
+    page.keyboard.press("ArrowDown")
+    check("the arrow keys step through it, and a deleted file can be put back from there", "Step 10 of 11" in page.inner_text(".rep-now") and "2 files deleted" in page.inner_text(".rep-undo"))
+    page.keyboard.press("Home")
+    page.get_by_role("button", name="Play", exact=True).click()
+    page.wait_for_function("() => /Step [3-9] of/.test(document.querySelector('.rep-now').textContent)", timeout=15000)
+    page.get_by_role("button", name="Pause", exact=True).click()
+    stopped = page.inner_text(".rep-now")
+    page.wait_for_timeout(1300)
+    check("it plays by itself and pauses", page.inner_text(".rep-now") == stopped)
+    page.keyboard.press("Escape")
+    page.unroute(re.compile(r"/sessions/e"))
+    page.locator("tbody tr:has-text('agent')").first.click()
+    page.wait_for_selector(".alert-panel", timeout=15000)
+    page.get_by_role("button", name="Replay this", exact=True).click()
+    page.wait_for_selector(".rep-alert", timeout=15000)
+    check("an agent's alert opens its session at that step", page.locator(".rep-steps li.on .ses-mark").count() == 1)
+    context.close()
 
 
 def _run_undo_checks(browser, url: str) -> None:

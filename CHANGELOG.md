@@ -1,5 +1,24 @@
 # Changelog
 
+## Version 1.68.0
+
+### Added
+
+- **Sessions.** What each agent did, a sitting at a time: how long, how many
+  steps, files changed, alerts, tokens and cost.
+- **Session replay.** Step or play through one: every command, file, page and
+  hand-off, what came back, and each alert at the step that raised it. If the
+  agent deleted a file there, put it back from there. An agent's alert has a
+  Replay this button that opens it at that step.
+- **Tokens and cost** for Claude Code, Codex and Copilot CLI, counted from their
+  own session logs. Only the numbers are sent. The cost is an estimate at list
+  price, and `model_prices` in the policy adds or changes one.
+
+### Changed
+
+- The machine at the foot of the menu is left out in windows under 830 pixels
+  high, where it was cut in half.
+
 ## Version 1.67.0
 
 ### Added

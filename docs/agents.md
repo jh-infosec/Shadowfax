@@ -294,6 +294,34 @@ This was built against Copilot CLI 1.0.129 on Linux. `python test_copilot.py`
 checks the version you have, offline and without a GitHub account. Copilot in
 VS Code and on github.com aren't covered by it.
 
+### Sessions, and what they cost
+
+**Sessions** in the menu lists what each agent did, a sitting at a time. Open one
+to step through every command, file, page and hand-off, what came back, and the
+alerts where they were raised. A subagent's steps are in its session. An agent
+that doesn't say which session it's in, such as one using the Python library, is
+split where it was quiet for half an hour.
+
+From version 1.68 the hook also counts tokens for Claude Code, Codex and Copilot
+CLI. They write each request's numbers in the session's own log on your computer,
+and the hook adds them up once a minute and at the end. Only the numbers and the
+model's name are sent, never what was said. There's nothing to set up again.
+
+The cost is an estimate, at the makers' list prices of 29 December 2026
+([Anthropic](https://platform.claude.com/docs/en/about-claude/pricing),
+[OpenAI](https://developers.openai.com/api/docs/pricing)). On a subscription you
+pay the subscription, not this, but it still shows which sessions are the heavy
+ones. A model Shadowfax has no price for shows its tokens only. To add one, or to
+change a price, put it in the policy, in dollars for a million tokens:
+
+```json
+"model_prices": {
+  "my-model": { "input": 1.5, "output": 6, "cache_read": 0.15 }
+}
+```
+
+To stop counting, set `SHADOWFAX_USAGE=0` where the agent runs.
+
 ### Undo
 
 Before Claude Code, Codex or Copilot CLI deletes or writes over a file, the hook

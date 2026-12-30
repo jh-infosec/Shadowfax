@@ -9400,7 +9400,7 @@ check("the app's options are read and changed only by the dashboard of the serve
       and "if (!fromDashboard(e) || !isOwnServer(origin)) return null;" in _mainjs162
       and "Object.hasOwn(appOptions(), name)" in _mainjs162)
 check("the sidebar shows which panel is open, one panel at a time, and stays in reach",
-      _side135.count("active={view === ") == 15 and "const closeViews = () =>" in _appsrc134
+      _side135.count("active={view === ") == 16 and "const closeViews = () =>" in _appsrc134
       and ".drawer-overlay, .ap-overlay { background: rgba(1, 4, 5, 0.66); z-index: 50; left: calc(var(--nav-w)" in _mach157)
 _dcss157 = (_root131 / "desktop/connect.css").read_text(encoding="utf-8") + (_root131 / "desktop/connect.html").read_text(
     encoding="utf-8") + (_root131 / "desktop/connect.js").read_text(encoding="utf-8")
@@ -11845,6 +11845,83 @@ check("putting it back is one call, and the ledger says who did it, not which fi
 check("one that's gone is said to be, and an agent can't write the record itself", _near167.post("/undo/20260101000000000000-abcdef", json={}).status_code == 404
       and client.post("/events", json=[{"timestamp": "2026-12-29T10:00:00", "actor_id": "a", "actor_type": "ai_agent", "event_type": "files_put_back", "target": "x"}]).status_code == 400)
 del os.environ["SHADOWFAX_AGENT_CONFIG"]
+
+print("\n== v1.68: sessions, replayed, and what they cost ==")
+import example_session as _ex168      # noqa: E402
+import prices as _pr168      # noqa: E402
+import replay as _re168      # noqa: E402
+
+_million = {"input": 1_000_000, "output": 1_000_000}
+check("a price is found however the model is written, and none is made up", [_pr168.cost(m, _million) for m in ("claude-opus-5-6", "claude-opus-5.6", "claude-opus-5-6[1m]", "anthropic/claude-haiku-4-5",
+      "claude-opus-4-5-20251101", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", "gpt-6.2-sol", "gpt-5.5-2026-04-23", "llama-9", "", None)] == [24, 24, 24, 6, 30, 18, 12, 35, None, None, None])
+check("cached tokens, long requests and fast mode have their own prices",
+      [round(_pr168.cost("claude-opus-5-6", {k: 1_000_000}), 4) for k in ("cache_read", "cache_write", "cache_write_1h")] == [0.2, 5, 8] and _pr168.cost("gpt-6.2-sol", _million, None, 272_000) == 19
+      and _pr168.cost("gpt-6.2-sol", _million, None, 200_000) == 12 and _pr168.cost("claude-haiku-5-5", _million, None, 100_000) == 3 and _pr168.cost("claude-opus-5-6", _million, None, 0, True) == 48)
+_own168 = {"model_prices": {"llama-9": {"input": 1, "output": 2}, "claude-opus-5-6": {"input": 3, "output": 3}, "bad": {"input": "x"}, "worse": 4}}
+check("the policy can add a price or replace one", _pr168.cost("llama-9", _million, _own168) == 3 and _pr168.cost("claude-opus-5-6", _million, _own168) == 6 and _pr168.cost("bad", _million, _own168) is None
+      and _pr168.cost("claude-opus-5-6", {"input": float("nan"), "output": -5}, {"model_prices": 7}) == 0)
+
+_d168 = _Path(tempfile.mkdtemp())
+_c168 = sfa.Config()
+_c168.spool_dir, _c168.agent_id = _d168 / "spool", "laptop"
+_log168 = _d168 / "abc.jsonl"
+def _line168(ident, out, model="claude-opus-5-6", **more):
+    return json.dumps({"type": "assistant", "requestId": "r", "message": {"id": ident, "model": model, "content": [{"type": "text", "text": "the secret plan"}],
+                       "usage": {"input_tokens": 10, "output_tokens": out, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 30, "cache_creation": {"ephemeral_1h_input_tokens": 20}, **more}}}) + "\n"
+def _use168(event="Stop", **more):
+    return sfa.usage_events({"hook_event_name": event, "session_id": "abc", "transcript_path": str(_log168), "cwd": "C:\\work\\shop", **more}, _c168, "laptop")
+_log168.write_text("not json\n" + _line168("m1", 5) + _line168("m1", 50) + _line168("m2", 7)[:60], encoding="utf-8")
+_u168 = [e["metadata"] for e in _use168()]
+check("a request written in several lines is counted once, with its last numbers",
+      len(_u168) == 1 and {k: _u168[0].get(k) for k in ("input", "output", "cache_read", "cache_write", "cache_write_1h", "requests", "project")}
+      == {"input": 10, "output": 50, "cache_read": 100, "cache_write": 10, "cache_write_1h": 20, "requests": 1, "project": "shop"} and "secret plan" not in json.dumps(_u168))
+_log168.write_text("not json\n" + _line168("m1", 5) + _line168("m1", 50) + _line168("m1", 60) + _line168("m2", 7) + _line168("m3", 1, input_tokens=300_000), encoding="utf-8")
+_u168 = [e["metadata"] for e in _use168()]
+check("the next look counts only what's new, and long requests apart", [(m.get("over"), m["output"], m["requests"]) for m in _u168] == [(None, 17, 1), (272_000, 1, 1)] and _use168() == [])
+(_d168 / "abc" / "subagents").mkdir(parents=True)
+(_d168 / "abc" / "subagents" / "agent-1.jsonl").write_text(_line168("s1", 9, model="claude-haiku-5-5"), encoding="utf-8")
+check("a subagent's own log is counted with its session", [(e["target"], e["metadata"]["output"]) for e in _use168()] == [("claude-haiku-5-5", 9)])
+with _log168.open("a", encoding="utf-8") as _f168:
+    _f168.write(_line168("m4", 2))
+check("while an agent works it's looked at once a minute at most", _use168("PostToolUse") == [] and len(_use168("SessionEnd")) == 1)
+os.environ["SHADOWFAX_USAGE"] = "0"
+_no168 = _use168()
+del os.environ["SHADOWFAX_USAGE"]
+check("counting can be turned off, and a session with no log is left alone", _no168 == [] and sfa.usage_events({"hook_event_name": "Stop", "session_id": "zz"}, _c168, "laptop") == [])
+_cx168 = {}
+_old168 = [sfa.usage_of(e, _cx168) for e in ({"type": "turn_context", "payload": {"model": "gpt-6.2-sol"}},
+    {"type": "event_msg", "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 1000, "cached_input_tokens": 900, "output_tokens": 5}}}},
+    {"type": "token_usage_record", "payload": {"model": "gpt-6.2-sol", "usage": {"input_tokens": 10, "output_tokens": 1}}}, {"type": "event_msg", "payload": {"type": "token_count", "info": {"last_token_usage": {"input_tokens": 10}}}})]
+check("Codex's two ways of writing it down aren't added together", _old168[0] is None and _old168[1][2]["input"] == 100 and _old168[1][2]["cache_read"] == 900 and _old168[2] is not None and _old168[3] is None)
+
+_now168 = app_module._naive_utc_now().replace(microsecond=0)
+_events168 = _ex168.events(_now168 - app_module.timedelta(minutes=20))
+for _e168 in _events168:
+    _e168["actor_id"] = "replay-agent"
+_ing168 = client.post("/events", json=_events168)
+_l168 = client.get("/sessions?days=1&limit=500").json()
+_s168 = next(s for s in _l168["sessions"] if s["agent"] == "replay-agent")
+_r168 = client.get(f"/sessions/{_s168['id']}").json()
+check("a session is listed with what it did, raised and used", _ing168.status_code == 200 and _s168["calls"] == 11 and _s168["files"] == 1 and _s168["project"] == "shop" and _s168["worst"] == "critical"
+      and _s168["used"]["tokens"]["total"] == 387_440 and abs(_s168["used"]["cost"] - 0.54501) < 1e-6 and _l168["cost"] >= _s168["used"]["cost"])
+check("replayed, a call and its answer are one step, in order, with the alerts where they were raised",
+      len(_r168["steps"]) == 11 and "29.97" in _r168["steps"][1]["output"] and [i for i, s in enumerate(_r168["steps"]) if any(a["severity"] in ("critical", "high") for a in s["alerts"])] == [5, 8]
+      and _r168["steps"][8]["after"] == 118 and _r168["steps"][-1]["spent"]["tokens"] == 387_440 and _r168["steps"][8]["call"] == "call-8")
+check("the list and the replay agree on the alerts", sum(_s168["alerts"].values()) == sum(len(s["alerts"]) for s in _r168["steps"]) == sum(_r168["alerts"].values()))
+_mid168 = client.get("/actors/replay-agent").json()["events"][9]["id"]
+check("any event of a session opens the whole of it", len(client.get(f"/sessions/e{_mid168}").json()["steps"]) == 11)
+_quiet168 = client.get("/actors/replay-agent").json()
+check("counting tokens isn't something the agent did: no alert comes of it", not any(a["event_id"] in {e["id"] for e in _quiet168["events"] if e["event_type"] == "token_usage"} for a in _quiet168["alerts"]))
+def _plain168(minute, who="gap-agent", **meta):
+    return {"id": minute + 1, "timestamp": f"2026-12-01T{10 + minute // 60}:{minute % 60:02d}:00", "actor_id": who, "actor_type": "ai_agent", "event_type": "tool_call", "target": "x", "metadata": {"tool": "Bash", "command": "ls", **meta}}
+check("an agent that names no session is split where it was quiet for half an hour, and subagents share their session",
+      [len(g) for g in _re168.groups([_plain168(0), _plain168(29), _plain168(58), _plain168(100)])] == [3, 1]
+      and [len(g) for g in _re168.groups([_plain168(0, session_id="a"), _plain168(1, "gap-agent:reviewer", session_id="a", parent_agent="gap-agent"), _plain168(2, session_id="b"), _plain168(300, session_id="a")])] == [3, 1])
+check("one that isn't there, or isn't an agent's, is a 404, and it needs signing in", [client.get(f"/sessions/{x}").status_code for x in ("e999999999", "x", "e1;drop", "e0")] == [404] * 4
+      and client.get("/sessions", headers={"Authorization": ""}).status_code == 401 and viewer.get("/sessions").status_code == 200)
+_odd168 = [{**_plain168(n), "metadata": m} for n, m in enumerate(({}, {"tool": 5, "arguments": 7}, {"tool": None, "command": ["x"]}, {"session_id": ""}, {"session_id": 4}, {"exit_status": {}}, {"parent_agent": 3}))]
+_odd168 += [{**_plain168(20 + n), "event_type": t} for n, t in enumerate(("tool_result", "agent_handoff", "memory_loaded", "session_ended", "config_changed", "completion_claim", "tool_call_held", "tool_call_attempt", "token_usage", "something_new"))]
+check("odd events don't break it", len(_re168.steps(_odd168, [], None)["steps"]) == 16 and bool(_re168.sessions(_odd168, [], None)))
 
 print("\n== reset ==")
 r = client.post("/reset")
