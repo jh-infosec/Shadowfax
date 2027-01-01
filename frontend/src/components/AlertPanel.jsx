@@ -64,6 +64,18 @@ export default function AlertPanel({ alert: a, onClose, onSelectActor, onAcknowl
               </div>
             </Field>
           )}
+          {a.owasp?.length > 0 && (
+            <Field label="OWASP agent risk">
+              <div className="ap-tech">
+                {a.owasp.map((r) => (
+                  <a key={r.id} className="ap-tech-item ap-risk" href={r.url} target="_blank" rel="noreferrer">
+                    <span className="attack-badge">{r.id}</span>
+                    <span className="ap-tech-name">{r.name}<small>{r.plain}</small></span>
+                  </a>
+                ))}
+              </div>
+            </Field>
+          )}
           {(a.source_tool || a.suppressed_by) && (
             <Field label="Source">
               {a.source_tool ? `reported by ${a.source_tool}${a.validated === false ? ", unvalidated" : ""}`

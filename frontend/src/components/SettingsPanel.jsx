@@ -12,10 +12,10 @@ function shortPath(p) {
 
 // The files hooks live in. Codex's config.toml can hold them too, but having
 // none there is ordinary, so it only gets a chip when it has something to say.
-const HOOK_FILES = ["Claude Code's settings", "Codex's hooks", "Copilot's hooks"];
-const AGENTS = ["Codex's", "Copilot's"];
+const HOOK_FILES = ["Claude Code's settings", "Codex's hooks", "Copilot's hooks", "Cursor's hooks"];
+const AGENTS = ["Codex's", "Copilot's", "Cursor's"];
 const whose = (f) => AGENTS.find((a) => f.kind.startsWith(a))
-  || (/[/\\]\.copilot[/\\]/.test(f.path) ? "Copilot's" : "Claude Code's");
+  || (/[/\\]\.copilot[/\\]/.test(f.path) ? "Copilot's" : /[/\\]\.cursor[/\\]/.test(f.path) ? "Cursor's" : "Claude Code's");
 
 function title(files) {
   const names = ["Claude Code's", ...AGENTS].filter((a) => files.some((f) => whose(f) === a));

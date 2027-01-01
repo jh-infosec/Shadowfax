@@ -1,5 +1,24 @@
 # Changelog
 
+## Version 1.69.0
+
+### Added
+
+- **Cursor.** `python shadowfax_agent.py cursor --write` adds Shadowfax's hooks
+  to Cursor. Its commands, file edits, reads, MCP tools, subagents and the links
+  in its answers are reported under `-cursor`. Undo and Ask me first work with
+  it too. Cursor can't ask you, so a command that would have to wait is stopped
+  and it tells you why.
+- If you had Claude Code connected, Cursor was already running those hooks and
+  Shadowfax ignored what they said. Now it's reported, and only once when both
+  are connected.
+- Caught: an agent taking Shadowfax's hooks out of Cursor, `cursor-agent` run
+  with `--force` or `--yolo`, and a project whose Cursor hooks run a download.
+- **OWASP's list of agent risks.** An AI agent's alert says which of the ten
+  risks (ASI01 to ASI10) it falls under, and typing `ASI04` in the search box
+  finds everything under that one. The activity report has a table of all ten,
+  with what Shadowfax can't see of each.
+
 ## Version 1.68.0
 
 ### Added

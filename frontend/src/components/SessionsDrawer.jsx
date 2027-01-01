@@ -74,7 +74,7 @@ function List({ onOpen }) {
       </div>
       {data && data.count > data.sessions.length && <p className="set-note">The newest {data.sessions.length} of {data.count.toLocaleString()} are shown.</p>}
       {data && <p className="set-note">Cost is an estimate: tokens at the makers' list prices of {new Date(`${data.prices_as_of}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.
-        If you pay by subscription, that's what you pay, not this. Tokens are counted for Claude Code, Codex and Copilot CLI from version 1.68 of shadowfax_agent.py.</p>}
+        If you pay by subscription, that's what you pay, not this. Tokens are counted for Claude Code, Codex and Copilot CLI from version 1.68 of shadowfax_agent.py. Cursor doesn't say how it counts them, so its sessions show no cost.</p>}
     </>
   );
 }

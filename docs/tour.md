@@ -213,7 +213,8 @@ it back with one click. The copies never leave the computer.
 ![Undo listing five files an agent's rm -rf deleted, with a button to put them all back, and one it changed](screenshots/undo.png)
 
 **A report for a customer,** saved as a PDF, with a number that's kept in the
-ledger.
+ledger. It sorts the alerts by OWASP's ten agent risks and says what Shadowfax
+can't see of each.
 
 ![The Report panel, with the short version for a customer](screenshots/report.png)
 

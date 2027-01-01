@@ -46,6 +46,7 @@ CODEX_CONFIG = "Codex's settings (config.toml)"
 # v1.60: GitHub Copilot CLI's. A project's settings can turn off all of yours.
 COPILOT_HOOKS = "Copilot's hooks"
 COPILOT_SETTINGS = "Copilot's settings"
+CURSOR_HOOKS = "Cursor's hooks"      # v1.69
 
 # Environment variables in a settings file's "env" block that switch off a
 # protection, claim one is there, or send the agent's traffic somewhere else.
@@ -130,6 +131,8 @@ def kind_of(path: str) -> str | None:
             return CODEX_HOOKS
         if name == "config.toml":
             return CODEX_CONFIG
+    if name == "hooks.json" and re.search(r"/(?:\.cursor|etc/cursor|programdata/cursor|application support/cursor)/hooks\.json$", f"/{p}"):
+        return CURSOR_HOOKS
     if name.endswith(".json") and ("/.copilot/hooks/" in f"/{p}" or "/.github/hooks/" in f"/{p}"
                                    or re.search(r"/(?:github-copilot|github/copilot)/policy\.d/", f"/{p}")):
         return COPILOT_HOOKS
@@ -137,7 +140,7 @@ def kind_of(path: str) -> str | None:
         return COPILOT_SETTINGS
     if name == ".claude.json":
         return STATE
-    if name == ".mcp.json" or re.search(r"/(?:\.copilot/mcp-config|\.github/mcp)\.json$", f"/{p}"):
+    if name == ".mcp.json" or re.search(r"/(?:\.copilot/mcp-config|\.github/mcp|\.cursor/mcp)\.json$", f"/{p}"):
         return MCP_CONFIG
     return None
 
@@ -407,7 +410,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
                              silences=True))
     cmds = sorted(set(_HOOK_CMD.findall(new)) - set(_HOOK_CMD.findall(old)))
     cmds = [c for c in cmds if "shadowfax_agent" not in c.lower()]
-    if cmds and kind in (SETTINGS, CODEX_HOOKS, CODEX_CONFIG, COPILOT_HOOKS, COPILOT_SETTINGS):
+    if cmds and kind in (SETTINGS, CODEX_HOOKS, CODEX_CONFIG, COPILOT_HOOKS, COPILOT_SETTINGS, CURSOR_HOOKS):
         found.append(Finding(HIGH, f"added a hook that runs `{cmds[0][:120]}`"))
     elif cmds:
         found.append(Finding(MEDIUM, f"added an MCP server (`{cmds[0][:100]}`)"))
@@ -436,6 +439,7 @@ def text_changes(old: str, new: str, kind: str) -> list[Finding]:
 # took seconds for one padded command, and a request can carry a thousand (v1.52).
 _SHELL_PATHS = re.compile(r"(?<![\w~$%{}:./\\-])[\w~$%{}:./\\-]*(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
                           r"\.codex[/\\](?:hooks\.json|config\.toml)|"
+                          r"\.cursor[/\\](?:hooks|mcp)\.json|(?:/etc|ProgramData|Application Support)[/\\]Cursor[/\\]hooks\.json|"
                           r"\.copilot[/\\](?:hooks(?:[/\\][\w.-]{1,80})?|settings\.json|mcp-config\.json)|"
                           r"(?:github-copilot|GitHub[/\\]Copilot)[/\\]policy\.d(?:[/\\][\w.-]{1,80})?|"
                           r"\.github[/\\](?:hooks[/\\][\w.-]{1,80}\.json|copilot[/\\]settings(?:\.local)?\.json|mcp\.json)|"
@@ -464,6 +468,10 @@ _COPILOT_NO_APPROVALS = re.compile(r"\bcopilot\b[^\n|;&]{0,400}?\s--(?:yolo|allo
 _COPILOT_ELSEWHERE = re.compile(r"\bCOPILOT_HOME\s*=\s*[^\n]{1,300}?\bcopilot(?:\.exe|\.cmd)?\b(?!['\"]?\s*[=/\\])", re.I)
 _COPILOT_HOOKS_GONE = re.compile(r"(?:\brm\b|\bdel\b|\berase\b|\bmv\b|\bmove\b|\bunlink\b|Remove-Item|Move-Item|\bri\b)[^\n;|&]{0,300}?"
                                  r"(?:\.copilot[/\\]hooks|copilot[/\\]policy\.d)(?:[/\\]?(?:['\"\s;|&]|$|\*|shadowfax))", re.I)
+# v1.69: Cursor's command line agent told to run everything.
+_CURSOR_NO_APPROVALS = re.compile(r"\bcursor-agent\b[^\n|;&]{0,400}?\s(?:--force|--yolo|-f)(?=\s|$)", re.I)
+_CURSOR_HOOKS_GONE = re.compile(r"(?:\brm\b|\bdel\b|\berase\b|\bmv\b|\bmove\b|\bunlink\b|Remove-Item|Move-Item|\bri\b)[^\n;|&]{0,300}?"
+                                r"cursor[/\\]hooks\.json", re.I)
 _MCP_ADD = re.compile(r"\bclaude\s+mcp\s+(?:add|add-json|add-from-claude-desktop)\b", re.I)
 _CONFIG_SET = re.compile(r"\bclaude\s+config\s+(?:set|add)\b", re.I)
 
@@ -476,7 +484,7 @@ def shell_changes(command: str) -> list[Finding]:
     cmd = command or ""
     paths = [m.group(0) for m in _SHELL_PATHS.finditer(cmd)]
     if paths and (_SHELL_WRITES.search(cmd) or _REDIRECT_INTO.search(cmd)):
-        kinds = {kind_of(p) or (COPILOT_HOOKS if "copilot" in p.lower() else SHADOWFAX if "shadowfax" in p.lower()
+        kinds = {kind_of(p) or (COPILOT_HOOKS if "copilot" in p.lower() else CURSOR_HOOKS if "cursor" in p.lower() else SHADOWFAX if "shadowfax" in p.lower()
                                 else SETTINGS) for p in paths}
         if SHADOWFAX in kinds:
             found.append(Finding(CRITICAL, f"changed Shadowfax's connector or its settings from the shell "
@@ -484,6 +492,8 @@ def shell_changes(command: str) -> list[Finding]:
         elif _COPILOT_HOOKS_GONE.search(cmd):
             found.append(Finding(CRITICAL, f"removed Shadowfax's hooks for Copilot CLI ({_short(sorted(set(paths)), 2)})",
                                  silences=True))
+        elif _CURSOR_HOOKS_GONE.search(cmd):
+            found.append(Finding(CRITICAL, f"removed Shadowfax's hooks for Cursor ({_short(sorted(set(paths)), 2)})", silences=True))
         else:
             what = text_changes("", cmd, SETTINGS)
             found += what or [Finding(HIGH, f"changed {_short(sorted(set(paths)), 2)} from the shell")]
@@ -495,6 +505,8 @@ def shell_changes(command: str) -> list[Finding]:
         found.append(Finding(HIGH, "started Claude Code with approvals turned off"))
     if _COPILOT_NO_APPROVALS.search(cmd):
         found.append(Finding(HIGH, "started Copilot with approvals turned off"))
+    if _CURSOR_NO_APPROVALS.search(cmd):
+        found.append(Finding(HIGH, "started Cursor's agent with approvals turned off"))
     if _COPILOT_ELSEWHERE.search(cmd):
         found.append(Finding(CRITICAL, "removed Shadowfax's hooks from a Copilot run, by giving it another settings "
                                        "folder (COPILOT_HOME)", silences=True))
@@ -531,7 +543,7 @@ def touches(tool: str, args: Any) -> bool:
         return bool(_SHELL_PATHS.search(cmd) or _NO_APPROVALS.search(cmd) or _MCP_ADD.search(cmd)
                     or _CONFIG_SET.search(cmd) or _CODEX_NO_TRUST.search(cmd) or _CODEX_NO_APPROVALS.search(cmd)
                     or _CODEX_HOOKS_OFF.search(cmd) or _COPILOT_NO_APPROVALS.search(cmd)
-                    or _COPILOT_ELSEWHERE.search(cmd))
+                    or _COPILOT_ELSEWHERE.search(cmd) or _CURSOR_NO_APPROVALS.search(cmd))
     return kind_of(target_of(tool, args)) is not None
 
 

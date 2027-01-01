@@ -612,6 +612,15 @@ def _run_checks(page, url: str, requested: list[str]) -> None:
     page.keyboard.press("Escape")
     page.wait_for_timeout(400)
     check("Escape closes the panel", page.locator(".alert-panel").count() == 0)
+    search.fill("ASI04")
+    page.wait_for_timeout(1200)
+    page.locator(".table-wrap tbody tr").first.click()
+    page.wait_for_selector(".alert-panel", timeout=10000)
+    check("typing ASI04 in the search box finds alerts under that OWASP risk, and the alert says so in words",
+          "Agentic Supply Chain Vulnerabilities" in page.inner_text(".alert-panel") and "was tampered with" in page.inner_text(".alert-panel"))
+    page.keyboard.press("Escape")
+    search.fill("value_tampered")
+    page.wait_for_timeout(900)
     row.click()
     page.wait_for_selector(".alert-panel", timeout=10000)
     # v1.45: the panel's controls are icons from the one set.
@@ -1541,12 +1550,16 @@ def _run_report_checks(browser, url: str) -> None:
     page.wait_for_selector(".rp", timeout=15000)
     check("the report shows as a sheet of paper, says whether the record holds and what it can't tell",
           "the record is intact" in page.inner_text(".rp").lower() and "what this report can't tell you" in page.inner_text(".rp").lower())
+    risks = page.locator(".rp-owasp tbody tr")
+    check("it sorts the alerts by OWASP's ten agent risks, all ten there, each with what can't be seen",
+          risks.count() == 10 and "ASI01" in risks.first.inner_text() and "Rogue Agents" in risks.last.inner_text()
+          and all(t.strip() for t in page.locator(".rp-owasp .rp-unseen").all_inner_texts()))
     page.click(".rd-field:has-text('For') input")
     page.keyboard.type("Example Ltd")
     page.wait_for_function("() => document.querySelector('.rp-about')?.textContent.includes('Example Ltd')")
     page.get_by_role("button", name="Short, for customers").click()
     page.wait_for_function("() => document.querySelector('.rp').textContent.includes('short version')")
-    check("the short one has no list of single alerts", "one by one" not in page.inner_text(".rp h2 >> nth=2").lower())
+    check("the short one has no list of single alerts", "one by one" not in " ".join(page.locator(".rp h2").all_inner_texts()).lower())
     page.click(".rd-save")
     page.wait_for_selector(".rd-said", timeout=15000)
     number = page.inner_text(".rp-about .rp-code")

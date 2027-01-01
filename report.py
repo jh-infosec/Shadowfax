@@ -32,6 +32,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
+import agent_risks
 import cases
 import correlate
 import detectors
@@ -308,7 +309,7 @@ def build(*, start: date, end: date, now: datetime, version: str, calls: list[di
                           for a in agents.values()), key=lambda a: (-a["actions"], a["id"])),
         "all_agents": everyone, "groups": sorted(({**g, "agents": sorted(g["agents"])} for g in groups.values()),
                                                  key=lambda g: (ORDER.get(g["severity"], 9), -g["count"], g["category"])),
-        "serious": listed, "serious_total": len(serious), "usual_time": span(median(times)) if times else None, "timed": len(times),
+        "owasp": {"source": agent_risks.SOURCE, "risks": agent_risks.table(found)}, "serious": listed, "serious_total": len(serious), "usual_time": span(median(times)) if times else None, "timed": len(times),
         "waited": [{"at": h["timestamp"], "agent": h["actor_id"], "what": _short((h.get("metadata") or {}).get("why") or ""),
                     "ran": _went_ahead(h, by_agent.get(h["actor_id"], []))} for h in sorted(waited, key=lambda h: h["timestamp"])][:MAX_LISTED],
         "changes": [_change(e) for e in changes][-MAX_LISTED:], "changes_total": len(changes),

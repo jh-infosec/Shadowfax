@@ -119,7 +119,7 @@ export default function UndoDrawer({ onClose }) {
             {state.entries.length === 0 && (
               <div className="undo-empty">
                 <p><b>Nothing to put back.</b></p>
-                <p>When Claude Code, Codex or Copilot CLI deletes or changes a file here, it shows up in this list. They have to be connected to Shadowfax first.</p>
+                <p>When Claude Code, Codex, Copilot CLI or Cursor deletes or changes a file here, it shows up in this list. They have to be connected to Shadowfax first.</p>
               </div>
             )}
             {state.entries.map((e) => <Entry key={e.id} entry={e} onDone={done} />)}

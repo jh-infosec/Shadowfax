@@ -122,6 +122,24 @@ export default function ReportPaper({ doc }) {
         )}
       </Section>
 
+      {doc.owasp && doc.agents.length > 0 && (
+        <Section title="Against OWASP's list of agent risks"
+                 intro={`The same alerts, sorted by the ${doc.owasp.source}. One that fits two risks is counted under both. Which alert belongs where is Shadowfax's own reading, not OWASP's. A nought means Shadowfax saw nothing, so the last column says what it can't see.`}>
+          <table className="rp-owasp">
+            <thead><tr><th>Risk</th><th className="num">Alerts</th><th className="num">Critical, high</th><th className="num">Open</th><th>What it can't see</th></tr></thead>
+            <tbody>
+              {doc.owasp.risks.map((r) => (
+                <tr key={r.id} className={r.count ? "" : "none"}>
+                  <td><span className="rp-code">{r.id}</span> <b>{r.name}</b><small>{r.plain}</small></td>
+                  <td className="num">{n(r.count)}</td><td className="num">{n(r.serious)}</td><td className="num">{n(r.open)}</td>
+                  <td className="rp-unseen">{r.unseen}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Section>
+      )}
+
       {doc.serious.length > 0 && (
         <Section title="Critical and high alerts, one by one"
                  intro={doc.usual_time && `Of the ${n(doc.timed)} with a time on record, half were dealt with within ${doc.usual_time}.`}>

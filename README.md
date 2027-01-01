@@ -110,17 +110,16 @@ on, one also waits for your yes. It isn't a security boundary.
 
 - **Noise:** on two weeks of ordinary work (about 16,000 events from coding
   agents, their subagents, the memory files they load, the links in their
-  replies, the MCP servers and credentials they use, the planner handing them
-  work, a support agent working through a shop's API, a research agent, a CI
-  runner, an ops agent, a nightly backup and three people) it raises
-  **0.81 alerts per 1,000 events** with the policy it ships with, and
-  **0.31** once each agent has a profile, while catching all
+  replies, the MCP servers they use, a support agent working through a shop's
+  API, a research agent, a CI runner, an ops agent, a nightly backup and three
+  people) it raises **0.81 alerts per 1,000 events** with the policy it ships
+  with, and **0.31** once each agent has a profile, while catching all
   80 attacks in the same run (82 with profiles). CI fails if either number gets
   worse. [How that's measured](docs/detection.md#how-noisy-is-it).
 - **Speed:** recording an event takes about 10 ms whether the agent has 1,000
   events of history or 50,000. [The benchmark](docs/evidence.md#recording-stays-fast).
-- **Tests:** every push runs 1,877 API checks on SQLite and again on
-  PostgreSQL, 170 checks in a real browser, the desktop app's own tests, the
+- **Tests:** every push runs 1,899 API checks on SQLite and again on
+  PostgreSQL, 172 checks in a real browser, the desktop app's own tests, the
   scripted attack against the built image, the server and the Claude Code
   connector on Windows, and vulnerability and code scanning.
   [What CI checks](docs/development.md#continuous-integration).
@@ -151,13 +150,14 @@ python demo.py --password <that password>     # replay the scripted attack
 from the [releases page](https://github.com/jh-infosec/Shadowfax/releases) and
 open it. Everything is inside, and it shows you your password the first time.
 
-**Watch your own Claude Code, Codex and Copilot CLI:**
+**Watch your own Claude Code, Codex, Copilot CLI and Cursor:**
 
 ```bash
 python shadowfax_agent.py configure --url http://localhost:8000 --api-key <a key from Accounts>
 python shadowfax_agent.py claude-code --write ~/.claude/settings.json
 python shadowfax_agent.py codex --write     # then trust them: Codex Settings > Hooks
 python shadowfax_agent.py copilot --write
+python shadowfax_agent.py cursor --write
 ```
 
 [Getting started](docs/getting-started.md) has the other ways to run it, and
@@ -234,7 +234,6 @@ recent versions:
 
 | Version | Added |
 | --- | --- |
-| 1.61 | Field test round 11: ways past Copilot's approvals, the fake skills on skills.sh |
 | 1.62 | Shadowfax's mark, a Settings panel, and the dashboard cut from the sign-in's own steel |
 | 1.63 | Three other tools' published tests, and what they found: secrets sent out any way a shell can, fewer false alarms |
 | 1.64 | Ask me first: an agent waits for your yes before something that can't be undone |
@@ -242,6 +241,7 @@ recent versions:
 | 1.66 | MCP tools wait for your yes too, and Try a command: see what Shadowfax would say without running it |
 | 1.67 | Undo: files an agent deleted or changed, put back with one click |
 | 1.68 | Session replay: step through what an agent did, alert by alert, and what it cost |
+| 1.69 | Cursor watched like the others, and OWASP's list of agent risks on alerts and in the report |
 
 ## Licence
 

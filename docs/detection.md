@@ -123,6 +123,24 @@ quieter defaults, open **Edit policy** and set `dormancy_threshold_minutes`
 to `4320`, and add `"tasks": ["engagement_*"]` (or your own task names) to
 `engagement_scope`. The other three changes apply without touching anything.
 
+## OWASP's list of agent risks
+
+The [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/)
+names the ten risks customers and auditors ask about, ASI01 (Agent Goal Hijack)
+to ASI10 (Rogue Agents). An AI agent's alert says which it falls under. Type an
+id such as `ASI04` in the search box to see every alert under it. The activity
+report has all ten, noughts included.
+
+The ids and names are OWASP's (OWASP Gen AI Security Project, CC BY-SA 4.0). The
+short explanations, and which alert goes where, are Shadowfax's own reading. The
+table is in `agent_risks.py`. Alerts about people's accounts, or about Shadowfax
+itself, have none.
+
+It isn't a certificate, and ten rows aren't ten risks dealt with. Shadowfax sees
+little of ASI09 (a person talked into trusting an agent), for one: only claims
+that the work is done and links that carry data out. The report says what it
+can't see beside each number.
+
 ## Prompt injection
 
 An AI agent reads things it didn't write: web pages, files, emails, the output

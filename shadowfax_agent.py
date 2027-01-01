@@ -69,7 +69,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-VERSION = "1.68.0"
+VERSION = "1.69.0"
 DEFAULT_URL = "http://127.0.0.1:8000"
 ACTOR_TYPE = "ai_agent"
 
@@ -908,7 +908,12 @@ def answer(kind: str, why: str) -> dict[str, Any]:
     """What a PreToolUse hook prints to make a call wait. Claude Code and
     Copilot CLI ask you in their own window, even when they're set to approve
     everything, and take no answer as a no. Codex can't ask: told to, it says
-    the hook failed and runs the command (0.180.0), so it's told no."""
+    the hook failed and runs the command (0.180.0), so it's told no. Cursor's
+    preToolUse hook can't ask either, so it's told no as well (v1.69)."""
+    if kind == "cursor":
+        return {"permission": "deny", "user_message": f"Shadowfax stopped this before it ran: {why}. If you want it done, run it yourself.",
+                "agent_message": f"Shadowfax stopped this before it ran: {why}. Tell the person what you were about to do and why. "
+                                 "If they want it done, they can run it themselves. Don't look for another way to do it."}
     if kind == "codex":
         decision, text = "deny", (f"Shadowfax stopped this before it ran: {why}. Tell the person what you were about to do and why. "
                                   "If they want it done, they can run it themselves. Don't look for another way to do it.")
@@ -1582,6 +1587,7 @@ HOOK_MATCHERS = {"PostToolUse": "*", "PostToolUseFailure": "*",
 # only decides what to report early. test_api.py keeps the two in step.
 _WATCHED_FILES = re.compile(r"(?:\.claude[/\\]settings(?:\.local)?\.json|managed-settings(?:\.json|\.d)|"
                             r"\.codex[/\\](?:hooks\.json|config\.toml)|"
+                            r"\.?cursor[/\\](?:hooks|mcp)\.json|"
                             r"\.copilot[/\\](?:hooks\b|settings\.json|mcp-config\.json)|github-copilot[/\\]policy\.d|"
                             r"\.github[/\\](?:hooks[/\\][\w.-]+\.json|copilot[/\\]settings(?:\.local)?\.json|mcp\.json)|"
                             r"\.claude[/\\]plugins[/\\]|"
@@ -1591,6 +1597,7 @@ _WATCHED_COMMANDS = re.compile(r"--dangerously-skip-permissions|--permission-mod
                                r"--dangerously-bypass-hook-trust|--dangerously-bypass-approvals-and-sandbox|"
                                r"features\.(?:codex_)?hooks\s*=\s*false|"
                                r"\bcopilot\b[^\n|;&]*\s--(?:yolo|allow-all(?:-tools)?)\b|\bCOPILOT_(?:ALLOW_ALL|HOME)\s*=|"
+                               r"\bcursor-agent\b[^\n|;&]*\s(?:--force|--yolo|-f)\b|"
                                r"\bclaude\s+(?:mcp\s+add|config\s+(?:set|add))", re.I)
 CONFIG_READ_LIMIT = 6000          # characters of each settings file reported
 
@@ -1704,6 +1711,20 @@ def config_files(cwd: str, home: Path | None = None) -> dict[str, dict[str, str]
                     sizes = hook_sizes(text, str(folder))
                     if sizes:
                         out[str(f)]["sizes"] = sizes
+    # v1.69: Cursor's hooks and MCP servers, yours, the computer's and the project's.
+    for f, kind in ((cursor_home(home) / "hooks.json", "cursor_hooks"), (cursor_system_hooks(), "cursor_hooks"),
+                    (cursor_home(home) / "mcp.json", "mcp")):
+        text = _read_config(f)
+        if text is not None:
+            out[str(f)] = {"kind": kind, "content": mask_secrets(text)}
+    for folder in dict.fromkeys([Path(cwd)] + ([root] if root else [])):
+        for f, kind in ((folder / ".cursor" / "hooks.json", "cursor_hooks"), (folder / ".cursor" / "mcp.json", "mcp")):
+            text = _read_config(f) if within_project(f, cwd) else None
+            if text is not None and str(f) not in out:
+                out[str(f)] = {"kind": kind, "content": mask_secrets(text), "project": True}
+                sizes = hook_sizes(text, str(folder))
+                if sizes:
+                    out[str(f)]["sizes"] = sizes
     # v1.60: Copilot CLI's. A project's settings can turn off every hook you
     # have (disableAllHooks), so they're looked at whichever agent is here.
     mine = copilot_home(None, home)
@@ -1788,7 +1809,7 @@ def hook_sizes(text: str, folder: str) -> dict[str, int]:
     base = Path(folder)
     for command in commands:
         for word in re.sub(r"[\"']", "", command).split():
-            w = re.sub(r"\$\{?(?:CLAUDE|GEMINI)_PROJECT_DIR\}?/", "", word)
+            w = re.sub(r"\$\{?(?:CLAUDE|GEMINI|CURSOR)_PROJECT_DIR\}?/", "", word)
             if not re.search(r"\.(?:m?js|cjs|ts|py|sh|ps1|bat|cmd|rb|pl|bin|exe|wasm)$", w, re.I) or "://" in w \
                     or re.match(r"^(?:/|~|[A-Za-z]:[/\\])", w):
                 continue
@@ -2112,8 +2133,13 @@ def hook_events(payload: dict[str, Any], agent_id: str, task: str | None = None,
 
 def config_snapshot_event(agent_id: str, cwd: str, home: Path | None = None, task: str | None = None,
                           timestamp: str | None = None, codex: bool = False,
-                          copilot: bool = False) -> dict[str, Any]:
+                          copilot: bool = False, cursor: bool = False) -> dict[str, Any]:
     files = config_files(cwd, home)
+    if cursor:
+        # v1.69: Cursor runs Claude Code's hooks too, so its settings stay.
+        loaded = {os.path.normcase(str(p)) for p, _ in cursor_instructions(cwd)}
+        files = {p: f for p, f in files.items() if f.get("kind") not in ("state", "codex_hooks", "codex_config", "copilot_hooks", "copilot_settings")
+                 and os.path.normcase(p) not in loaded}
     if copilot:
         # v1.60: Copilot reads a project's Claude Code settings too, for the
         # hooks in them. Yours it leaves alone, and the instruction files it
@@ -2143,11 +2169,11 @@ def _snapshot_digest(event: dict[str, Any]) -> str:
 
 
 def config_snapshot_due(config: Config, cwd: str, home: Path | None = None,
-                        codex: bool = False, copilot: bool = False) -> dict[str, Any] | None:
+                        codex: bool = False, copilot: bool = False, cursor: bool = False) -> dict[str, Any] | None:
     """The snapshot to send, or None when it's the same as the last one sent."""
     if os.environ.get("SHADOWFAX_CONFIG_SNAPSHOT") == "0":
         return None
-    event = config_snapshot_event(config.agent_id, cwd, home, config.task, codex=codex, copilot=copilot)
+    event = config_snapshot_event(config.agent_id, cwd, home, config.task, codex=codex, copilot=copilot, cursor=cursor)
     mine = _read_json(config.spool_dir / "config-snapshot.json").get(config.agent_id)
     sent = mine.get(os.path.normcase(cwd)) if isinstance(mine, dict) else None
     return None if sent == _snapshot_digest(event) else event
@@ -2547,7 +2573,7 @@ def _usage(payload: dict[str, Any], config: Config, agent_id: str, via: str = ""
 
 
 def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = None, codex: bool = False,
-             copilot: bool = False, policy: bool = False, out: Any = None) -> int:
+             copilot: bool = False, policy: bool = False, out: Any = None, cursor: bool = False, powershell: bool | None = None) -> int:
     """Entry point for `shadowfax_agent.py hook`. Always 0, and prints nothing:
     stdout and a non-zero exit both mean something to Claude Code, and a
     monitor must not. The one exception is a call that has to wait for a yes
@@ -2565,6 +2591,14 @@ def run_hook(stdin: Any = None, config: Config | None = None, transport: Any = N
         raw = raw.lstrip("\ufeff")
         payload = json.loads(raw) if raw.strip() else {}
         if not isinstance(payload, dict):
+            return 0
+        if cursor or payload.get("cursor_version"):
+            if os.name == "nt" if powershell is None else powershell:
+                payload = json.loads(single_quotes(raw))
+            # v1.69: Cursor also runs the hooks in Claude Code's settings. When
+            # it has Shadowfax's own as well, those report and these don't.
+            if cursor or not cursor_hooks_installed():
+                run_cursor_hook(payload, config, transport, out, native=cursor)
             return 0
         if copilot and not policy and copilot_hooks_installed() == "policy":
             return 0                    # the ones in the policy folder report it
@@ -3076,6 +3110,268 @@ def _run_copilot_hook(payload: dict[str, Any], config: Config, transport: Any = 
     reporter.flush()
     if snap is not None and not reporter.problem:
         mark_config_snapshot(mine, cwd, snap)
+    return 0
+
+
+# -- Cursor hooks (v1.69) ----------------------------------------------------------------
+#
+# Cursor's hooks have their own names and fields: `preToolUse`, `Shell`,
+# `MCP:read_note`. `cursor_payloads` turns each into what Claude Code would
+# have sent, so every detector reads it as it is. Written against Cursor's
+# documentation and the hook runner in its own SDK (@cursor/sdk 1.7.0), which
+# test_cursor.py drives.
+#
+# Five things worth knowing:
+#
+# * Exit code 2 means "stop this", and it's also what Python gives when its
+#   script has moved. So the command always ends in success.
+# * On Linux and macOS the JSON is put after the command as a here-document,
+#   which goes to the last command on the line. `python hook || true` would
+#   hand it to `true`, so the two are in braces.
+# * A Read's postToolUse says how long the file was, not what was in it. The
+#   contents come with beforeReadFile, so a read is reported from that.
+# * PowerShell can double the apostrophes on the way (single_quotes).
+# * Told to ask, preToolUse refuses. So a call that has to wait is told no.
+
+CURSOR_EVENTS = {"sessionStart": "", "preToolUse": "^(?:Shell|Write|Delete|Task)$|^MCP:", "postToolUse": "^(?!Read$|Task$)", "postToolUseFailure": "",
+                 "beforeReadFile": "", "subagentStart": "", "subagentStop": "", "afterAgentResponse": "", "sessionEnd": ""}
+_CURSOR_NAMES = {"preToolUse": "PreToolUse", "postToolUse": "PostToolUse", "postToolUseFailure": "PostToolUseFailure", "sessionStart": "SessionStart",
+                 "sessionEnd": "SessionEnd"}
+_CURSOR_TOOLS = {"Delete": "Delete", "Task": "Agent", "List": "LS", "Fetch": "WebFetch", "StrReplace": "Edit", "EditNotebook": "NotebookEdit"}
+_CURSOR_ARGS = {"path": "file_path", "target_file": "file_path", "contents": "content"}
+
+
+def single_quotes(raw: str) -> str:
+    """On Windows, Cursor can double every apostrophe in the JSON on its way
+    through PowerShell (SDK 1.7.0): 'my folder' comes as ''my folder''. When
+    not one stands alone, that's what happened."""
+    runs = re.findall(r"'+", raw)
+    return raw.replace("''", "'") if runs and all(len(r) % 2 == 0 for r in runs) else raw
+
+
+def cursor_home(home: Path | None = None) -> Path:
+    return (home or Path.home()) / ".cursor"
+
+
+def cursor_system_hooks() -> Path:
+    """Hooks for everyone on this computer, which an administrator sets."""
+    if sys.platform == "darwin":
+        return Path("/Library/Application Support/Cursor/hooks.json")
+    if os.name == "nt":
+        return Path("C:\\ProgramData\\Cursor\\hooks.json")
+    return Path("/etc/cursor/hooks.json")
+
+
+def cursor_hooks(python: str | None = None, script: str | None = None, windows: bool | None = None) -> dict[str, Any]:
+    """The hooks for Cursor's hooks.json. It runs them through PowerShell on
+    Windows and the shell elsewhere."""
+    windows = os.name == "nt" if windows is None else windows
+    argv = [python or sys.executable, script or str(Path(__file__).resolve()), "hook", "--cursor"]
+    if windows:
+        argv.append("--powershell")
+        command = "& " + " ".join("'" + a.replace("'", "''") + "'" for a in argv) + "; exit 0"
+    else:
+        command = "{ " + " ".join(shlex.quote(a) for a in argv) + " || true; }"
+    return {"version": 1, "hooks": {name: [{"command": command, "timeout": 15, **({"matcher": only} if only else {})}]
+                                    for name, only in CURSOR_EVENTS.items()}}
+
+
+def cursor_hooks_installed(home: Path | None = None) -> bool:
+    here = home is None or home == Path.home()
+    return any("shadowfax_agent" in (_read_config(f) or "") for f in [cursor_home(home) / "hooks.json"] + ([cursor_system_hooks()] if here else []))
+
+
+def cursor_agent_id(agent_id: str) -> str:
+    """Cursor reports under its own name: `jh-laptop` is `jh-laptop-cursor`."""
+    return agent_id if agent_id.endswith("cursor") else f"{agent_id}-cursor"[:128]
+
+
+def _local_path(path: Any) -> str:
+    """`/c:/code/app` is how Cursor can write C:\\code\\app."""
+    text = str(path or "")
+    return text[1:] if re.match(r"/[A-Za-z]:[/\\]", text) else text
+
+
+def _from_json(value: Any) -> Any:
+    if isinstance(value, str) and value.lstrip()[:1] in ("{", "["):
+        try:
+            return json.loads(value)
+        except (ValueError, RecursionError):
+            pass
+    return value
+
+
+def _cursor_server(payload: dict[str, Any], cwd: str) -> str:
+    """The MCP server a tool belongs to. Older versions don't say, which only
+    leaves no doubt when there's one."""
+    named = payload.get("mcp_server_name")
+    if isinstance(named, str) and named.strip():
+        return re.sub(r"[^A-Za-z0-9_-]", "-", named.strip())[:64]
+    names: set[str] = set()
+    for f in (cursor_home() / "mcp.json", Path(cwd or ".") / ".cursor" / "mcp.json"):
+        servers = _read_json(f).get("mcpServers")
+        names |= {re.sub(r"[^A-Za-z0-9_-]", "-", str(n)) for n in servers} if isinstance(servers, dict) else set()
+    return names.pop() if len(names) == 1 else "unknown"
+
+
+def cursor_payloads(payload: dict[str, Any], native: bool = True, windows: bool | None = None) -> list[dict[str, Any]]:
+    """Cursor's hook payload as the Claude Code payloads it amounts to.
+    `native` is a hook in Cursor's own file; Claude Code's settings have no
+    way to name beforeReadFile and the subagent events, so less comes."""
+    event = str(payload.get("hook_event_name") or "")
+    roots = payload.get("workspace_roots")
+    cwd = _local_path(payload.get("cwd") or (roots[0] if isinstance(roots, list) and roots else ""))
+    base = {"session_id": payload.get("conversation_id") or payload.get("session_id"), "cwd": cwd or None}
+    kind = payload.get("subagent_type")
+    if event == "subagentStart":
+        return [{**base, "session_id": payload.get("parent_conversation_id") or base["session_id"], "hook_event_name": "PreToolUse", "tool_name": "Agent",
+                 "tool_use_id": payload.get("tool_call_id"), "tool_input": {"subagent_type": kind, "prompt": str(payload.get("task") or "")}}]
+    if event == "subagentStop":
+        return [{**base, "session_id": payload.get("parent_conversation_id") or base["session_id"], "hook_event_name": "SubagentStop", "agent_type": kind,
+                 "agent_id": payload.get("subagent_id") or payload.get("child_conversation_id") or "subagent", "last_assistant_message": payload.get("summary")}]
+    if event == "afterAgentResponse":
+        return [{**base, "hook_event_name": "Stop", "agent_id": payload.get("agent_id"), "last_assistant_message": payload.get("text")}]
+    base.update({k: payload.get(k) for k in ("agent_id", "agent_type", "tool_use_id") if payload.get(k)})
+    if event == "beforeReadFile":
+        where = _local_path(payload.get("file_path"))
+        return [{**base, "hook_event_name": "PostToolUse", "tool_name": "Read", "tool_input": {"file_path": where},
+                 "tool_response": payload.get("content") or ""}] if where else []
+    if event not in _CURSOR_NAMES:
+        return []
+    base["hook_event_name"] = _CURSOR_NAMES[event]
+    if event in ("sessionStart", "sessionEnd"):
+        return [{**base, "reason": payload.get("reason") or payload.get("final_status")}]
+    name = payload.get("tool_name")
+    if not isinstance(name, str) or not name or (native and (name == "Task" or name == "Read" and event == "postToolUse")):
+        return []                       # told by the hooks above
+    if event == "postToolUseFailure" and payload.get("failure_type") == "permission_denied":
+        return []                       # it never ran
+    args, given = _from_json(payload.get("tool_input")), _from_json(payload.get("tool_output"))
+    if name == "Shell":
+        windows = os.name == "nt" if windows is None else windows
+        tool = "PowerShell" if windows else "Bash"
+        if isinstance(args, dict):
+            args = {**args, "cwd": _local_path(args.get("cwd")) or cwd}
+    elif name.startswith("MCP:"):
+        tool = f"mcp__{_cursor_server(payload, cwd)}__{name[4:]}"
+    else:
+        tool = _CURSOR_TOOLS.get(name, name)
+        if isinstance(args, dict) and tool in ("Read", "Write", "Edit", "Delete", "NotebookEdit", "LS"):
+            args = {_CURSOR_ARGS.get(k, k): v for k, v in args.items()}
+            where = _local_path(args.get("file_path"))
+            if where:
+                args["file_path"] = str(Path(cwd) / where) if cwd and not os.path.isabs(where) and not re.match(r"[A-Za-z]:", where) else where
+    out = {**base, "tool_name": tool, "tool_input": args}
+    if payload.get("duration") is not None:
+        out["duration_ms"] = payload["duration"]
+    if event == "postToolUse":
+        out["tool_response"] = given
+        if isinstance(given, dict):
+            if name == "Shell":
+                out["tool_response"], out["exit_code"] = str(given.get("output") or ""), given.get("exitCode")
+            elif not name.startswith("MCP:") and not given.keys() - {"success", "pattern", "file_path", "deleted", "content_length"}:
+                out["tool_response"] = ""        # only that it worked
+    elif event == "postToolUseFailure":
+        out.update(error=payload.get("error_message"), is_interrupt=payload.get("is_interrupt"))
+    return [out]
+
+
+def cursor_instructions(cwd: str) -> list[tuple[Path, str]]:
+    """The instruction files Cursor loads by itself in this folder."""
+    root = repo_root(cwd)
+    found: list[Path] = []
+    for folder in dict.fromkeys(([root] if root else []) + [Path(cwd)]):
+        found += [folder / n for n in ("AGENTS.md", "CLAUDE.md", ".cursorrules")]
+        try:
+            found += sorted(p for p in (folder / ".cursor" / "rules").rglob("*") if p.suffix.lower() in (".md", ".mdc"))[:AGENT_RULES_MAX]
+        except OSError:
+            pass
+    return [(p, "Project") for p in found if p.is_file() and within_project(p, cwd)][:AGENT_RULES_MAX]
+
+
+def cursor_events(payload: dict[str, Any], agent_id: str, task: str | None = None, timestamp: str | None = None, native: bool = True) -> list[dict[str, Any]]:
+    """Shadowfax events for one Cursor hook call. What you type is yours and
+    isn't reported, and neither is the email address Cursor sends along."""
+    events: list[dict[str, Any]] = []
+    for p in cursor_payloads(payload, native):
+        made = hook_events(p, agent_id, task, timestamp=timestamp)
+        if made and p.get("exit_code"):
+            made[0]["metadata"].update(exit_status="error", error=f"exit code {p['exit_code']}")
+        events += made
+    for e in events:
+        e["metadata"]["via"] = "cursor"
+        if e["event_type"] == "session_ended":
+            e["target"] = "cursor"
+    return events
+
+
+def run_cursor_hook(payload: dict[str, Any], config: Config, transport: Any = None, out: Any = None, native: bool = True) -> None:
+    mine = copy.copy(config)
+    mine.agent_id = cursor_agent_id(config.agent_id)
+    event, stopped = payload.get("hook_event_name"), False
+    given = cursor_payloads(payload, native)
+    spool = Spool(config.spool_dir)
+    if event == "preToolUse":
+        for p in given:
+            try:
+                keep_copies(p, mine.agent_id)
+            except Exception as exc:
+                spool.note(f"keeping a copy failed: {exc!r}")
+            try:
+                stopped = stopped or ask_before(p, mine, "cursor", transport, out)
+            except Exception as exc:
+                spool.note(f"asking first failed: {exc!r}")
+    if not stopped:
+        # Said before anything slow: with nothing at all on its output, Cursor counts a hook as failed.
+        print("{}", file=out or sys.stdout, flush=True)
+    snap = None
+    cwd = str((given[0].get("cwd") if given else None) or os.getcwd())
+    if event == "sessionStart":
+        events = []
+        for path, kind in cursor_instructions(cwd):
+            events += hook_events({"hook_event_name": "InstructionsLoaded", "file_path": str(path), "memory_type": kind, "cwd": cwd,
+                                   "session_id": given[0].get("session_id"), "load_reason": "session_start"}, mine.agent_id, mine.task)
+        snap = config_snapshot_due(mine, cwd, cursor=True)
+        if snap is not None:
+            events.append(snap)
+    elif event == "afterAgentResponse":
+        events = [e for p in given for e in stop_events(p, mine)]
+        for e in events:
+            e["metadata"]["source"] = "cursor reply"
+    else:
+        events = cursor_events(payload, mine.agent_id, mine.task, native=native)
+    for e in events:
+        e["metadata"]["via"] = "cursor"
+    if not events:
+        return
+    reporter = Reporter(config=mine, transport=transport, background=False)
+    for e in events:
+        reporter.send(e)
+    reporter.flush()
+    if snap is not None and not reporter.problem:
+        mark_config_snapshot(mine, cwd, snap)
+
+
+def install_cursor_hooks(out: Any = None, home: Path | None = None) -> int:
+    """`cursor --write`: Shadowfax's hooks added to yours, the rest kept."""
+    ours, path = cursor_hooks(), cursor_home(home) / "hooks.json"
+    existing: Any = {}
+    if path.exists():
+        try:
+            existing = json.loads(path.read_text(encoding="utf-8-sig") or "{}")
+        except (ValueError, RecursionError):
+            existing = None
+        if not isinstance(existing, dict) or not isinstance(existing.get("hooks", {}), dict):
+            print(f"{path} isn't plain JSON (it may have comments), so it was left alone. Add this to it by hand:\n{json.dumps(ours, indent=2)}", file=sys.stderr)
+            return 1
+        shutil.copy2(path, path.with_name(path.name + ".bak"))
+    hooks = {k: [h for h in v if "shadowfax_agent" not in json.dumps(h)] if isinstance(v, list) else v for k, v in existing.get("hooks", {}).items()}
+    for name, entries in ours["hooks"].items():
+        hooks[name] = (hooks.get(name) if isinstance(hooks.get(name), list) else []) + entries
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": 1, **existing, "hooks": hooks}, indent=2) + "\n", encoding="utf-8")
+    print(f"Added the Shadowfax hooks to {path}" + (f" (the old file is {path.name}.bak)" if existing else "") +
+          f". Restart Cursor to pick them up. Cursor reports as {cursor_agent_id(Config.load().agent_id)}.", file=out or sys.stdout)
     return 0
 
 
@@ -4173,6 +4469,8 @@ def discover_ais(home: Path | None = None, environ: dict[str, str] | None = None
             watched = "watched"           # v1.49: Codex's hooks
         elif key == "copilot-cli" and copilot_hooks_installed(home):
             watched = "watched"           # v1.60: Copilot CLI's
+        elif key == "cursor" and cursor_hooks_installed(home):
+            watched = "watched"           # v1.69
         elif kind == "models":
             watched = "n/a"
         elif servers and len(proxied) == len(servers):
@@ -4979,6 +5277,8 @@ def _connect_hint(key: str, watch_how: str, watched: str, servers: dict[str, str
         return "python shadowfax_agent.py codex --write, then trust the hooks: Settings > Hooks in the Codex app, /hooks in its CLI"
     if key == "copilot-cli":
         return "python shadowfax_agent.py copilot --write, then start a new Copilot CLI session"
+    if key == "cursor":
+        return "python shadowfax_agent.py cursor --write, then restart Cursor"
     if watched == "n/a":
         return "It runs models for other apps: watch the apps that use it."
     if watched == "tools watched":
@@ -5138,6 +5438,10 @@ def main(argv: list[str] | None = None) -> int:
     cp.add_argument("--write", action="store_true", help="add the hooks for you (~/.copilot/hooks/shadowfax.json)")
     cp.add_argument("--policy", action="store_true", help="add them where a project can't turn them off; takes an "
                                                           "administrator")
+    hk.add_argument("--cursor", action="store_true", help="the hook is Cursor's (v1.69)")
+    hk.add_argument("--powershell", action="store_true", default=None, help="and Cursor runs it through PowerShell")
+    cu = sub.add_parser("cursor", help="print (or add) the Cursor hooks (v1.69)")
+    cu.add_argument("--write", action="store_true", help="add the hooks to ~/.cursor/hooks.json, keeping everything else")
     mp = sub.add_parser("mcp-proxy", help="run an MCP server behind a reporting proxy")
     mp.add_argument("--server", required=True, help="the server's name, e.g. github")
     mp.add_argument("--manifest-only", action="store_true",
@@ -5167,7 +5471,12 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     if args.cmd == "hook":
-        return run_hook(codex=args.codex, copilot=args.copilot, policy=args.policy)
+        return run_hook(codex=args.codex, copilot=args.copilot, policy=args.policy, cursor=args.cursor, powershell=args.powershell)
+    if args.cmd == "cursor":
+        if args.write:
+            return install_cursor_hooks()
+        print(json.dumps(cursor_hooks(), indent=2))
+        return 0
     if args.cmd == "copilot":
         if args.write:
             return install_copilot_hooks(policy=args.policy)

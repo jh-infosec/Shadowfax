@@ -630,7 +630,7 @@ setup, and setup was two processes, two package managers and a CORS allowlist.
   and December 2026's fake Anthropic packages and MCP tools with holes.
 - [x] Session replay (`v1.68.0`): step through what an agent did, with the alerts
   on it, and what it cost.
-- [ ] Cursor watched through its hooks, and the OWASP list of agent risks on
-  alerts and in the report.
+- [x] Cursor watched through its hooks, and OWASP's list of agent risks on alerts
+  and in the report (`v1.69.0`).
 - [ ] A signed Windows installer, once SignPath Foundation approves the
       project (the release job signs it automatically from then on).

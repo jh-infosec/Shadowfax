@@ -16,6 +16,7 @@ of (that actor's ordered event history, current policy).
 """
 
 from __future__ import annotations
+import agent_risks
 import json
 import ledger
 import os
@@ -865,7 +866,12 @@ def query_alerts(
     if category:
         clauses.append(f"a.category IN ({','.join('?' * len(category))})")
         params += category
-    if search:
+    if search and search.strip().upper() in agent_risks.RISKS:
+        # v1.69: `ASI04` finds everything under that risk.
+        under = [c for c, ids in agent_risks.BY_CATEGORY.items() if search.strip().upper() in ids]
+        clauses.append(f"(a.actor_type = 'ai_agent' AND a.category IN ({','.join('?' * len(under))}))")
+        params += under
+    elif search:
         clauses.append("(a.actor_id LIKE ? OR a.target LIKE ? OR a.message LIKE ? OR a.category LIKE ?)")
         like = f"%{search}%"
         params += [like, like, like, like]
@@ -897,6 +903,7 @@ def query_alerts(
         d = dict(r)
         d["acknowledged"] = bool(d["acknowledged"])
         d["attack"] = json.loads(d.get("attack") or "[]")
+        d["owasp"] = agent_risks.describe(agent_risks.of(d))
         _hydrate_validated(d)
         out.append(d)
     return out
@@ -1171,6 +1178,7 @@ def get_alert(conn: sqlite3.Connection, alert_id: str) -> dict[str, Any] | None:
     d = dict(row)
     d["acknowledged"] = bool(d["acknowledged"])
     d["attack"] = json.loads(d.get("attack") or "[]")
+    d["owasp"] = agent_risks.describe(agent_risks.of(d))
     _hydrate_validated(d)
     return d
 

@@ -40,8 +40,8 @@ AI on this computer (3):
     seen: the claude command, ~/.claude/settings.json
     to watch it: python shadowfax_agent.py claude-code --write ~/.claude/settings.json, then restart Claude Code
 
-  Cursor  [editor with an agent]  PARTLY
-    seen: ~/.cursor
+  Windsurf  [editor with an agent]  PARTLY
+    seen: ~/.codeium/windsurf
     MCP servers: files, github
     to watch it: start its MCP servers through Shadowfax's proxy (...); not yet: github
 
@@ -61,10 +61,10 @@ For each one it says what Shadowfax can see of it:
 
 | State | Means |
 | --- | --- |
-| watched | Claude Code with Shadowfax's hooks: everything it does |
+| watched | Claude Code, Codex, Copilot CLI or Cursor with Shadowfax's hooks: everything it does |
 | tools watched | every MCP server it uses goes through Shadowfax's proxy; what it runs or edits by itself isn't seen |
 | partly | some of its MCP servers do |
-| not watched | it could be: connect Claude Code, or put its MCP servers behind the proxy |
+| not watched | it could be: connect it, or put its MCP servers behind the proxy |
 | can't be watched | nothing on the computer to hook (a chat app, an editor agent with no MCP servers) |
 | n/a | runs models for other apps; it doesn't act by itself |
 
@@ -294,6 +294,52 @@ This was built against Copilot CLI 1.0.129 on Linux. `python test_copilot.py`
 checks the version you have, offline and without a GitHub account. Copilot in
 VS Code and on github.com aren't covered by it.
 
+### Cursor
+
+```bash
+python shadowfax_agent.py cursor --write
+```
+
+That adds Shadowfax's hooks to `~/.cursor/hooks.json` and keeps the ones you
+have (the old file is kept as `hooks.json.bak`). Restart Cursor and it reports as
+the agent id with `-cursor` on the end (`jh-laptop-cursor`).
+
+What's reported:
+
+- its shell commands, file edits, deletes, searches and reads, and its MCP tools
+  as `mcp__server__tool`;
+- its subagents, each under its own name, with the work handed to them and the
+  summary they give back;
+- the instruction files it loads by itself (AGENTS.md, CLAUDE.md, `.cursorrules`
+  and `.cursor/rules`), checked for planted instructions;
+- the links in its answers, and "the tests pass" when they didn't. What you type
+  isn't sent, nor what it was thinking, nor the email address Cursor gives its
+  hooks.
+
+**If Claude Code is connected on the same computer,** Cursor runs those hooks as
+well, unless you've turned off Third-Party Imports in its settings. Shadowfax
+knows, reports it as Cursor, and reports it once when both are there. Cursor's
+own hooks see more (what was in a file it read, and its subagents), so add them
+too.
+
+Three things to know:
+
+- Cursor can't ask you in the middle of a command. With
+  [Ask me first](#ask-me-first) on, one that has to wait is stopped, and Cursor
+  tells you why.
+- Cursor doesn't say whether its token counts include cached ones, so its
+  sessions show no cost rather than a wrong one.
+- Cursor's cloud agents don't run on your computer and don't read this file, so
+  they aren't covered.
+
+Taking the hooks out is critical `agent_config_tampered`, `cursor-agent` with
+`--force` or `--yolo` is high, and a project's own `.cursor/hooks.json` that runs
+a download is `repo_autorun`.
+
+This was built against the hook runner in Cursor's SDK 1.7.0, in bash and in
+PowerShell. `python test_cursor.py` checks another version. It wasn't tried in a
+signed-in Cursor.
+
 ### Sessions, and what they cost
 
 **Sessions** in the menu lists what each agent did, a sitting at a time. Open one
@@ -324,7 +370,7 @@ To stop counting, set `SHADOWFAX_USAGE=0` where the agent runs.
 
 ### Undo
 
-Before Claude Code, Codex or Copilot CLI deletes or writes over a file, the hook
+Before Claude Code, Codex, Copilot CLI or Cursor deletes or writes over a file, the hook
 keeps a copy. Open **Undo** in the dashboard's menu to see what went and put it
 back, or on the command line:
 
@@ -373,7 +419,7 @@ menu.
 |---|---|
 | Claude Code | asks you in its own window, with Shadowfax's reason, even with permissions bypassed |
 | GitHub Copilot CLI | the same, even with `--allow-all`; run `copilot --write` again once, for the new hook |
-| Codex | can't ask, so the command is refused and Codex tells you why; run it yourself if you want it |
+| Codex, Cursor | can't ask, so the command is refused and the agent tells you why; run it yourself if you want it |
 
 With nobody there to answer, such as a scheduled job, the answer is no.
 
