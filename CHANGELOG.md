@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 1.69.1
+
+### Changed
+
+- The README's banner has Shadowfax's eye beside the name. Nothing in the
+  program is different from 1.69.0.
+
 ## Version 1.69.0
 
 ### Added
